@@ -1,0 +1,36 @@
+/* Tape stock picker and verdicts. Neutral structure, hairlines, 4px radius; colour only for status
+   and for the tape swatches themselves. Imported by src/app/TapeStock.tsx. */
+
+.tape-list { display: flex; flex-direction: column; gap: 10px; }
+.tape-family { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.tape-family-name { padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.tape-row { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; text-align: left; font-size: 13px; color: var(--text); }
+.tape-row + .tape-row { border-top: 1px solid var(--border); }
+.tape-row:hover { background: var(--surface-2); }
+.tape-row[aria-checked='true'] { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
+.tape-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tape-row-name { display: flex; flex-direction: column; min-width: 0; }
+.tape-row-examples { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tape-row-width { font-size: 12.5px; color: var(--text-2); }
+
+.tape-swatch { display: flex; align-items: center; justify-content: flex-start; height: 28px; }
+.tape-swatch > span { display: block; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
+
+.tape-measured { display: flex; align-items: flex-end; gap: 8px; }
+.tape-measured > label { flex: 1; }
+
+.tape-roll { display: block; border: 1px solid var(--border); border-radius: var(--radius); background: #eef0f2; }
+
+.tape-advice { display: flex; flex-direction: column; gap: 8px; }
+.tape-advice-head { display: flex; align-items: center; gap: 8px; }
+.tape-advice-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.tape-advice-list { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 18px; color: var(--text-2); list-style: disc; }
+.tape-advice-warn { color: var(--text); }
+.tape-advice-warn li::marker { color: var(--warn); }
+
+.tape-verdict { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.tape-verdict[data-mismatch] { border-color: var(--bad); }
+.tape-verdict-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tape-verdict-grid { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 4px; font-size: 13px; color: var(--text); }
+.tape-verdict-fix { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.tape-dim { color: var(--text-3); }

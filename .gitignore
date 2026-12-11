@@ -1,0 +1,14 @@
+node_modules
+dist
+*.local
+.DS_Store
+# Scans stay on your devices. Never commit twin meshes or field photos.
+local-twins/
+*.glb
+*.obj
+*.mtl
+*.usdz
+*.retwin
+# Local tool and build state
+.claude/
+*.tsbuildinfo

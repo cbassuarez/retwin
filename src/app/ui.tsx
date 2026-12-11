@@ -1,0 +1,205 @@
+// UI primitives. Design intent (ISA-101 high-performance HMI): neutral structure, colour only for
+// status, sentence case, mono only for measured values. See src/styles/index.css.
+import type { ReactNode } from 'react'
+
+export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="sec">
+      <div className="sec-head">
+        <h2 className="sec-title">{title}</h2>
+        {aside && <div className="sec-aside">{aside}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function Button({
+  children,
+  onClick,
+  disabled,
+  pressed,
+  variant = 'default',
+  size = 'md',
+  block,
+  title,
+  ariaLabel,
+}: {
+  children: ReactNode
+  onClick?: () => void
+  disabled?: boolean
+  pressed?: boolean
+  variant?: 'default' | 'primary' | 'ghost'
+  size?: 'sm' | 'md'
+  block?: boolean
+  title?: string
+  ariaLabel?: string
+}) {
+  const cls = ['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block'].filter(Boolean).join(' ')
+  return (
+    <button type="button" className={cls} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
+      {children}
+    </button>
+  )
+}
+
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  block,
+  ariaLabel,
+}: {
+  options: { value: T; label: ReactNode; title?: string }[]
+  value: T
+  onChange: (v: T) => void
+  block?: boolean
+  ariaLabel?: string
+}) {
+  return (
+    <div className={`seg${block ? ' seg-block' : ''}`} role="radiogroup" aria-label={ariaLabel}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Field({ label, unit, children, hint }: { label: string; unit?: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="lbl">{label}</span>
+      <span className="mt-1 flex items-center gap-2">
+        {children}
+        {unit && <span className="field-unit">{unit}</span>}
+      </span>
+      {hint && <span className="hint mt-1 block">{hint}</span>}
+    </label>
+  )
+}
+
+/** Display precision follows what can be measured: 1/16 in needs 4 decimals at most, so show 3 and trim zeros. */
+export function NumberInput({ value, onChange, step = 0.01, min, ariaLabel, digits = 3 }: { value: number; onChange: (v: number) => void; step?: number; min?: number; ariaLabel?: string; digits?: number }) {
+  return (
+    <input
+      aria-label={ariaLabel}
+      className="field-input num"
+      type="number"
+      inputMode="decimal"
+      step={step}
+      min={min}
+      value={Number.isFinite(value) ? Number(value.toFixed(digits)) : ''}
+      onChange={(e) => {
+        const v = parseFloat(e.currentTarget.value)
+        if (Number.isFinite(v)) onChange(v)
+      }}
+    />
+  )
+}
+
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral'
+
+export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>
+}
+
+export type LampState = 'off' | 'ok' | 'warn' | 'bad' | 'info'
+
+export function Lamp({ state, label }: { state: LampState; label?: string }) {
+  return <span className="lamp" data-state={state} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+}
+
+export function Readout({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="lbl">{label}</div>
+      <div className="num truncate text-[15px] font-medium leading-6">
+        {value}
+        {unit && <span className="ml-1 font-sans text-[12px] font-normal text-[var(--text-3)]">{unit}</span>}
+      </div>
+    </div>
+  )
+}
+
+export type LockState = 'idle' | 'searching' | 'settling' | 'holding' | 'locked' | 'lost'
+
+const LOCK_LAMP: Record<LockState, LampState> = { idle: 'off', searching: 'warn', settling: 'info', holding: 'warn', locked: 'ok', lost: 'bad' }
+
+/** Stage status plate: lock state first, then the few numbers that matter. */
+export function StatusCard({
+  state,
+  title,
+  aside,
+  hint,
+  action,
+  rows,
+  details,
+  expanded,
+  onToggle,
+}: {
+  state: LockState
+  title: string
+  aside?: ReactNode
+  hint?: string | null
+  /** One button for the next step, e.g. "Open Twin". */
+  action?: ReactNode
+  rows: [string, ReactNode][]
+  /** Level-3 diagnostics, shown when expanded. */
+  details?: ReactNode
+  expanded?: boolean
+  onToggle?: () => void
+}) {
+  return (
+    <div className="plate status-card px-3 py-2.5" data-state={state}>
+      <div className="status-head" role="status" aria-live="polite">
+        <Lamp state={LOCK_LAMP[state]} />
+        <span className="text-[14px] font-semibold">{title}</span>
+        {aside && <span className="ml-auto text-[12px] text-[var(--stage-text-2)]">{aside}</span>}
+        {onToggle && (
+          <button type="button" className="status-toggle" aria-expanded={!!expanded} aria-controls="status-details" onClick={onToggle}>
+            {expanded ? 'Less' : 'Details'}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden style={{ transform: expanded ? 'rotate(180deg)' : undefined }}><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+          </button>
+        )}
+      </div>
+      {(hint || action) && (
+        <div className="status-hint">
+          {hint && <span>{hint}</span>}
+          {action}
+        </div>
+      )}
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {expanded && details && <div id="status-details" className="status-details">{details}</div>}
+    </div>
+  )
+}
+
+/** Progressive disclosure for settings most people never touch. */
+export function Disclosure({ title, aside, children, defaultOpen }: { title: string; aside?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details className="disclosure" open={defaultOpen}>
+      <summary>
+        <svg className="disclosure-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+        <span className="sec-title">{title}</span>
+        {aside && <span className="sec-aside">{aside}</span>}
+      </summary>
+      <div className="disclosure-body">{children}</div>
+    </details>
+  )
+}
+
+/** Inches/mm formatting for display; geometry stays in metres internally. */
+export function fmtLen(m: number, units: 'in' | 'mm', digits?: number) {
+  if (!Number.isFinite(m)) return '—'
+  if (units === 'mm') return `${(m * 1000).toFixed(digits ?? 1)}`
+  return `${(m / 0.0254).toFixed(digits ?? 2)}`
+}

@@ -1,0 +1,11 @@
+{
+  "name": "retwin",
+  "short_name": "retwin",
+  "description": "Key a digital twin into a real space, then tape it out.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f5",
+  "theme_color": "#121416",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

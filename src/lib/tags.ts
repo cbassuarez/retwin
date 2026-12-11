@@ -1,0 +1,53 @@
+import { AR } from '../vendor/aruco/aruco.js'
+
+export const TAG_DICTIONARY = 'ARUCO_MIP_36h12'
+/** Cells across the full marker, including the one-cell black border. */
+export const TAG_CELLS = 8
+
+let dict: ReturnType<typeof makeDict> | null = null
+function makeDict() {
+  return new AR.Dictionary(TAG_DICTIONARY)
+}
+
+/** 6x6 inner bits for a tag id, row-major from the top-left, 1 = white. */
+export function tagBits(id: number): number[][] {
+  dict ??= makeDict()
+  const code = dict.codeList[id]
+  if (code == null) throw new Error(`no tag ${id}`)
+  const bin = typeof code === 'number' ? code.toString(2).padStart(36, '0') : String(code)
+  const bits: number[][] = []
+  for (let i = 0; i < 6; i++) bits.push(Array.from({ length: 6 }, (_, j) => (bin[i * 6 + j] === '1' ? 1 : 0)))
+  return bits
+}
+
+/** Is the tag cell at local (u, v) in [0,1]^2 (u right, v down from the top-left) white? Includes the black border. */
+export function tagCellWhite(bits: number[][], u: number, v: number): boolean {
+  const j = Math.floor(u * TAG_CELLS), i = Math.floor(v * TAG_CELLS)
+  if (i <= 0 || j <= 0 || i >= TAG_CELLS - 1 || j >= TAG_CELLS - 1) return false
+  return bits[i - 1][j - 1] === 1
+}
+
+/** SVG of one printable tag at exact physical size, with a quiet zone and a check bar. */
+export function tagSvg(id: number, sizeMm: number, opts: { label?: string } = {}): string {
+  const bits = tagBits(id)
+  const cell = sizeMm / TAG_CELLS
+  // One cell of quiet zone (the detector needs >= 1); keeps a 150 mm tag on Letter and A4.
+  const margin = cell * 1.25
+  const w = sizeMm + margin * 2
+  const barMm = 100
+  const h = sizeMm + margin * 2 + 24
+  let rects = `<rect x="${margin}" y="${margin}" width="${sizeMm}" height="${sizeMm}" fill="#000"/>`
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    if (bits[i][j]) rects += `<rect x="${margin + (j + 1) * cell}" y="${margin + (i + 1) * cell}" width="${cell + 0.01}" height="${cell + 0.01}" fill="#fff"/>`
+  }
+  const label = opts.label ?? `retwin tag ${id} · ${sizeMm} mm · top ↑`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">
+<rect width="${w}" height="${h}" fill="#fff"/>
+${rects}
+<text x="${margin}" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${label}</text>
+<g transform="translate(${margin},${margin + sizeMm + 11})">
+<rect width="${Math.min(barMm, w - margin * 2)}" height="2" fill="#000"/>
+<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">this bar should measure ${Math.min(barMm, w - margin * 2)} mm. If not, enter the measured tag size.</text>
+</g>
+</svg>`
+}
