@@ -1,4 +1,4 @@
-import { Download, FilePlus2, FolderOpen, Trash2 } from 'lucide-react'
+import { DocumentAdd, Download, FolderOpen, TrashCan } from '../icons'
 import { useEffect, useRef, useState } from 'react'
 import { PROFILES } from '../../lib/profiles'
 import { needsExport, parseSession, serializeSession, storageEstimate, type SessionThing } from '../../lib/session'
@@ -45,13 +45,13 @@ export function SessionPanel({
 
   return (
     <>
-      <Section title="Session" aside={persistent ? <Badge tone="ok">Saved, persistent</Badge> : <Badge tone="warn">Saved, may be evicted</Badge>}>
+      <Section title="Session" aside={persistent ? <Badge tone="ok">Saved, permanent</Badge> : <Badge tone="warn">Saved, not permanent</Badge>}>
         <div className="space-y-3">
           {saveError && <div className="callout" data-tone="bad">{saveError}</div>}
           {remind && !saveError && (
             <div className="callout" data-tone="warn">
-              This browser may clear saved data, and this session has changes since its last export. Export it after each work session.
-              On iPhone, adding retwin to the Home Screen keeps data longer.
+              This browser can delete saved data. This session has changes since the last export. Export the session after each work period.
+              On iPhone, add retwin to the Home Screen to keep data longer.
             </div>
           )}
           <Field label="Name">
@@ -90,8 +90,8 @@ export function SessionPanel({
           </div>
           {importError && <div className="callout">{importError}</div>}
           <p className="hint">
-            Sessions are stored as Eclipse Ditto Things (thingId, attributes, features) so they can sync to a Ditto server later without
-            conversion. Exports carry the key, tag map, camera, checks and lines. Scans never leave this browser.
+            The app keeps sessions as Eclipse Ditto Things (thingId, attributes, features). A Ditto server can use them with no conversion.
+            An export contains the key, tag map, camera, tape checks and lines. Scans stay in this browser.
           </p>
         </div>
       </Section>
@@ -100,7 +100,7 @@ export function SessionPanel({
         <div className="space-y-1.5">
           {PROFILES.map((p) => (
             <button key={p.id} type="button" className="option" onClick={() => onNew(p.id)}>
-              <span className="flex items-center gap-2 text-[13px] font-medium"><FilePlus2 size={14} /> {p.name}</span>
+              <span className="flex items-center gap-2 text-[13px] font-medium"><DocumentAdd size={14} /> {p.name}</span>
               <span className="hint mt-0.5 block">{p.blurb}</span>
             </button>
           ))}
@@ -117,8 +117,8 @@ export function SessionPanel({
                 <span className="block text-[12px] text-[var(--text-3)]">{new Date(s.attributes.updatedAt).toLocaleString()} · {s.features.layout.properties.lines.length} lines · {s.features.checks.properties.entries.length} checks</span>
               </button>
               {s.thingId !== session.thingId && (
-                <Button size="sm" variant="ghost" ariaLabel={`Delete ${s.attributes.name}`} onClick={() => { if (confirm(`Delete "${s.attributes.name}" and its stored scans? This cannot be undone.`)) onDelete(s) }}>
-                  <Trash2 />
+                <Button size="sm" variant="ghost" ariaLabel={`Delete ${s.attributes.name}`} onClick={() => { if (confirm(`Delete "${s.attributes.name}" and its scans? You cannot undo this.`)) onDelete(s) }}>
+                  <TrashCan />
                 </Button>
               )}
             </li>

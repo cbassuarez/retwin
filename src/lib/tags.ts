@@ -47,7 +47,7 @@ ${rects}
 <text x="${margin}" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${label}</text>
 <g transform="translate(${margin},${margin + sizeMm + 11})">
 <rect width="${Math.min(barMm, w - margin * 2)}" height="2" fill="#000"/>
-<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">this bar should measure ${Math.min(barMm, w - margin * 2)} mm. If not, enter the measured tag size.</text>
+<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">this bar is ${Math.min(barMm, w - margin * 2)} mm long. If it is not, enter the measured tag size.</text>
 </g>
 </svg>`
 }

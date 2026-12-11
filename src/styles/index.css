@@ -63,7 +63,7 @@ body { @apply font-sans antialiased; color: var(--text); min-height: 100dvh; fon
 .btn:active:not(:disabled) { background: #e4e7ea; }
 .btn:disabled { color: var(--text-3); border-color: var(--border); background: var(--surface-2); cursor: not-allowed; }
 .btn[aria-pressed='true'] { background: var(--accent-weak); border-color: var(--accent); color: var(--accent-strong); }
-.btn svg { width: 14px; height: 14px; flex: none; }
+.btn svg { width: 16px; height: 16px; flex: none; }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
 .btn-block { display: flex; width: 100%; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -92,11 +92,14 @@ textarea.field-input { height: auto; padding: 6px 8px; }
 .badge-info { background: var(--accent-weak); color: var(--accent-strong); }
 .badge-neutral { background: #eceef0; color: var(--text-2); }
 
-.lamp { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px #b3b8bd; }
-.lamp[data-state='ok'] { background: var(--ok); box-shadow: none; }
-.lamp[data-state='warn'] { background: var(--warn); box-shadow: none; }
-.lamp[data-state='bad'] { background: var(--bad); box-shadow: none; }
-.lamp[data-state='info'] { background: var(--accent); box-shadow: none; }
+/* Status lamps: Carbon status glyphs. Shape carries the state; colour repeats it. */
+.lamp { display: inline-flex; width: 12px; height: 12px; flex: none; color: #8d949b; }
+.lamp > svg { width: 100%; height: 100%; }
+.lamp[data-state='ok'] { color: var(--ok); }
+.lamp[data-state='warn'] { color: var(--warn); --icon-inner: #1b1d1f; }
+.lamp[data-state='bad'] { color: var(--bad); }
+.lamp[data-state='info'] { color: var(--accent); }
+.icon .icon-inner { fill: var(--icon-inner, #fff); }
 
 .option { display: block; width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; }
 .option:hover { border-color: var(--border-strong); background: var(--surface-2); }
@@ -105,6 +108,12 @@ textarea.field-input { height: auto; padding: 6px 8px; }
 .callout { padding: 8px 10px; border-left: 3px solid var(--warn); border-radius: 0 var(--radius) var(--radius) 0; background: var(--warn-weak); font-size: 12px; line-height: 17px; color: #4d3a00; }
 .callout[data-tone='bad'] { border-left-color: var(--bad); background: var(--bad-weak); color: #5c0a12; }
 .callout[data-tone='info'] { border-left-color: var(--accent); background: var(--accent-weak); color: #0f2f5e; }
+/* Instructions and short facts as lists: one sentence group per item (docs/writing.md). */
+.guide-list { margin: 0; padding-left: 18px; list-style: disc; }
+.guide-list > li + li { margin-top: 4px; }
+.guide-list > li::marker { color: var(--text-3); }
+ol.guide-list, .guide-steps { list-style: decimal; }
+ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace); font-size: 11px; }
 .app-alert { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--bad-weak); color: #5c0a12; font-size: 13px; line-height: 18px; }
 .app-alert > span { flex: 1; }
 

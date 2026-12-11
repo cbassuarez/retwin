@@ -93,7 +93,7 @@ describe('tag survey', () => {
       const truth = lookAtDown(eye, [0, 0.05, 0])
       const frame = withNoise(renderScene(world, K, truth, { supersample: 1, noise: 0, seed: i + 1 }), 2.5, 500 + i)
       const res = tracker.process(frame, v3.normalize(m3.mulVec(truth.R, [0, -1, 0])))
-      for (const f of res.flags) if (f.startsWith('Tag 0 measures')) flags.add(f)
+      for (const f of res.flags) if (f.startsWith('Tag 0 is ')) flags.add(f)
     }
     const t = tracker.surveyReady().find((x) => x.id === 0)
     console.log(`wrong print: measured ${((t?.measuredSize ?? NaN) * 1000).toFixed(2)} ± ${((t?.measuredSizeSigma ?? NaN) * 1000).toFixed(2)} mm, true ${(seedTrue.size * 1000).toFixed(2)} mm; flag: ${[...flags][0] ?? 'none'}`)

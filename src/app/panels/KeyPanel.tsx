@@ -1,4 +1,4 @@
-import { Printer, RotateCcw } from 'lucide-react'
+import { Printer, Reset } from '../icons'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { EdgeRef, TapeShape } from '../../lib/scene'
 import { intrinsicsFromHfov } from '../../lib/camera'
@@ -8,9 +8,9 @@ import { fromM, toM, type AppCtx } from '../ctx'
 import { Badge, Button, Disclosure, Field, fmtLen, NumberInput, Readout, Section, Segmented } from '../ui'
 
 const EDGE_HINT: Record<EdgeRef, string> = {
-  inner: 'Tape sits outside the shape. Its inner edge is on the nominal size.',
-  center: 'Tape is centred on the nominal line. Hard to place by eye.',
-  outer: 'Tape sits inside the shape. Its outer edge is on the nominal size.',
+  inner: 'The tape is outside the shape. The inner edge of the tape is on the design size.',
+  center: 'The tape is centred on the design line. This is difficult to do by eye.',
+  outer: 'The tape is inside the shape. The outer edge of the tape is on the design size.',
 }
 
 function Ask({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -67,19 +67,19 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
   const survey = status?.survey ?? []
   return (
     <>
-      <Section title="How you key" aside={profile.name}>
+      <Section title="Key type" aside={profile.name}>
         <div className="space-y-2.5">
-          <Ask label="Does the same rigid feature exist in the scan and in this room?" hint="A fabricated ring, a door frame, a corner. Not a mark you made.">
+          <Ask label="Is the same rigid feature in the scan and in this room?" hint="For example, a ring, a door frame or a corner. Not a mark that you made.">
             <Segmented<'yes' | 'no'> block ariaLabel="Shared feature" value={sit.sharedFeature ? 'yes' : 'no'} onChange={(v) => setSit({ ...sit, sharedFeature: v === 'yes' })} options={[{ value: 'no', label: 'No, I taped a mark' }, { value: 'yes', label: 'Yes' }]} />
           </Ask>
           {sit.sharedFeature && (
-            <Ask label="Does the camera see its edge clearly?">
+            <Ask label="Can the camera see its edge clearly?">
               <Segmented<'yes' | 'no'> block ariaLabel="Feature edge visible" value={sit.featureVisible === false ? 'no' : 'yes'} onChange={(v) => setSit({ ...sit, featureVisible: v === 'yes' })} options={[{ value: 'yes', label: 'Yes, clear edge' }, { value: 'no', label: 'No, low contrast' }]} />
             </Ask>
           )}
           {(!sit.sharedFeature || sit.featureVisible === false) && (
-            <Ask label="Which side of the mark must stay clear of tape?">
-              <Segmented<'inside' | 'outside' | 'none'> block ariaLabel="Side to keep clear" value={sit.keepClear ?? 'none'} onChange={(v) => setSit({ ...sit, keepClear: v })} options={[{ value: 'inside', label: 'Inside' }, { value: 'outside', label: 'Outside' }, { value: 'none', label: 'Neither' }]} />
+            <Ask label="Which side of the mark must have no tape?">
+              <Segmented<'inside' | 'outside' | 'none'> block ariaLabel="Side with no tape" value={sit.keepClear ?? 'none'} onChange={(v) => setSit({ ...sit, keepClear: v })} options={[{ value: 'inside', label: 'Inside' }, { value: 'outside', label: 'Outside' }, { value: 'none', label: 'Neither' }]} />
             </Ask>
           )}
           {keyShape && <KeyAdvice rec={rec} applied={applied} onApply={() => setShape(keyShape.id, (x) => { x.style = rec.style; if (rec.edge) x.edge = rec.edge; x.handSigma = rec.handSigma })} />}
@@ -96,15 +96,15 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                 <label className="flex items-center gap-2 text-[13px]">
                   <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={s.key} onChange={() => setShape(s.id, (x) => (x.key = !x.key))} />
                   <span className="font-medium">{s.label}</span>
-                  <span className="hint ml-auto">{s.key ? 'Used for keying' : 'Drawn only'}</span>
+                  <span className="hint ml-auto">{s.key ? 'Used for alignment' : 'Drawn only'}</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <Field label={s.kind === 'circle' ? 'Diameter' : 'Side'} unit={units}>
                     <NumberInput ariaLabel="Shape size" value={fromM(s.size, units)} step={units === 'in' ? 0.0625 : 1} onChange={(v) => setShape(s.id, (x) => (x.size = toM(v, units)))} />
                   </Field>
                   <div>
-                    <div className="lbl mb-1">Keyed on</div>
-                    <Segmented<'taped' | 'exact'> block ariaLabel="Key style" value={exact ? 'exact' : 'taped'} onChange={(v) => setShape(s.id, (x) => (x.style = v))} options={[{ value: 'taped', label: 'Tape' }, { value: 'exact', label: 'Feature', title: 'An exact physical edge shared with the twin' }]} />
+                    <div className="lbl mb-1">Align on</div>
+                    <Segmented<'taped' | 'exact'> block ariaLabel="Key type" value={exact ? 'exact' : 'taped'} onChange={(v) => setShape(s.id, (x) => (x.style = v))} options={[{ value: 'taped', label: 'Tape' }, { value: 'exact', label: 'Feature', title: 'A physical edge that is also in the twin' }]} />
                   </div>
                 </div>
                 {!exact && (
@@ -115,7 +115,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                       <p className="hint mt-1">{EDGE_HINT[s.edge]}</p>
                     </div>
                     <div>
-                      <div className="lbl mb-1">Tape against the wall</div>
+                      <div className="lbl mb-1">Tape compared to the wall</div>
                       <Segmented<'darker' | 'lighter'> block ariaLabel="Tape contrast" value={s.contrast ?? 'darker'} onChange={(v) => setShape(s.id, (x) => (x.contrast = v))} options={[{ value: 'darker', label: 'Darker' }, { value: 'lighter', label: 'Lighter' }]} />
                     </div>
                   </>
@@ -124,7 +124,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
               </div>
             )
           })}
-          <Field label="Floor to key centre" unit={units} hint="Tape measure from the floor to the centre of the key, plumb.">
+          <Field label="Floor to key centre" unit={units} hint="Measure vertically from the floor to the centre of the key.">
             <NumberInput
               ariaLabel="Floor to key centre"
               value={fromM(site.floorToCenter, units)}
@@ -149,12 +149,12 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
             <div className="hint">{stock.examples}</div>
             <div className="mt-1 text-[12px] text-[var(--text-2)]">
               Width <span className="num">{fmtLen(tapeW, units, units === 'in' ? 3 : 1)} {units}</span>
-              {site.measuredTapeWidth ? ' measured' : <> label, ±<span className="num">{fmtLen(2 * stock.widthSigma, units, units === 'in' ? 3 : 1)}</span> 95%</>}
+              {site.measuredTapeWidth ? ' (measured)' : <> (label), ±<span className="num">{fmtLen(2 * stock.widthSigma, units, units === 'in' ? 3 : 1)}</span> 95%</>}
             </div>
           </div>
         </div>
       </Section>
-      <Disclosure title="Change tape" aside="Stock and measured width">
+      <Disclosure title="Change tape" aside="Tape type and measured width">
         <div className="space-y-3">
           <MeasuredTapeInput base={stock} units={units} onUse={useStock} />
           <TapeStockPicker value={stock.id} custom={site.customStock} onChange={useStock} />
@@ -183,13 +183,13 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                   <td>{t.plane === 'wall' ? 'Wall' : 'Floor'}</td>
                   <td className="num">{(t.size * 1000).toFixed(0)} mm</td>
                   <td>
-                    {rejected ? <Badge tone="bad">Disagrees</Badge> : t.status === 'surveyed' ? <Badge tone="ok">In map</Badge> : <Badge tone="warn">Seed{sv ? ` · ${Math.min(10, sv.views)}/10` : ''}</Badge>}
+                    {rejected ? <Badge tone="bad">Not used</Badge> : t.status === 'surveyed' ? <Badge tone="ok">Measured</Badge> : <Badge tone="warn">Start tag{sv ? ` · ${Math.min(10, sv.views)}/10` : ''}</Badge>}
                   </td>
                   <td className="num text-right">{t.status === 'surveyed' ? `${fmtLen(t.sigma, units, units === 'in' ? 3 : 1)} ${units}` : '—'}</td>
                   <td className="w-0 text-right">
                     {(t.status === 'surveyed' || rejected) && (
-                      <Button size="sm" variant={rejected ? 'primary' : 'ghost'} ariaLabel={`Re-survey tag ${t.id}`} title="Forget where this tag was and survey it again" onClick={() => ctx.resurveyTag(t.id)}>
-                        <RotateCcw />
+                      <Button size="sm" variant={rejected ? 'primary' : 'ghost'} ariaLabel={`Measure tag ${t.id} again`} title="Delete the position of this tag and measure it again" onClick={() => ctx.resurveyTag(t.id)}>
+                        <Reset />
                       </Button>
                     )}
                   </td>
@@ -203,7 +203,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                   <td className="num font-medium">{sv.id}</td>
                   <td>—</td>
                   <td className="num">150 mm</td>
-                  <td><Badge tone="info">Surveying · {Math.min(10, sv.views)}/10</Badge></td>
+                  <td><Badge tone="info">Views · {Math.min(10, sv.views)}/10</Badge></td>
                   <td className="text-right">—</td>
                   <td />
                 </tr>
@@ -211,7 +211,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
           </tbody>
         </table>
         <p className="hint mt-2">
-          Seed tags only start the lock. A tag joins the map after 10 steady views taken at least 10 cm apart. Tags on the floor near where you will tape keep distant lines green.
+          The start tags only start the alignment. The app adds a tag to the tag map after 10 stable views, 10 cm or more apart. Floor tags near the work keep far lines green.
         </p>
         <div className="mt-2">
           <Button
@@ -221,24 +221,24 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                 d.features.tagMap.properties.tags = structuredClone(profile.scene.tags)
               })
             }
-            title="Forget surveyed positions and start the map again"
+            title="Delete all measured tag positions and start a new tag map"
           >
-            <RotateCcw /> Reset map
+            <Reset /> Reset tag map
           </Button>
         </div>
       </Section>
 
-      <Disclosure title="Camera" aside={cam.calibrated ? <Badge tone="ok">Calibrated</Badge> : <Badge tone="neutral">Assumed</Badge>}>
+      <Disclosure title="Camera" aside={cam.calibrated ? <Badge tone="ok">Calibrated</Badge> : <Badge tone="neutral">Estimated</Badge>}>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Field of view, long side" unit="°">
             <NumberInput ariaLabel="Field of view across the long side of the image" value={cam.hfovDeg} step={0.1} onChange={(v) => patch((d) => { d.features.camera.properties.hfovDeg = v; d.features.camera.properties.calibrated = false; d.features.camera.properties.focalSigma = 0.02 })} />
           </Field>
-          <Readout label="Focal ±1σ" value={(cam.focalSigma * 100).toFixed(2)} unit="%" />
+          <Readout label="Focal length ±1σ" value={(cam.focalSigma * 100).toFixed(2)} unit="%" />
         </div>
         <p className="hint mt-2">
           {focal
-            ? `Self-calibration: ${focal.views} views, best ${(focal.scale * 100 - 100).toFixed(1)}% ± ${Number.isFinite(focal.sigma) ? (focal.sigma * 100).toFixed(2) : '∞'}%. It applies itself once it beats the current estimate.`
-            : 'Self-calibration runs while locked. Walk an arc around the key and pause at each angle. Set the field of view by hand only if you know it.'}
+            ? `Camera calibration: ${focal.views} views, best ${(focal.scale * 100 - 100).toFixed(1)}% ± ${Number.isFinite(focal.sigma) ? (focal.sigma * 100).toFixed(2) : '∞'}%. The app uses this value when it is better than the current value.`
+            : 'The app calibrates the camera while it is aligned. Walk around the key. Stop at each step. Set the field of view manually only if you know the value.'}
         </p>
       </Disclosure>
     </>

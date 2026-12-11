@@ -104,7 +104,7 @@ export function PlanView({ scene, lines, stats, tolerance, units }: { scene: Key
       ctx.font = '500 11px "IBM Plex Sans", sans-serif'
       ctx.fillText(units === 'in' ? '1 ft' : '500 mm', 16, r.height - 30)
       ctx.fillStyle = '#9ba1a7'
-      ctx.fillText('Plan, key frame: x to the right, z into the room', 16, r.height - 44)
+      ctx.fillText('Plan view. Key axes: x to the right, z into the room.', 16, r.height - 44)
     }
     draw()
     const ro = new ResizeObserver(draw)

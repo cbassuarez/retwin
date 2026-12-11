@@ -17,13 +17,13 @@ self.onmessage = (ev: MessageEvent<TwinWorkerIn>) => {
   const m = ev.data
   const t0 = performance.now()
   try {
-    post({ type: 'progress', id: m.id, message: 'Finding planes' })
+    post({ type: 'progress', id: m.id, message: 'Task: find planes' })
     const planes = proposePlanes(m.samples, { tol: 0.02, max: 6 })
     const ext = extent(m.samples.P)
     const features: (ScoredFeature & { edgePoints: Vec3[] })[] = []
     for (const prior of m.priors) {
       if (prior.kind !== 'circle' || !prior.expected) continue
-      post({ type: 'progress', id: m.id, message: `Looking for ${prior.label}` })
+      post({ type: 'progress', id: m.id, message: `Task: find ${prior.label}` })
       for (const pl of planes.filter((p) => prior.orientation === 'any' || p.orientation === prior.orientation).slice(0, 3)) {
         for (const c of proposeCircles(m.samples, pl, prior.expected / 2, (prior.sizeTol ?? 0.05) * 2.5)) {
           features.push({ ...scoreCircle(prior, c, ext), edgePoints: c.edgePoints.filter((_, i) => i % 2 === 0) })

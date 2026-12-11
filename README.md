@@ -16,6 +16,7 @@ It runs in the browser (iPhone Safari included), entirely on the device. Scans s
 iOS Safari has no WebXR, so retwin cannot use ARKit from the web. Registration is vision-only, and everything it claims is measured:
 
 - **Tags.** Printed ArUco MIP 36h12 markers (vendored [js-aruco2](https://github.com/damianofalcioni/js-aruco2), MIT) give a coarse lock and identity.
+- **Icons.** [IBM Carbon](https://github.com/carbon-design-system/carbon/tree/main/packages/icons) 32-unit icons, vendored as path data in `src/app/icons.tsx` (Apache-2.0). Status uses shape as well as colour, per ISA-101.
   - Corners are refined to sub-pixel accuracy.
   - Every detection is re-read cell by cell, so taped shapes and picture frames never pass as tags.
 - **Tape edges.** The taped key shape gives the long-baseline accuracy. The model predicts where each tape edge should be; the image is searched along the edge normal.

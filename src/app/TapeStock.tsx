@@ -36,7 +36,7 @@ export function TapeSwatch({ stock, length = 44 }: { stock: TapeStock; length?: 
 export function TapeStockPicker({ value, custom, onChange, filter }: { value: string; custom?: TapeStock; onChange: (s: TapeStock) => void; filter?: (s: TapeStock) => boolean }) {
   const all = useMemo(() => [...TAPE_STOCKS, ...(custom ? [custom] : [])].filter((s) => !filter || filter(s)), [custom, filter])
   return (
-    <div className="tape-list" role="radiogroup" aria-label="Tape stock">
+    <div className="tape-list" role="radiogroup" aria-label="Tape type">
       {TAPE_FAMILIES.map((fam) => {
         const rows = all.filter((s) => s.family === fam)
         if (!rows.length) return null
@@ -70,7 +70,7 @@ export function MeasuredTapeInput({ base, units, onUse }: { base: TapeStock; uni
   const show = units === 'mm' ? w * 1000 : w / 0.0254
   return (
     <div className="tape-measured">
-      <Field label="Measured width" unit={units} hint="Caliper a pulled strip in three places and enter the mean.">
+      <Field label="Measured width" unit={units} hint="Measure a strip of tape at three places with a caliper. Enter the mean.">
         <NumberInput value={show} digits={units === 'mm' ? 1 : 3} step={units === 'mm' ? 0.1 : 0.005} min={0} ariaLabel="Measured tape width" onChange={(v) => setW(units === 'mm' ? v / 1000 : v * 0.0254)} />
       </Field>
       <Button size="sm" onClick={() => onUse(measuredStock(w * 1000, { color: base.color, finish: base.finish, name: `${base.colorName} ${base.family.toLowerCase()}, measured` }))} disabled={!(w > 0.001)}>
@@ -88,12 +88,12 @@ export function LaneSidePicker({ value, onChange, closed, hasTowards }: { value:
   const options: { value: LaneSide; label: string; title: string }[] = closed || hasTowards
     ? [
         { value: 'outside', label: 'Outside', title: 'Tape edge on the line, tape outside it' },
-        { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye: least accurate)' },
+        { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye, least accurate)' },
         { value: 'inside', label: 'Inside', title: 'Tape edge on the line, tape inside it' },
       ]
     : [
         { value: 'left', label: 'Left', title: 'Tape edge on the line, tape to its left' },
-        { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye: least accurate)' },
+        { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye, least accurate)' },
         { value: 'right', label: 'Right', title: 'Tape edge on the line, tape to its right' },
       ]
   return <Segmented options={options} value={value} onChange={onChange} block ariaLabel="Tape side" />
@@ -144,7 +144,7 @@ export function EdgeVerdict({ band, units, onFix }: { band: BandReport; units: '
       <div className="tape-verdict">
         <div className="tape-verdict-row">
           <span className="lbl">Exact key size</span>
-          <Badge tone={tone}>{band.sizeCheck === 'ok' ? 'Matches' : band.sizeCheck === 'off-twin' ? 'Off the twin' : band.sizeCheck === 'off-nominal' ? 'Off nominal' : 'No scale yet'}</Badge>
+          <Badge tone={tone}>{band.sizeCheck === 'ok' ? 'Agrees' : band.sizeCheck === 'off-twin' ? 'Not the twin size' : band.sizeCheck === 'off-nominal' ? 'Not the design size' : 'No scale'}</Badge>
         </div>
         <div className="tape-verdict-row">
           <span className="lbl">Measured</span>
@@ -161,12 +161,12 @@ export function EdgeVerdict({ band, units, onFix }: { band: BandReport; units: '
     <div className="tape-verdict" data-mismatch={band.mismatch || undefined}>
       <div className="tape-verdict-row">
         <span className="lbl">Edge on the mark</span>
-        <Badge tone={tone}>{!settled ? 'Measuring' : band.mismatch ? 'Mismatch' : band.best === band.declared ? 'As declared' : 'Unsure'}</Badge>
+        <Badge tone={tone}>{!settled ? 'In progress' : band.mismatch ? 'Does not agree' : band.best === band.declared ? 'As set' : 'Not certain'}</Badge>
       </div>
       <div className="tape-verdict-grid">
-        <span className="lbl">Declared</span>
+        <span className="lbl">Setting</span>
         <span>{EDGE_LABEL[band.declared]}</span>
-        <span className="lbl">Seen</span>
+        <span className="lbl">Camera sees</span>
         <span>
           {EDGE_LABEL[band.best]} <span className="num tape-dim">{Number.isFinite(conf) ? `${Math.round(conf * 100)}%` : ''}</span>
         </span>
@@ -179,10 +179,10 @@ export function EdgeVerdict({ band, units, onFix }: { band: BandReport; units: '
       </div>
       {band.mismatch && (
         <div className="tape-verdict-fix">
-          <p className="hint">The tape on the wall is {EDGE_LABEL[band.best].toLowerCase()} the mark, not {EDGE_LABEL[band.declared].toLowerCase()}. The lock is off by up to one tape width until this is fixed.</p>
+          <p className="hint">The camera sees {EDGE_LABEL[band.best].toLowerCase()} the mark, not {EDGE_LABEL[band.declared].toLowerCase()}. Until you correct this, the alignment can be incorrect by up to one tape width.</p>
           {onFix && (
             <Button size="sm" variant="primary" onClick={() => onFix(band.best)}>
-              Switch to {EDGE_LABEL[band.best].toLowerCase()}
+              Change to {EDGE_LABEL[band.best].toLowerCase()}
             </Button>
           )}
         </div>

@@ -39,11 +39,12 @@ export function CheckPanel({ ctx }: { ctx: AppCtx }) {
 
   return (
     <>
-      <Section title="Tape check" aside="Ground truth">
-        <p className="text-[13px] leading-[19px] text-[var(--text-2)]">
-          Hold still until the status reads Key locked. Lay a tape measure across the drawn line at its middle and read how far
-          the real mark (a plumb bob, a laser line, a measured offset) is from the centre of the drawn line.
-        </p>
+      <Section title="Tape check" aside="Measured by hand">
+        <ol className="guide-list guide-steps text-[13px] leading-[19px] text-[var(--text-2)]">
+          <li>Hold the phone still until the status shows Aligned.</li>
+          <li>Put a tape measure across the middle of the drawn line.</li>
+          <li>Measure the distance from the centre of the drawn line to the true mark. The true mark is a plumb bob, a laser line or a measured offset.</li>
+        </ol>
         <div className="mt-3 space-y-3">
           <Field label="Line">
             <select className="field-input" value={lineId} onChange={(e) => setLineId(e.currentTarget.value)}>
@@ -53,26 +54,26 @@ export function CheckPanel({ ctx }: { ctx: AppCtx }) {
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Readout label="Predicted, 95%" value={st && Number.isFinite(st.mid) ? `±${fmtLen(st.mid, units)}` : '—'} unit={units} />
-            <Field label="Measured off the line" unit={units}>
-              <NumberInput ariaLabel="Measured deviation" value={fromM(measured, units)} digits={units === 'in' ? 4 : 1} step={units === 'in' ? 0.0625 : 0.5} min={0} onChange={(v) => setMeasured(toM(v, units))} />
+            <Readout label="Predicted 95% error" value={st && Number.isFinite(st.mid) ? `±${fmtLen(st.mid, units)}` : '—'} unit={units} />
+            <Field label="Measured distance" unit={units}>
+              <NumberInput ariaLabel="Measured distance from the line" value={fromM(measured, units)} digits={units === 'in' ? 4 : 1} step={units === 'in' ? 0.0625 : 0.5} min={0} onChange={(v) => setMeasured(toM(v, units))} />
             </Field>
           </div>
-          <Button variant="primary" block onClick={add} disabled={!canLog}>Log check</Button>
+          <Button variant="primary" block onClick={add} disabled={!canLog}>Record check</Button>
           {!canLog && (
-            <p className="hint">{!locked ? 'Checks can be logged only while the key is locked.' : status?.moving ? 'Hold the phone still to log a check.' : 'Bring the selected line into view.'}</p>
+            <p className="hint">{!locked ? 'You can record a check only when the status is Aligned.' : status?.moving ? 'Hold the phone still to record a check.' : 'Put the selected line in the camera view.'}</p>
           )}
         </div>
       </Section>
 
       <Section title="Results" aside={`${checks.entries.length} checks`}>
         <div className="grid grid-cols-3 gap-2">
-          <Readout label="Trust factor" value={`×${checks.trust.toFixed(2)}`} />
-          <Readout label="Inside 95%" value={checks.entries.length ? `${inside} of ${checks.entries.length}` : '—'} />
-          <Readout label="Green in budget" value={greenAll.length ? `${greenOk} of ${greenAll.length}` : '—'} />
+          <Readout label="Error scale" value={`×${checks.trust.toFixed(2)}`} />
+          <Readout label="In the 95% error" value={checks.entries.length ? `${inside} of ${checks.entries.length}` : '—'} />
+          <Readout label="Green lines in tolerance" value={greenAll.length ? `${greenOk} of ${greenAll.length}` : '—'} />
         </div>
         <div className="mt-3">
-          {passes ? <Badge tone="ok">Shop test passes</Badge> : <Badge tone="neutral">Shop test: 5 or more checks, 90% inside, every green line in budget</Badge>}
+          {passes ? <Badge tone="ok">Shop test: pass</Badge> : <Badge tone="neutral">Shop test: 5 or more checks, 90% in the 95% error, all green lines in tolerance</Badge>}
         </div>
         {checks.entries.length > 0 && (
           <table className="data-table mt-3">
@@ -98,12 +99,12 @@ export function CheckPanel({ ctx }: { ctx: AppCtx }) {
         )}
         {checks.entries.length > 0 && (
           <div className="mt-2">
-            <Button size="sm" variant="ghost" onClick={() => { if (confirm('Clear all tape checks and reset the trust factor?')) patch((d) => { d.features.checks.properties.entries = []; d.features.checks.properties.trust = 1 }) }}>
-              Clear checks
+            <Button size="sm" variant="ghost" onClick={() => { if (confirm('Delete all tape checks and set the error scale to 1?')) patch((d) => { d.features.checks.properties.entries = []; d.features.checks.properties.trust = 1 }) }}>
+              Delete checks
             </Button>
           </div>
         )}
-        <p className="hint mt-2">Checks train the trust factor: when a measured miss is larger than predicted, every line's error band widens to match.</p>
+        <p className="hint mt-2">Tape checks set the error scale. If a measured distance is larger than its predicted 95% error, the app makes the 95% error of all lines larger to agree.</p>
       </Section>
     </>
   )

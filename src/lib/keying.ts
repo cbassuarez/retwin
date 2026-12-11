@@ -293,7 +293,7 @@ export class KeyTracker {
         .map((d) => ({ d, t: known.get(d.id)!, area: quadArea(d.corners) }))
         .sort((a, b) => (b.t.status === 'surveyed' ? 1 : 0) - (a.t.status === 'surveyed' ? 1 : 0) || b.area - a.area)
       const seed = seeds[0]
-      if (!seed) return this.fail('No known tag in view', detected)
+      if (!seed) return this.fail('No tag with a known position is in view', detected)
       const h = seed.t.size / 2
       const tagPose = planarPose([[-h, h], [h, h], [h, -h], [-h, -h]], seed.d.corners, K)
       // X_tag = Rt^T (X_key - c)  ->  key pose = tagPose composed with that map
@@ -327,7 +327,7 @@ export class KeyTracker {
       sol = s
       pose = s.pose
     }
-    if (!sol) return this.fail('Too few measurements to lock', detected)
+    if (!sol) return this.fail('Too few measurements for alignment', detected)
 
     // ---- tape bands: real width (far edge) and which edge is on the mark -----------------------
     // A wrong declared edge drags the edge lock toward the real edges (iterative closest point), so
@@ -350,7 +350,7 @@ export class KeyTracker {
       sol = tagsOnly!
       edgeObs = []
       heldOnTags = true
-      flags.push('The tape edges do not fit the declared key edge, so the lock is held on the tags alone. Check which tape edge is on the mark.')
+      flags.push('The tape edges do not agree with the key edge setting, so the app aligns on the tags only. Check which tape edge is on the mark.')
     }
     const moved = this.keyShapes().some((sh, i) => Math.abs(this.widthEstimate(sh).w - widthsBefore[i]) > 0.0001)
     if (moved && edgeObs.length && !heldOnTags) {
@@ -362,14 +362,14 @@ export class KeyTracker {
       const sh = this.shapeById.get(b.shapeId)
       const name = sh?.label ?? b.shapeId
       if (b.mismatch) {
-        flags.push(`${name}: set as ${edgeWords(b.declared)}, but it looks like ${edgeWords(b.best)} (${(b.accumulated[b.best] * 100).toFixed(0)}%). Change the key edge or re-tape.`)
+        flags.push(`${name}: the setting is ${edgeWords(b.declared)}, but the camera sees ${edgeWords(b.best)} (${(b.accumulated[b.best] * 100).toFixed(0)}%). Change the key edge setting, or tape the key again.`)
       }
       const declaredContrast = sh?.contrast ?? 'darker'
       if (b.style === 'taped' && b.contrastSeen !== 'unknown' && b.contrastSeen !== declaredContrast) {
-        flags.push(`${name}: the tape looks ${b.contrastSeen} than the surface, not ${declaredContrast}. Change the contrast setting.`)
+        flags.push(`${name}: the tape is ${b.contrastSeen} than the surface, not ${declaredContrast}. Change the contrast setting.`)
       }
       if (b.sizeCheck === 'off-nominal' || b.sizeCheck === 'off-twin') {
-        flags.push(`${name}: measured size ${((b.measuredSize ?? NaN) * 1000).toFixed(1)} mm does not match the ${b.sizeCheck === 'off-twin' ? 'twin' : 'nominal size'}. Check the key or the tag print scale.`)
+        flags.push(`${name}: measured size ${((b.measuredSize ?? NaN) * 1000).toFixed(1)} mm does not agree with the ${b.sizeCheck === 'off-twin' ? 'twin' : 'design size'}. Check the key size and the print scale of the tags.`)
       }
     }
 
@@ -389,7 +389,7 @@ export class KeyTracker {
         pointObs = tagObs.filter((t) => !rejected.has(t.id)).flatMap((t) => t.obs)
         const s = refinePose([...pointObs, ...edgeObs, ...gravityObs], K, sol.pose)
         if (s) sol = s
-        for (const id of rejected) flags.push(`Tag ${id} disagrees with the key by more than 4σ. Was it bumped? It is ignored until re-surveyed.`)
+        for (const id of rejected) flags.push(`Tag ${id} does not agree with the key (more than 4σ). The app does not use this tag. If the tag moved, measure it again.`)
       }
     }
 
@@ -405,21 +405,21 @@ export class KeyTracker {
       if (alt) {
         flipRatio = alt.chi2 / Math.max(sol.chi2, 1e-9)
         if (flipRatio < 1) { sol = alt; flipRatio = 1 / flipRatio }
-        if (flipRatio < 1.5) flags.push(gravityDown ? 'Two poses fit almost equally (planar flip). Step to one side.' : 'Two poses fit almost equally (planar flip). Step to one side or enable motion sensors.')
+        if (flipRatio < 1.5) flags.push(gravityDown ? 'Two alignments fit almost equally (planar flip). Move to one side.' : 'Two alignments fit almost equally (planar flip). Move to one side, or use the motion sensors.')
       }
     }
 
     // ---- held-out consistency -----------------------------------------------------------------
     const consistency = this.holdout([...pointObs, ...edgeObs], gravityObs, sol.pose)
-    if (consistency > 2) flags.push('Held-out measurements disagree with the lock. Check the tape and the tag sizes.')
+    if (consistency > 2) flags.push('The measurements that the app did not use do not agree with the alignment. Check the tape and the tag sizes.')
 
     // ---- sanity: the key must be in front of the camera and the wall facing it ---------------
     const C = cameraCenter(sol.pose)
-    if (C[2] <= 0.05) return this.fail('Solved camera is behind the wall', detected)
+    if (C[2] <= 0.05) return this.fail('The calculated camera position is behind the wall', detected)
 
     const edgeFound = edgeReports.reduce((s, r) => s + r.found, 0)
     const edgeSampled = edgeReports.reduce((s, r) => s + r.sampled, 0)
-    if (this.samples.length && edgeFound < 0.25 * edgeSampled) flags.push('Less than a quarter of the key edge was found. Get the whole shape in view.')
+    if (this.samples.length && edgeFound < 0.25 * edgeSampled) flags.push('The app found less than 25% of the key edge. Put all of the key in the camera view.')
 
     // The far tape edge is only as good as the width estimate: fold that into the pose covariance.
     // Hand first: it reads the solver's own covariance (its a posteriori factor undone).
@@ -443,7 +443,7 @@ export class KeyTracker {
       for (const d of detected) {
         const acc = this.survey.get(d.id)
         const chk = acc && acc.centers.length >= 10 ? this.sizeCheck(acc) : null
-        if (chk?.off) flags.push(`Tag ${d.id} measures ${(chk.measured * 1000).toFixed(1)} mm, not ${(chk.declared * 1000).toFixed(1)} mm. Check the print scale.`)
+        if (chk?.off) flags.push(`Tag ${d.id} is ${(chk.measured * 1000).toFixed(1)} mm, not ${(chk.declared * 1000).toFixed(1)} mm. Check the print scale.`)
       }
       this.lastObs = [...pointObs, ...edgeObs, ...gravityObs]
     } else this.lastObs = []

@@ -1,5 +1,5 @@
 // Printable tag sheet: one tag per page at exact size, with a check bar to verify print scale.
-import { Printer, X } from 'lucide-react'
+import { Close, Printer } from './icons'
 import { useEffect, useState } from 'react'
 import type { TagPlacement } from '../lib/scene'
 import { tagSvg } from '../lib/tags'
@@ -32,11 +32,15 @@ export function TagSheet({ tags, onClose }: { tags: TagPlacement[]; onClose: () 
           </select>
         </label>
         <Button variant="primary" onClick={() => window.print()}><Printer /> Print</Button>
-        <Button variant="ghost" onClick={onClose} ariaLabel="Close"><X /></Button>
+        <Button variant="ghost" onClick={onClose} ariaLabel="Close"><Close /></Button>
       </div>
       <div className="no-print mx-auto max-w-3xl px-4 pt-4 text-[13px] leading-[19px] text-[var(--text-2)]">
-        Print at 100% scale, not "fit to page", on matte paper. Measure the black square with a ruler; if it is not exactly {sizeMm} mm,
-        enter the measured size for that tag. Keep tags flat: a curled tag gives a wrong pose. Tags 0 and 1 seed the key; 10 and up go on the floor.
+        <ul className="guide-list">
+          <li>Print at 100% scale on matte paper. Do not use "fit to page".</li>
+          <li>Measure the black square with a ruler. If it is not {sizeMm} mm, enter the measured size for that tag.</li>
+          <li>Keep the tags flat. A tag that is not flat gives an incorrect alignment.</li>
+          <li>Put tags 0 and 1 (the start tags) near the key. Put tags 10 and higher on the floor.</li>
+        </ul>
       </div>
       <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 p-4">
         {ids.map((id) => (

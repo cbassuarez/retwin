@@ -1,18 +1,18 @@
 // Configuration lives in a stepped flow, not a persistent inspector. The stage (the live keyed
 // view) is the app; the flow opens on demand as a sheet over it (right side on desktop, bottom on a
 // phone), so the overlay stays visible while a setting changes, and closes when the step is done.
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Close } from './icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Lamp, type LampState } from './ui'
 
 export type StepId = 'key' | 'twin' | 'lines' | 'check' | 'save'
 
 export const STEPS: { id: StepId; label: string; title: string; blurb: string }[] = [
-  { id: 'key', label: 'Key', title: 'Set up the key', blurb: 'The shape you taped, the tape on it, and where it is.' },
-  { id: 'twin', label: 'Twin', title: 'Key the twin', blurb: 'Load the scan and choose the feature it shares with the key.' },
-  { id: 'lines', label: 'Lines', title: 'Choose tape lines', blurb: 'What to tape out, and how accurate it must be.' },
-  { id: 'check', label: 'Check', title: 'Check taped lines', blurb: 'Measure a few taped lines to prove the error bands are honest.' },
-  { id: 'save', label: 'Save', title: 'Session', blurb: 'Name it, back it up, or switch to another session.' },
+  { id: 'key', label: 'Key', title: 'Key setup', blurb: 'Set the key shape, the tape and the key position.' },
+  { id: 'twin', label: 'Twin', title: 'Align the twin', blurb: 'Load the scan. Then choose the feature in the scan that is the same as the key.' },
+  { id: 'lines', label: 'Lines', title: 'Choose tape lines', blurb: 'Choose the lines to tape and the tolerance.' },
+  { id: 'check', label: 'Check', title: 'Check the tape lines', blurb: 'Measure some tape lines to make sure that the 95% error is correct.' },
+  { id: 'save', label: 'Save', title: 'Session', blurb: 'Give the session a name, export it, or open a different session.' },
 ]
 
 /** The workflow as numbered steps: in the header on desktop, as a dock on a phone. */
@@ -100,7 +100,7 @@ export function FlowSheet({
           <p className="flow-kicker">Step {i + 1} of {STEPS.length}</p>
           <h2 id="flow-title" ref={headRef} tabIndex={-1} className="flow-title">{meta.title}</h2>
         </div>
-        <Button size="sm" variant="ghost" ariaLabel="Close and return to the view" onClick={onClose}><X /></Button>
+        <Button size="sm" variant="ghost" ariaLabel="Close the panel" onClick={onClose}><Close /></Button>
       </div>
       <ol className="flow-rail" aria-label="Steps">
         {STEPS.map((s, j) => (

@@ -66,8 +66,8 @@ export function profileLines(p: Profile): LayoutLine[] {
     return [
       { id: 'level-3ft', label: 'Level line, 1–3 ft right', plane: 'wall', pts: [[12 * INCH, 0, 0], [36 * INCH, 0, 0]], source: 'profile' },
       { id: 'plumb', label: 'Plumb drop to floor', plane: 'wall', pts: [[0, -6 * INCH - 0.08, 0], [0, f, 0]], source: 'profile' },
-      { id: 'floor-12', label: 'Floor line 12 in out', plane: 'floor', pts: [[-36 * INCH, f, 12 * INCH], [36 * INCH, f, 12 * INCH]], source: 'profile' },
-      { id: 'floor-8ft', label: 'Floor line out to 8 ft', plane: 'floor', pts: [[0, f, 0], [0, f, 96 * INCH]], source: 'profile' },
+      { id: 'floor-12', label: 'Floor line, 12 in from wall', plane: 'floor', pts: [[-36 * INCH, f, 12 * INCH], [36 * INCH, f, 12 * INCH]], source: 'profile' },
+      { id: 'floor-8ft', label: 'Floor line, 0 to 8 ft from wall', plane: 'floor', pts: [[0, f, 0], [0, f, 96 * INCH]], source: 'profile' },
     ]
   }
   if (p.id === 'mba-bezel') {

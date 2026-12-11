@@ -1,6 +1,7 @@
 // UI primitives. Design intent (ISA-101 high-performance HMI): neutral structure, colour only for
 // status, sentence case, mono only for measured values. See src/styles/index.css.
 import type { ReactNode } from 'react'
+import { CheckmarkFilled, ChevronDown, ChevronRight, CircleDash, ErrorFilled, Incomplete, WarningAltFilled } from './icons'
 
 export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -107,8 +108,16 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 
 export type LampState = 'off' | 'ok' | 'warn' | 'bad' | 'info'
 
+/** Status glyphs differ in shape as well as colour, so state never depends on colour alone (ISA-101, WCAG 1.4.1). */
+const LAMP_GLYPH = { ok: CheckmarkFilled, warn: WarningAltFilled, bad: ErrorFilled, info: Incomplete, off: CircleDash } as const
+
 export function Lamp({ state, label }: { state: LampState; label?: string }) {
-  return <span className="lamp" data-state={state} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+  const Glyph = LAMP_GLYPH[state]
+  return (
+    <span className="lamp" data-state={state} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <Glyph size={12} />
+    </span>
+  )
 }
 
 export function Readout({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
@@ -160,7 +169,7 @@ export function StatusCard({
         {onToggle && (
           <button type="button" className="status-toggle" aria-expanded={!!expanded} aria-controls="status-details" onClick={onToggle}>
             {expanded ? 'Less' : 'Details'}
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden style={{ transform: expanded ? 'rotate(180deg)' : undefined }}><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+            <ChevronDown size={14} style={{ transform: expanded ? 'rotate(180deg)' : undefined }} />
           </button>
         )}
       </div>
@@ -188,7 +197,7 @@ export function Disclosure({ title, aside, children, defaultOpen }: { title: str
   return (
     <details className="disclosure" open={defaultOpen}>
       <summary>
-        <svg className="disclosure-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+        <ChevronRight size={14} className="disclosure-chev" />
         <span className="sec-title">{title}</span>
         {aside && <span className="sec-aside">{aside}</span>}
       </summary>

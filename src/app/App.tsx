@@ -1,4 +1,4 @@
-import { BookOpen, Printer, SlidersHorizontal } from 'lucide-react'
+import { Book, Printer, SettingsAdjust } from './icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { grade, profileLines } from '../lib/layout'
@@ -26,7 +26,7 @@ import { TagSheet } from './TagSheet'
 import type { OverlayMesh } from './TwinOverlay'
 import { Button, fmtLen, Section, Segmented, StatusCard, type LampState, type LockState } from './ui'
 
-const LOCK_TITLE: Record<LockState, string> = { idle: 'Idle', searching: 'Searching for the key', settling: 'Settling', holding: 'Holding last lock', locked: 'Key locked', lost: 'Lock lost' }
+const LOCK_TITLE: Record<LockState, string> = { idle: 'Not started', searching: 'Not aligned', settling: 'Almost aligned', holding: 'Alignment held', locked: 'Aligned', lost: 'Alignment lost' }
 
 function freshSession(profileId: string) {
   const s = newSession(profileId)
@@ -226,7 +226,7 @@ export default function App() {
   }, [patch])
 
   if (!session || !scene) {
-    return <div className="grid min-h-[100dvh] place-items-center text-[13px] text-[var(--text-3)]">Opening session…</div>
+    return <div className="grid min-h-[100dvh] place-items-center text-[13px] text-[var(--text-3)]">Wait for the session.</div>
   }
 
   const profile = profileById(session.attributes.profileId)
@@ -271,21 +271,21 @@ export default function App() {
   // What to do now, in one sentence, and the step that does it.
   const nextStep = (): { text: string; step?: StepId; label?: string } | null => {
     if (stageMode === 'plan') return null
-    if (!status || status.state === 'idle') return { text: 'Starting the camera…' }
-    if (status.state === 'searching') return { text: status.tagsSeen ? 'Get the whole key shape in view.' : 'Point the camera at the key and a seed tag.' }
-    if (status.state === 'holding') return { text: 'Something is blocking the view. Hold still.' }
+    if (!status || status.state === 'idle') return { text: 'Wait for the camera.' }
+    if (status.state === 'searching') return { text: status.tagsSeen ? 'Move back until all of the key is in view.' : 'Point the camera at the key and a start tag.' }
+    if (status.state === 'holding') return { text: 'Something blocks the view. Hold the phone still.' }
     if (status.state === 'lost') return { text: status.reason ? `${status.reason}. Keep a tag and the key in view.` : 'Keep a tag and the key in view.' }
-    if (status.state === 'settling') return { text: 'Hold steady for a moment.' }
-    if (status.moving) return { text: 'Hold still to read the lines. Accuracy shows only when the phone is steady.' }
-    if (status.rejectedTags.length) return { text: `Tag ${status.rejectedTags[0]} disagrees with the key and is ignored.`, step: 'key', label: 'Tag map' }
-    if (status.imu === 'mismatch') return { text: 'Motion sensors disagree with the camera, so gravity is off. Lines stay honest but wider.' }
-    if (tags.some((t) => t.status !== 'surveyed')) return { text: 'Walk a slow arc, pausing, so the seed tags join the map.' }
-    if (!cam.calibrated || (source === 'camera' && !(cam.principal?.calibrated && cam.principal.angle === screenAngle()))) return { text: 'Keep walking around the key, pausing at each step, to calibrate the camera.' }
-    if (counts.bad) return { text: 'Red lines are out of budget. Move closer, or add floor tags near them.' }
-    if (!twinKeyed) return { text: 'Locked. Next, key the twin.', step: 'twin', label: 'Key the twin' }
-    if (nChecks < 5) return { text: `Tape a line, then measure it. ${nChecks} of 5 checks.`, step: 'check', label: 'Log a check' }
-    if (exportDue) return { text: 'Back up this session before you finish.', step: 'save', label: 'Export' }
-    return { text: 'Ready to tape.' }
+    if (status.state === 'settling') return { text: 'Hold the phone still.' }
+    if (status.moving) return { text: 'Hold the phone still. The line colours show only when the phone does not move.' }
+    if (status.rejectedTags.length) return { text: `Tag ${status.rejectedTags[0]} does not agree with the key. The app does not use it.`, step: 'key', label: 'Tag map' }
+    if (status.imu === 'mismatch') return { text: 'The motion sensors do not agree with the camera, so the app does not use gravity. The 95% error is larger but correct.' }
+    if (tags.some((t) => t.status !== 'surveyed')) return { text: 'Walk slowly around the key. Stop at each step. This adds the start tags to the tag map.' }
+    if (!cam.calibrated || (source === 'camera' && !(cam.principal?.calibrated && cam.principal.angle === screenAngle()))) return { text: 'Continue to walk around the key. Stop at each step. This calibrates the camera.' }
+    if (counts.bad) return { text: 'Red lines are outside tolerance. Move closer, or put floor tags near them.' }
+    if (!twinKeyed) return { text: 'Aligned. Next, align the twin.', step: 'twin', label: 'Align the twin' }
+    if (nChecks < 5) return { text: `Tape a line. Then measure it. ${nChecks} of 5 tape checks done.`, step: 'check', label: 'Record a check' }
+    if (exportDue) return { text: 'Export this session before you stop.', step: 'save', label: 'Export' }
+    return { text: 'Ready. Tape the lines.' }
   }
   const next = nextStep()
 
@@ -343,7 +343,7 @@ export default function App() {
         <button type="button" className="app-desc app-session" onClick={() => setFlow('save')} title="Session">{session.attributes.name}</button>
         <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />
         <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel="Guide"><BookOpen /> <span className="hide-sm">Guide</span></Button>
+        <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel="Guide"><Book /> <span className="hide-sm">Guide</span></Button>
         <Button size="sm" variant="ghost" onClick={() => setSheet(true)} ariaLabel="Print tags"><Printer /> <span className="hide-sm">Print tags</span></Button>
       </header>
       {saveError && (
@@ -354,7 +354,7 @@ export default function App() {
       )}
 
       <div className="app-body" data-sheet={flow ? 'open' : undefined}>
-        <main className="stage" aria-label="Keyed view">
+        <main className="stage" aria-label="Work view">
           {stageMode === 'field' ? (
             <FieldStage
               stock={stock}
@@ -386,14 +386,14 @@ export default function App() {
             <StatusCard
               state={lockState}
               title={stageMode === 'plan' ? 'Plan view' : LOCK_TITLE[lockState]}
-              aside={stageMode === 'field' && Number.isFinite(worst) ? <span className="num">worst ±{fmtLen(worst, units)} {units}</span> : undefined}
+              aside={stageMode === 'field' && Number.isFinite(worst) ? <span className="num">largest ±{fmtLen(worst, units)} {units}</span> : undefined}
               hint={next?.text}
               action={next?.step && flow !== next.step ? <Button size="sm" onClick={() => setFlow(next.step!)}>{next.label}</Button> : undefined}
               rows={[
                 ['Key', scene.shapes.find((x) => x.key)?.label ?? '—'],
-                ['Tags', status ? `${status.tagsKnown} known, ${status.tagsSeen} seen` : '—'],
-                ['Grades', visible.length ? <span className="num">{counts.ok} green · {counts.warn} yellow · {counts.bad} red</span> : '—'],
-                ['Camera', <span className="num">{cam.calibrated ? 'Calibrated' : 'Assumed'} focal ±{(cam.focalSigma * 100).toFixed(cam.calibrated ? 1 : 0)}%{source === 'camera' ? <>, centre {cam.principal?.angle === screenAngle() ? `±${(cam.principal.sigma * 960).toFixed(1)}` : `±${(DEFAULT_CONFIG.principalSigma * 960).toFixed(0)} assumed`} px</> : null}</span>],
+                ['Tags', status ? `${status.tagsKnown} measured, ${status.tagsSeen} in view` : '—'],
+                ['Line colours', visible.length ? <span className="num">{counts.ok} green · {counts.warn} yellow · {counts.bad} red</span> : '—'],
+                ['Camera', <span className="num">Focal length ±{(cam.focalSigma * 100).toFixed(cam.calibrated ? 1 : 0)}% {cam.calibrated ? 'calibrated' : 'estimated'}{source === 'camera' ? <>, centre {cam.principal?.angle === screenAngle() ? `±${(cam.principal.sigma * 960).toFixed(1)}` : `±${(DEFAULT_CONFIG.principalSigma * 960).toFixed(0)} estimated`} px</> : null}</span>],
               ]}
               expanded={details}
               onToggle={stageMode === 'field' ? () => setDetails((d) => !d) : undefined}
@@ -404,14 +404,14 @@ export default function App() {
           <div className="stage-controls">
             {!flow && (
               <Button size="sm" onClick={() => setFlow('key')} title="Key, twin, lines, checks and session">
-                <SlidersHorizontal /> Set up
+                <SettingsAdjust /> Setup
               </Button>
             )}
             <Segmented<'field' | 'plan'>
               ariaLabel="View"
               value={stageMode}
               onChange={setStageMode}
-              options={[{ value: 'field', label: 'Field', title: 'Live keyed view' }, { value: 'plan', label: 'Plan', title: 'Plan with dimensions' }]}
+              options={[{ value: 'field', label: 'Field', title: 'Live aligned view' }, { value: 'plan', label: 'Plan', title: 'Plan with dimensions' }]}
             />
             {stageMode === 'field' && (
               <Segmented<Source>
@@ -419,9 +419,9 @@ export default function App() {
                 value={source}
                 onChange={(v) => { setSource(v); if (v === 'photo' && !photo) photoRef.current?.click() }}
                 options={[
-                  { value: 'sim', label: 'Simulator', title: 'Simulated shop with ground truth' },
+                  { value: 'sim', label: 'Simulator', title: 'Simulated shop with known true positions' },
                   { value: 'camera', label: 'Camera', title: 'Live camera' },
-                  { value: 'photo', label: 'Photo', title: 'Key a still photo' },
+                  { value: 'photo', label: 'Photo', title: 'Align to a photo' },
                 ]}
               />
             )}

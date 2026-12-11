@@ -224,7 +224,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
       moving
         ? [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },
-            { text: '  hold still to read', font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
+            { text: '  hold the phone still', font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
           ]
         : [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },

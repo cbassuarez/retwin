@@ -1,5 +1,5 @@
 // Setup guide for the current profile: a modal, so the view and the flow stay uncluttered.
-import { X } from 'lucide-react'
+import { Close } from './icons'
 import { useEffect } from 'react'
 import type { Profile } from '../lib/profiles'
 import { Button } from './ui'
@@ -16,7 +16,7 @@ export function GuideModal({ profile, onClose }: { profile: Profile; onClose: ()
         <div className="modal-head">
           <span id="guide-title" className="text-[14px] font-semibold">Guide: {profile.name}</span>
           <span className="flex-1" />
-          <Button variant="ghost" size="sm" onClick={onClose} ariaLabel="Close"><X /></Button>
+          <Button variant="ghost" size="sm" onClick={onClose} ariaLabel="Close"><Close /></Button>
         </div>
         <div className="max-h-[70dvh] overflow-y-auto px-4 py-3">
           <p className="text-[13px] leading-[19px] text-[var(--text-2)]">{profile.blurb}</p>
@@ -29,14 +29,15 @@ export function GuideModal({ profile, onClose }: { profile: Profile; onClose: ()
             ))}
           </ol>
           <div className="mt-4 border-t border-[var(--border)] pt-3">
-            <div className="sec-title mb-1">Reading the screen</div>
-            <p className="text-[13px] leading-[19px] text-[var(--text-2)]">
-              The status plate says whether the key is locked and what to do next; Details opens the lock diagnostics. Each tape line
-              is drawn as a lane the width of your tape. Lay the tape's edge on the solid line: its colour is the 95% error there, green
-              inside your budget, yellow close, red out. The dashed line is where the tape's far edge should land. A faded lane cannot be
-              trusted yet: move closer, or add floor tags near the work. Settings live in the five numbered steps; prove the numbers
-              in step 4, Check.
-            </p>
+            <div className="sec-title mb-1">How to read the screen</div>
+            <ul className="guide-list text-[13px] leading-[19px] text-[var(--text-2)]">
+              <li>The status panel shows the alignment status and the next step. Select Details to see the alignment data.</li>
+              <li>Each tape line has a solid line and a dashed line. Put the edge of the tape on the solid line.</li>
+              <li>The dashed line shows where the other edge of the tape goes.</li>
+              <li>The colour of the solid line shows the 95% error at that point. Green is in tolerance, yellow is near the limit, and red is outside tolerance.</li>
+              <li>A pale line is not accurate yet. Move closer, or put floor tags near the work.</li>
+              <li>Do the setup in the five numbered steps. In step 4, Check, measure tape lines to make sure that the 95% error is correct.</li>
+            </ul>
           </div>
         </div>
       </div>

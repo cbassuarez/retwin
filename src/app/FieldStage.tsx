@@ -388,7 +388,7 @@ export default function FieldStage(p: Props) {
       ctx.stroke()
       ctx.fillStyle = color
       ctx.font = sans(11)
-      ctx.fillText(`Tag ${t.id} · ${t.rejected ? 'rejected' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'seed' : 'in map'}`, t.corners[0][0], t.corners[0][1] - 6 * px * dpr)
+      ctx.fillText(`Tag ${t.id} · ${t.rejected ? 'not used' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'start tag' : 'measured'}`, t.corners[0][0], t.corners[0][1] - 6 * px * dpr)
     }
     const stats: Record<string, LineStat> = {}
     // Through a brief dropout with the phone still, keep showing the last lock, faded.
@@ -543,7 +543,7 @@ export default function FieldStage(p: Props) {
         onKeyDown={onKeyDown}
         tabIndex={p.source === 'sim' ? 0 : undefined}
         role={p.source === 'sim' ? 'application' : undefined}
-        aria-label={p.source === 'sim' ? 'Simulated camera view. Arrow keys orbit, plus and minus step in and out.' : 'Camera view'}
+        aria-label={p.source === 'sim' ? 'Simulated camera view. Use the arrow keys to move around the key. Use plus and minus to move nearer or farther.' : 'Camera view'}
         style={{ cursor: p.source === 'sim' ? 'grab' : undefined }}
       >
         <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-contain ${p.source === 'camera' ? '' : 'hidden'}`} />
@@ -552,26 +552,26 @@ export default function FieldStage(p: Props) {
         <canvas ref={overRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         {camError && (
           <div className="plate absolute left-1/2 top-1/2 w-[min(28rem,90%)] -translate-x-1/2 -translate-y-1/2 border-l-[3px] border-l-[var(--bad)] p-3 text-[13px] leading-[19px]">
-            <div className="mb-1 font-semibold">Camera unavailable</div>
-            <div className="text-[var(--stage-text-2)]">{camError}. Camera access needs HTTPS (GitHub Pages provides it) and permission in the browser. The simulator works anywhere.</div>
+            <div className="mb-1 font-semibold">No camera</div>
+            <div className="text-[var(--stage-text-2)]">{camError}. The camera works only on an HTTPS page, and only if the browser has permission. GitHub Pages uses HTTPS. The simulator works on all pages.</div>
           </div>
         )}
         {needsMotion && p.source === 'camera' && (
           <div className="plate absolute bottom-4 left-1/2 w-[min(26rem,92%)] -translate-x-1/2 p-3 text-[13px] leading-[19px]">
             <div className="mb-1 font-semibold">Use the motion sensors?</div>
-            <div className="mb-2.5 text-[var(--stage-text-2)]">Gravity tells retwin which way is down. It settles a flat key that could read mirrored, and how a circle is rotated. Keying works without it, with wider bands.</div>
+            <div className="mb-2.5 text-[var(--stage-text-2)]">Gravity shows the app which direction is down. With gravity, the app can tell a flat key from its mirror image and find the rotation of a circle. Without gravity, alignment works, but the 95% error is larger.</div>
             <div className="flex gap-1.5">
               <Button
                 variant="primary"
                 onClick={async () => {
                   const ok = await requestMotion()
                   setNeedsMotion(false)
-                  if (!ok) setMotionNote('Motion access was declined. Keying continues without gravity. Reload the page to be asked again.')
+                  if (!ok) setMotionNote('You did not give motion access. Alignment continues without gravity. To use gravity, reload the page.')
                 }}
               >
-                Enable motion sensors
+                Use motion sensors
               </Button>
-              <Button onClick={() => { setNeedsMotion(false); setMotionNote('Running without gravity. Reload the page to turn it on.') }}>Not now</Button>
+              <Button onClick={() => { setNeedsMotion(false); setMotionNote('The app does not use gravity now. To use gravity, reload the page.') }}>Not now</Button>
             </div>
           </div>
         )}
@@ -582,7 +582,7 @@ export default function FieldStage(p: Props) {
           </div>
         )}
         {p.source === 'photo' && !p.photo && (
-          <div className="absolute inset-0 grid place-items-center text-[13px] text-[var(--stage-text-2)]">Choose a photo of the key with the Photo source.</div>
+          <div className="absolute inset-0 grid place-items-center text-[13px] text-[var(--stage-text-2)]">No photo. Select Photo to choose a photo of the key.</div>
         )}
       </div>
       <div className="stage-bar">
@@ -592,15 +592,15 @@ export default function FieldStage(p: Props) {
         {p.source === 'sim' && (
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button size="sm" pressed={simCam.current.walk} onClick={() => { simCam.current.walk = !simCam.current.walk; force((x) => x + 1) }}>
-              {simCam.current.walk ? 'Stop walking' : 'Walk'}
+              {simCam.current.walk ? 'Stop the walk' : 'Walk'}
             </Button>
             <Button size="sm" pressed={simCam.current.shake} onClick={() => { simCam.current.shake = !simCam.current.shake; force((x) => x + 1) }}>
               Hand shake
             </Button>
-            <Button size="sm" title="Stick a printed tag on the simulated floor near the lines" onClick={() => { simWorld.dropFloorTag(p.scene.floorToCenter); force((x) => x + 1) }}>
+            <Button size="sm" title="Put a printed tag on the simulated floor near the lines" onClick={() => { simWorld.dropFloorTag(p.scene.floorToCenter); force((x) => x + 1) }}>
               Add floor tag
             </Button>
-            <span className="hidden xl:inline">Drag or arrow keys to orbit, scroll or +/− to step</span>
+            <span className="hidden xl:inline">Drag or use the arrow keys to move around. Scroll or use +/− to move nearer.</span>
           </span>
         )}
       </div>

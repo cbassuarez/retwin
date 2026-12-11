@@ -63,7 +63,7 @@ function painters(w: number, label: string): TapeStock {
     coreId: 3 * IN,
     rollOd: 0.112,
     uses: w >= 24 * MM ? ['key', 'layout', 'floor'] : ['layout', 'detail'],
-    note: 'Clean removal. Crepe paper edges are slightly wavy; do not stretch it round curves.',
+    note: 'Leaves no residue. The crepe paper edges are not fully straight. Do not stretch it around curves.',
   }
 }
 
@@ -99,7 +99,7 @@ export const TAPE_STOCKS: TapeStock[] = [
     color: TAN,
     colorName: 'Tan',
     uses: ['layout'],
-    note: 'Low contrast on light walls. Fine for marks, weak as a key.',
+    note: 'Low contrast on light walls. Good for marks, bad for a key.',
   },
   ...(
     [
@@ -123,7 +123,7 @@ export const TAPE_STOCKS: TapeStock[] = [
     coreId: 3 * IN,
     rollOd: 0.125,
     uses: ['key', 'layout', 'floor'],
-    note: 'Matte cloth, no glare: the best key tape on glossy or dark surfaces. Tear edges are rough; cut with a blade at the ends.',
+    note: 'Matte cloth with no glare. The best key tape on glossy or dark surfaces. Torn ends are rough. Cut the ends with a blade.',
   })),
   {
     id: 'spike-yellow-12',
@@ -175,7 +175,7 @@ export const TAPE_STOCKS: TapeStock[] = [
     coreId: 1.25 * IN,
     rollOd: 0.075,
     uses: ['layout', 'detail'],
-    note: 'Stretchy vinyl narrows when pulled. Lay it without tension or the width is wrong.',
+    note: 'Put it down with no tension. Vinyl becomes narrower when you pull it, and then the width is incorrect.',
   },
   ...(
     [
@@ -200,7 +200,7 @@ export const TAPE_STOCKS: TapeStock[] = [
     coreId: 3 * IN,
     rollOd: 0.11,
     uses: ['floor', 'layout', 'key'],
-    note: 'Crisp edges, true inch widths. Glossy: watch for glare under lights.',
+    note: 'Sharp edges and accurate inch widths. The surface is glossy, so lights can cause glare.',
   })),
   ...(
     [
@@ -224,7 +224,7 @@ export const TAPE_STOCKS: TapeStock[] = [
     coreId: 1 * IN,
     rollOd: 0.05,
     uses: ['detail'],
-    note: 'For fine detail lines. Too thin to key from more than about a metre away.',
+    note: 'For thin detail lines. Too thin for a key if you are more than approximately 1 m away.',
   })),
 ]
 
@@ -239,7 +239,7 @@ export function measuredStock(widthMm: number, opts: { sigmaMm?: number; color?:
     id: 'measured',
     name: opts.name ?? `Measured ${widthMm.toFixed(1)} mm`,
     family: 'Measured',
-    examples: 'Your roll, calipered',
+    examples: 'Your roll, measured with a caliper',
     width: widthMm * MM,
     label: `${widthMm.toFixed(2)} mm measured`,
     widthSigma: (opts.sigmaMm ?? 0.1) * MM,
@@ -251,7 +251,7 @@ export function measuredStock(widthMm: number, opts: { sigmaMm?: number; color?:
     coreId: 3 * IN,
     rollOd: 0.11,
     uses: ['key', 'layout', 'floor', 'detail'],
-    note: 'Measure across the roll at three places with calipers; enter the mean. Do not measure stretched tape.',
+    note: 'Measure the width of the roll at three places with a caliper. Enter the mean. Do not measure stretched tape.',
   }
 }
 
@@ -307,53 +307,53 @@ export function recommendKey(s: KeySituation): KeyRecommendation {
     style = 'exact'
     edge = null
     handSigma = 0.0005
-    headline = 'Key on the feature itself, no tape'
-    reasons.push('The same edge exists in the twin and in this room, so there is no taping error to carry.')
-    reasons.push('Its size is checked against the scan every frame; a mismatch is flagged.')
-    reasons.push('Add printed tags beside it for scale and a fast first lock.')
+    headline = 'Align on the feature, with no tape'
+    reasons.push('The same edge is in the twin and in this room, so there is no tape error.')
+    reasons.push('The app compares its size with the scan in each frame. It shows a warning if they do not agree.')
+    reasons.push('Put printed tags near it. They give the scale and a fast first alignment.')
   } else if (s.sharedFeature) {
     // A shared feature the camera cannot see well: trace it with tape.
     const clearInside = s.keepClear !== 'outside'
     edge = s.featureCoverable ? 'inner' : clearInside ? 'inner' : 'outer'
-    headline = clearInside ? 'Tape outside the feature, inner edge touching it' : 'Tape inside the feature, outer edge touching it'
-    reasons.push('The feature has no clear edge on camera, so tape gives it one.')
-    reasons.push('Butt the tape against the feature: a physical stop is placed far better than a line by eye.')
+    headline = clearInside ? 'Tape outside the feature, inner edge against it' : 'Tape inside the feature, outer edge against it'
+    reasons.push('The camera cannot see a clear edge on the feature. The tape gives it a clear edge.')
+    reasons.push('Put the tape against the feature. A physical edge gives a much more accurate position than a line by eye.')
     handSigma = 0.0004
   } else if (s.keepClear && s.keepClear !== 'none') {
     edge = s.keepClear === 'inside' ? 'inner' : 'outer'
     headline = s.keepClear === 'inside' ? 'Tape outside the mark, inner edge on it' : 'Tape inside the mark, outer edge on it'
-    reasons.push(`The ${s.keepClear} must stay clear, so the tape sits on the other side of the mark.`)
-    reasons.push('Only the edge on the mark is trusted exactly; the far edge is estimated from the tape.')
+    reasons.push(`The ${s.keepClear} must have no tape, so the tape is on the other side of the mark.`)
+    reasons.push('Only the edge on the mark is exact. The app calculates the other edge from the tape width.')
   } else {
     edge = 'inner'
-    headline = 'Tape to one side, the measured edge on the mark'
-    reasons.push('Lay the tape edge on the mark you measured to, and say which side the tape is on.')
-    reasons.push('Never centre tape on a line by eye: that adds 1–2 mm of placement error per side.')
+    headline = 'Tape on one side, with the measured edge on the mark'
+    reasons.push('Put the tape edge on the mark that you measured to. Then set the side that the tape is on.')
+    reasons.push('Do not centre tape on a line by eye. This adds 1–2 mm of position error on each side.')
   }
   if (s.layoutFromMarks) {
     handSigma = Math.max(handSigma, 0.0008)
-    reasons.push('Pencil and chalk marks are about 1 mm wide; tape to the same side of each mark.')
+    reasons.push('Pencil and chalk marks are approximately 1 mm wide. Put the tape on the same side of each mark.')
   }
   const st = s.stock
   if (style === 'taped' && st) {
     if (s.viewDistance && s.focalPx) {
       const px = (st.width * s.focalPx) / s.viewDistance
-      if (px < 3) warnings.push(`${st.name} is ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Use 24 mm tape or wider for a key.`)
-      else if (px < 6) warnings.push(`${st.name} is only ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Wider tape keys better.`)
+      if (px < 3) warnings.push(`${st.name} is ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Use tape that is 24 mm or wider for a key.`)
+      else if (px < 6) warnings.push(`${st.name} is only ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Wider tape gives a better alignment.`)
     }
     if (!st.uses.includes('key')) warnings.push(`${st.name} is better for layout lines than for the key.`)
-    if (st.finish === 'vinyl' && s.surface === 'glossy') warnings.push('Glossy tape on a glossy surface glares. Matte gaffer keys more reliably.')
-    if (s.surface === 'dark' && (st.colorName === 'Black' || st.colorName === 'Blue')) warnings.push('Dark tape on a dark surface has little contrast. Use white or yellow and set contrast to lighter.')
-    if (st.family !== 'Measured') warnings.push(`Label width is ±${(st.widthSigma * 1000 * 2).toFixed(1)} mm (95%). Caliper the roll, or let the engine learn it from the far edge.`)
+    if (st.finish === 'vinyl' && s.surface === 'glossy') warnings.push('Glossy tape on a glossy surface causes glare. Matte gaffer tape gives a more reliable alignment.')
+    if (s.surface === 'dark' && (st.colorName === 'Black' || st.colorName === 'Blue')) warnings.push('Dark tape on a dark surface has low contrast. Use white or yellow tape. Then set the contrast to Lighter.')
+    if (st.family !== 'Measured') warnings.push(`The label width is ±${(st.widthSigma * 1000 * 2).toFixed(1)} mm (95%). Measure the roll with a caliper, or let the app find the width from the far edge.`)
   }
   return { style, edge, headline, reasons, warnings, handSigma }
 }
 
 /** Plain words for the three taping choices. */
 export const EDGE_CHOICES: { value: EdgeRef; label: string; detail: string }[] = [
-  { value: 'inner', label: 'Tape outside', detail: 'Inner edge of the tape on the mark; tape lies outside it.' },
-  { value: 'center', label: 'Centred', detail: 'Tape centred on the mark. Hard to place by eye; avoid for keys.' },
-  { value: 'outer', label: 'Tape inside', detail: 'Outer edge of the tape on the mark; tape lies inside it.' },
+  { value: 'inner', label: 'Tape outside', detail: 'The inner edge of the tape is on the mark. The tape is outside the mark.' },
+  { value: 'center', label: 'Centred', detail: 'The tape is centred on the mark. This is difficult by eye. Do not use it for keys.' },
+  { value: 'outer', label: 'Tape inside', detail: 'The outer edge of the tape is on the mark. The tape is inside the mark.' },
 ]
 
 // ---------------------------------------------------------------------------

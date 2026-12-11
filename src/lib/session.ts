@@ -249,10 +249,10 @@ export async function storageEstimate(): Promise<{ usage: number; quota: number 
 export function storageErrorMessage(e: unknown): string {
   const name = e instanceof DOMException ? e.name : e instanceof Error ? e.name : ''
   if (name === 'QuotaExceededError' || /quota/i.test(String((e as Error)?.message ?? e)))
-    return 'This browser has run out of storage for retwin. Export this session, then delete old sessions or scans you no longer need.'
+    return 'This browser has no more storage for retwin. Export this session. Then delete the sessions and scans that you do not need.'
   if (name === 'InvalidStateError' || name === 'UnknownError')
-    return 'This browser refused to store data (private browsing does this). Use a normal window, and export the session to keep it.'
-  return `Could not save: ${e instanceof Error ? e.message : String(e)}`
+    return 'This browser does not keep data (private windows do this). Use a normal window. Export the session to keep it.'
+  return `The app cannot save: ${e instanceof Error ? e.message : String(e)}`
 }
 
 export function needsExport(s: SessionThing, persistent: boolean) {

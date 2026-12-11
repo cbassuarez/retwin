@@ -2,7 +2,7 @@
 // unusual feature, heavy clutter), the user taps points on the rim in a 3D view of the scan and a
 // least-squares circle is fitted through them. Same fit as the automatic path (fitCircle3D), so the
 // residual and size check mean the same thing.
-import { Check, Undo2, X } from 'lucide-react'
+import { Checkmark, Close, Undo } from './icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -160,33 +160,33 @@ export function ScanPicker({
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
       <div className="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="picker-title" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2 id="picker-title" className="text-[15px] font-semibold">Pick the rim on {name}</h2>
-          <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><X /></Button>
+          <h2 id="picker-title" className="text-[15px] font-semibold">Select rim points on {name}</h2>
+          <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><Close /></Button>
         </div>
         <div className="picker-body">
           <div className="picker-view" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-            <canvas ref={canvasRef} className="block h-full w-full" aria-label="Scan view. Drag to orbit, scroll to zoom, tap to place a point." />
+            <canvas ref={canvasRef} className="block h-full w-full" aria-label="Scan view. Drag to turn the view. Scroll to zoom. Tap to add a point." />
           </div>
           <div className="picker-side">
             <p className="hint">
-              Tap at least 4 points spread around the rim, on the same edge you key the tape to. Drag to orbit, scroll or pinch to zoom.
-              The circle is a least-squares fit, the same fit the automatic finder uses.
+              Tap 4 or more points around all of the rim. Put each point on the edge that the tape edge touches. Drag to turn the view.
+              Scroll or pinch to zoom. The app fits a circle by least squares, as the automatic search does.
             </p>
             <dl className="picker-readout">
               <dt>Points</dt><dd className="num">{pts.length}</dd>
               <dt>Diameter</dt><dd className="num">{fit ? `${fmtLen(fit.radius * 2, units, 2)} ${units}` : '—'}</dd>
-              {sizeOff !== null && <><dt>Against profile</dt><dd className="num">{(sizeOff * 100).toFixed(1)}%</dd></>}
+              {sizeOff !== null && <><dt>Difference from profile</dt><dd className="num">{(sizeOff * 100).toFixed(1)}%</dd></>}
               <dt>Residual</dt><dd className="num">{fit ? `${fmtLen(fit.rms, units, units === 'in' ? 2 : 1)} ${units}` : '—'}</dd>
               <dt>Spread</dt><dd className="num">{fit ? `${fit.coverageDeg.toFixed(0)}°` : '—'}</dd>
             </dl>
-            {fit && !spreadOk && <div className="callout">The points cover only part of the rim. Add points on the far side so the centre is pinned down.</div>}
-            {sizeOff !== null && Math.abs(sizeOff) > 0.03 && <div className="callout">The fitted size is {(Math.abs(sizeOff) * 100).toFixed(1)}% off the profile. Check that every point is on the same edge.</div>}
+            {fit && !spreadOk && <div className="callout">The points are on only one part of the rim. To find the centre accurately, add points on the other side.</div>}
+            {sizeOff !== null && Math.abs(sizeOff) > 0.03 && <div className="callout">The fitted size is {(Math.abs(sizeOff) * 100).toFixed(1)}% different from the profile. Make sure that all points are on the same edge.</div>}
             <div className="mt-auto flex flex-wrap gap-1.5">
-              <Button size="sm" onClick={() => setPts((p) => p.slice(0, -1))} disabled={!pts.length}><Undo2 /> Undo</Button>
+              <Button size="sm" onClick={() => setPts((p) => p.slice(0, -1))} disabled={!pts.length}><Undo /> Undo</Button>
               <Button size="sm" variant="ghost" onClick={() => setPts([])}>Clear</Button>
               <span className="flex-1" />
-              <Button size="sm" variant="primary" disabled={!ready} onClick={() => fit && onPick(fit, pts)} title={ready ? undefined : 'Pick at least 4 points spread around the rim'}>
-                <Check /> Key to this circle
+              <Button size="sm" variant="primary" disabled={!ready} onClick={() => fit && onPick(fit, pts)} title={ready ? undefined : 'Select 4 or more points around the rim'}>
+                <Checkmark /> Align to this circle
               </Button>
             </div>
           </div>

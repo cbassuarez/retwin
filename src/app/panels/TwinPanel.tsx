@@ -1,4 +1,4 @@
-import { FlipHorizontal2, MousePointerClick, Scissors, Search, Trash2, Upload } from 'lucide-react'
+import { Cut, ReflectHorizontal, Search, Touch1, TrashCan, Upload } from '../icons'
 import { useRef, useState } from 'react'
 import * as THREE from 'three'
 import { chainSegments, lineLength, sectionAtHeight, simplify } from '../../lib/layout'
@@ -51,13 +51,13 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
     }
     const total = files.reduce((s, f) => s + f.size, 0)
     const big = total > 40e6
-    setLoading(`Reading ${files.length} file${files.length > 1 ? 's' : ''} (${(total / 1e6).toFixed(1)} MB)…${big ? ' Large scans can take a while on a phone.' : ''}`)
+    setLoading(`Wait. The app reads ${files.length} file${files.length > 1 ? 's' : ''} (${(total / 1e6).toFixed(1)} MB).${big ? ' A large scan takes more time on a phone.' : ''}`)
     let loaded: Awaited<ReturnType<typeof loadScanFiles>>
     try {
       loaded = await loadScanFiles(files)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      setLoading(`Could not load the scan: ${msg}.${big ? ' It is large for a phone: decimate it to under 300k triangles and export a .glb, then try again.' : ''}`)
+      setLoading(`The app cannot load the scan: ${msg}.${big ? ' The scan is too large for a phone. Reduce it to less than 300k triangles. Export it as a .glb. Then load it again.' : ''}`)
       return
     }
     try {
@@ -78,15 +78,15 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
       const meta: ScanMeta = { id, name: loaded.name, blobs, triangles: Math.round(loaded.triangles), visible: true }
       patch((d) => d.features.twin.properties.scans.push(meta))
       setScans((all) => [...all, { meta, object: loaded.object }])
-      setLoading(loaded.triangles > 600_000 ? `Loaded ${Math.round(loaded.triangles / 1000)}k triangles. That is heavy for a phone: if the overlay stutters, decimate the scan and load a .glb.` : null)
+      setLoading(loaded.triangles > 600_000 ? `The scan has ${Math.round(loaded.triangles / 1000)}k triangles. This is large for a phone. If the overlay is slow, reduce the scan and load a .glb.` : null)
       void propose({ meta, object: loaded.object })
     } catch (e) {
-      setLoading(`Could not load the scan: ${e instanceof Error ? e.message : String(e)}`)
+      setLoading(`The app cannot load the scan: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
   const propose = async (scan: LiveScan) => {
-    updateScan(scan.meta.id, (s) => ({ ...s, busy: 'Sampling the mesh…', error: undefined }))
+    updateScan(scan.meta.id, (s) => ({ ...s, busy: 'Wait. The app examines the scan.', error: undefined }))
     await new Promise((r) => setTimeout(r, 30))
     const samples = meshSamples(scan.object)
     const w = new Worker(new URL('../../worker/twin.worker.ts', import.meta.url), { type: 'module' })
@@ -108,12 +108,12 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
   const onManualPick = (scan: LiveScan, circle: CircleFit, points: Vec3[]) => {
     const f: Proposal = {
       id: uid('manual-'),
-      prior: circlePrior ?? { id: 'manual', label: 'Picked feature', kind: 'circle', weight: 1, why: 'Picked by hand' },
-      label: `Picked by hand · Ø ${fmtLen(circle.radius * 2, units, 1)} ${units}`,
+      prior: circlePrior ?? { id: 'manual', label: 'Selected feature', kind: 'circle', weight: 1, why: 'Selected manually' },
+      label: `Selected manually · Ø ${fmtLen(circle.radius * 2, units, 1)} ${units}`,
       score: NaN,
       terms: [],
       circle,
-      note: `${points.length} points picked on the rim, spread ${circle.coverageDeg.toFixed(0)}°, residual ${fmtLen(circle.rms, units, units === 'in' ? 2 : 1)} ${units}.`,
+      note: `${points.length} points on the rim, over ${circle.coverageDeg.toFixed(0)}°, residual ${fmtLen(circle.rms, units, units === 'in' ? 2 : 1)} ${units}.`,
       edgePoints: points,
     }
     updateScan(scan.meta.id, (s) => ({ ...s, proposals: [f, ...(s.proposals ?? []).filter((p) => !p.id.startsWith('manual-'))] }))
@@ -147,7 +147,7 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
 
   const removeScan = async (scan: LiveScan) => {
     const meta = metas.find((m) => m.id === scan.meta.id)
-    if (!meta || !confirm(`Remove ${meta.name} and its stored files from this browser?`)) return
+    if (!meta || !confirm(`Delete ${meta.name} and its files from this browser?`)) return
     for (const b of meta.blobs) await store.deleteBlob(b.id)
     patch((d) => {
       d.features.twin.properties.scans = d.features.twin.properties.scans.filter((m) => m.id !== meta.id)
@@ -171,7 +171,7 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
       .sort((a, b) => lineLength(b) - lineLength(a))
       .slice(0, 40)
     if (!polys.length) {
-      updateScan(scan.meta.id, (s) => ({ ...s, error: `Nothing of the twin crosses ${fmtLen(h, units, 1)} ${units} above ${twinFloor !== null ? "the scan's floor" : 'the floor. Check the floor-to-centre height'}.` }))
+      updateScan(scan.meta.id, (s) => ({ ...s, error: `No part of the twin is at ${fmtLen(h, units, 1)} ${units} above ${twinFloor !== null ? 'the scan floor' : 'the floor. Make sure that the floor-to-centre height is correct'}.` }))
       return
     }
     patch((d) => {
@@ -191,13 +191,13 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
   const keyedScans = scans.filter((s) => metas.find((m) => m.id === s.meta.id)?.toKey)
   return (
     <>
-      <Section title="Twin scans" aside="Stored in this browser only">
+      <Section title="Twin scans" aside="Kept only in this browser">
         <input ref={fileRef} type="file" multiple accept=".obj,.mtl,.glb,.gltf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { void onFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
         <Button variant="primary" block onClick={() => fileRef.current?.click()}>
           <Upload /> Load a scan
         </Button>
         <p className="hint mt-2">
-          Select the .obj together with its .mtl and texture images, or one .glb. Nothing is uploaded. Large scans load faster as a decimated .glb.
+          Select the .obj with its .mtl and texture images, or one .glb. The app does not upload files. A large scan loads faster as a reduced .glb.
         </p>
         {loading && <p className="mt-2 text-[12px] text-[var(--text-2)]">{loading}</p>}
       </Section>
@@ -206,7 +206,7 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
         const meta = metas.find((m) => m.id === scan.meta.id) ?? scan.meta
         const keyed = !!meta.toKey
         return (
-          <Section key={scan.meta.id} title={meta.name} aside={keyed ? <Badge tone="ok">Keyed</Badge> : <Badge tone="neutral">Not keyed</Badge>}>
+          <Section key={scan.meta.id} title={meta.name} aside={keyed ? <Badge tone="ok">Aligned</Badge> : <Badge tone="neutral">Not aligned</Badge>}>
             <div className="text-[12px] text-[var(--text-3)]">
               <span className="num">{meta.triangles.toLocaleString()}</span> triangles · <span className="num">{(meta.blobs.reduce((s, b) => s + b.size, 0) / 1e6).toFixed(1)}</span> MB
             </div>
@@ -217,8 +217,8 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
             )}
             {scan.proposals && (
               <div className="mt-3">
-                <div className="lbl mb-1.5">Candidates, ranked by the {profile.name.split('·')[0].trim()} profile</div>
-                {scan.proposals.length === 0 && <p className="hint">Nothing matched the profile. Check that the scan has a texture and that the feature size is right, or pick the rim by hand.</p>}
+                <div className="lbl mb-1.5">Possible features, best first ({profile.name.split('·')[0].trim()} profile)</div>
+                {scan.proposals.length === 0 && <p className="hint">No feature agrees with the profile. Make sure that the scan has a texture and that the feature size is correct. Or select the rim manually.</p>}
                 <ul className="space-y-1.5">
                   {scan.proposals.map((f, i) => {
                     const chosen = meta.keyFit?.feature === f.id
@@ -231,7 +231,7 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
                             {i === 0 && !chosen && <Badge tone="info">Best</Badge>}
                             <span className="num text-[13px] font-medium">{Number.isFinite(f.score) ? (f.score * 100).toFixed(0) : 'Manual'}</span>
                           </span>
-                          {f.terms.length > 0 && <span className="mt-2 grid grid-cols-5 gap-1.5" aria-label="Score terms">
+                          {f.terms.length > 0 && <span className="mt-2 grid grid-cols-5 gap-1.5" aria-label="Score parts">
                             {f.terms.map((t) => (
                               <span key={t.name} title={`${t.name}: ${(t.value * 100).toFixed(0)}% at weight ${t.weight}`}>
                                 <span className="meter block"><span style={{ width: `${t.value * 100}%` }} /></span>
@@ -266,9 +266,9 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
                       </div>
                       {fy !== null && Math.abs(diff) > 0.0254 && (
                         <div className="callout" data-tone="info">
-                          The scan's floor is {fmtLen(Math.abs(diff), units, 1)} {units} {diff > 0 ? 'further below' : 'closer to'} the key than your shop floor. Floor lines are cut from the
-                          scan's floor. If the key is not really {diff > 0 ? 'lower' : 'higher'} in the shop than in the installation, the scan may be warped:
-                          tape-measure the key centre to the floor in the installation and compare.
+                          The scan floor is {fmtLen(Math.abs(diff), units, 1)} {units} {diff > 0 ? 'farther below' : 'nearer to'} the key than your shop floor.
+                          The app cuts floor lines from the scan floor. Measure from the key centre to the floor in the installation.
+                          If the result is different from the scan value, the scan is distorted.
                         </div>
                       )}
                     </>
@@ -276,14 +276,14 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
                 })()}
                 {(meta.keyFit.sideBalance ?? scan.sideBalance ?? 1) < SIDE_UNSURE ? (
                   <div className="callout" data-tone="info">
-                    This scan is mostly the wall face, so retwin cannot tell which side of the wall its room is on.{' '}
-                    {profile.roomSide === 'cave' ? 'You stand cave-side: check the twin overlay and flip it if the cave appears behind the wall.' : 'Check the twin overlay and flip it if the room appears behind the wall.'}
+                    This scan shows mostly the wall face. The app cannot find the side of the wall that the room is on.{' '}
+                    {profile.roomSide === 'cave' ? 'You are on the cave side. Look at the twin overlay. If the cave shows behind the wall, select Change side.' : 'Look at the twin overlay. If the room shows behind the wall, select Change side.'}
                   </div>
                 ) : (
                   <p className="hint">
                     {profile.roomSide === 'cave'
-                      ? 'You stand cave-side. If this scan was taken from the gallery, flip it so the cave faces you.'
-                      : 'The room you stand in should face the side the scan was taken from. Flip it if not.'}
+                      ? 'You are on the cave side. If the scanner was in the gallery, select Change side.'
+                      : 'The room that you are in must be on the scanner side of the wall. If it is not, select Change side.'}
                   </p>
                 )}
               </div>
@@ -291,28 +291,28 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
             <div className="mt-2 flex flex-wrap gap-1.5">
               {!scan.busy && (
                 <Button size="sm" variant={scan.proposals && scan.proposals.length === 0 ? 'primary' : 'default'} onClick={() => setPicking(scan)} title="Tap points on the rim in a 3D view of the scan">
-                  <MousePointerClick /> Pick by hand
+                  <Touch1 /> Select manually
                 </Button>
               )}
-              {keyed && <Button size="sm" onClick={() => flipSide(scan)} title="The scan was taken from the other side of the wall"><FlipHorizontal2 /> Flip side</Button>}
+              {keyed && <Button size="sm" onClick={() => flipSide(scan)} title="Use this if the scanner was on the other side of the wall"><ReflectHorizontal /> Change side</Button>}
               {keyed && <Button size="sm" pressed={meta.visible} onClick={() => patchMeta(meta.id, (m) => (m.visible = !m.visible))}>{meta.visible ? 'Shown' : 'Hidden'}</Button>}
-              <Button size="sm" variant="ghost" onClick={() => void removeScan(scan)} ariaLabel={`Remove ${meta.name}`}><Trash2 /> Remove</Button>
+              <Button size="sm" variant="ghost" onClick={() => void removeScan(scan)} ariaLabel={`Remove ${meta.name}`}><TrashCan /> Remove</Button>
             </div>
           </Section>
         )
       })}
 
       {keyedScans.length > 0 && (
-        <Section title="Floor section" aside="Becomes tape lines">
-          <Field label="Cut height above the floor" unit={units} hint="The twin's walls are cut at this height above the scan's own floor and laid on the shop floor as tape lines.">
+        <Section title="Floor section" aside="Makes tape lines">
+          <Field label="Cut height above the floor" unit={units} hint="The app cuts the twin walls at this height above the scan floor. It puts the cut on the shop floor as tape lines.">
             <NumberInput ariaLabel="Section height" value={fromM(sectionH, units)} digits={units === 'in' ? 2 : 0} step={units === 'in' ? 0.5 : 10} onChange={(v) => setSectionH(toM(v, units))} />
           </Field>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {keyedScans.map((s) => (
-              <Button key={s.meta.id} size="sm" onClick={() => cutSection(s)}><Scissors /> Cut {s.meta.name}</Button>
+              <Button key={s.meta.id} size="sm" onClick={() => cutSection(s)}><Cut /> Cut {s.meta.name}</Button>
             ))}
           </div>
-          <p className="hint mt-2">When a scan has no floor, the cut is measured from the shop floor, {fmtLen(session.features.site.properties.floorToCenter, units, 1)} {units} below the key centre (set in step 1, Key).</p>
+          <p className="hint mt-2">If a scan has no floor, the app measures the cut height from the shop floor. The shop floor is {fmtLen(session.features.site.properties.floorToCenter, units, 1)} {units} below the key centre (set in step 1, Key).</p>
         </Section>
       )}
       {picking && (
