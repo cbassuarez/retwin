@@ -1,9 +1,9 @@
-// Configuration lives in a stepped flow, not a persistent inspector. The stage (the live keyed
-// view) is the app; the flow opens on demand as a sheet over it (right side on desktop, bottom on a
-// phone), so the overlay stays visible while a setting changes, and closes when the step is done.
+// Configuration lives in a stepped flow, not a persistent inspector. The stage (the live view) is
+// the app; the flow opens on demand as a modal dialog over it, one step per page with Back and
+// Next. The view stays live and visible behind the dialog, and the dialog closes when the work is done.
 import { ChevronLeft, ChevronRight, Close } from './icons'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Lamp, type LampState } from './ui'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Button, Dialog, Lamp, type LampState } from './ui'
 
 export type StepId = 'key' | 'twin' | 'lines' | 'check' | 'save'
 
@@ -51,7 +51,7 @@ export function FlowStepper({
   )
 }
 
-export function FlowSheet({
+export function StepDialog({
   step,
   lamps,
   onStep,
@@ -70,56 +70,51 @@ export function FlowSheet({
   const next = STEPS[i + 1]
   const headRef = useRef<HTMLHeadingElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const opener = useRef<Element | null>(null)
-  // Phone only: drop the sheet low to watch the view while a setting takes effect.
-  const [peek, setPeek] = useState(false)
+  const first = useRef(true)
 
-  // Focus the step title on open and on each step change; give focus back on close.
+  // A new page: put focus on its title (so a screen reader reads where it is) and scroll to the top.
   useEffect(() => {
-    opener.current = document.activeElement
-    return () => { (opener.current as HTMLElement | null)?.focus?.() }
-  }, [])
-  useEffect(() => {
+    if (first.current) { first.current = false; return }
     headRef.current?.focus()
     bodyRef.current?.scrollTo({ top: 0 })
   }, [step])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Escape closes the flow unless a dialog on top of it (picker, tag sheet) handles it first.
-      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   return (
-    <aside className="flow-sheet" role="dialog" aria-modal="false" aria-labelledby="flow-title" data-peek={peek || undefined}>
-      <button type="button" className="flow-grab" aria-label={peek ? 'Raise the panel' : 'Lower the panel to see the view'} aria-pressed={peek} onClick={() => setPeek((v) => !v)} />
-      <div className="flow-head">
+    <Dialog labelledBy="step-title" className="step-dialog" onClose={onClose}>
+      <div className="step-head">
         <div className="min-w-0 flex-1">
-          <p className="flow-kicker">Step {i + 1} of {STEPS.length}</p>
-          <h2 id="flow-title" ref={headRef} tabIndex={-1} className="flow-title">{meta.title}</h2>
+          <p className="step-kicker" id="step-kicker">Step {i + 1} of {STEPS.length}</p>
+          <h2 id="step-title" ref={headRef} tabIndex={-1} data-autofocus className="step-title" aria-describedby="step-kicker">{meta.title}</h2>
         </div>
-        <Button size="sm" variant="ghost" ariaLabel="Close the panel" onClick={onClose}><Close /></Button>
+        <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><Close /></Button>
       </div>
-      <ol className="flow-rail" aria-label="Steps">
+      <ol className="step-rail" aria-label="Steps">
         {STEPS.map((s, j) => (
           <li key={s.id}>
             <button type="button" aria-current={s.id === step ? 'step' : undefined} onClick={() => onStep(s.id)} title={s.title}>
-              <span className="flow-rail-bar" data-state={lamps[s.id]} data-done={j < i || undefined} />
-              <span className="flow-rail-label">{s.label}</span>
+              <span className="step-rail-bar" data-state={lamps[s.id]} data-done={j < i || undefined} />
+              <span className="step-rail-label">{s.label}</span>
             </button>
           </li>
         ))}
       </ol>
-      <p className="flow-blurb">{meta.blurb}</p>
-      <div className="flow-body" ref={bodyRef}>{children}</div>
-      <div className="flow-foot">
-        {prev ? <Button size="sm" variant="ghost" onClick={() => onStep(prev.id)}><ChevronLeft /> {prev.label}</Button> : <span />}
-        <span className="flex-1" />
-        <Button size="sm" onClick={onClose}>Back to view</Button>
-        {next && <Button size="sm" variant="primary" onClick={() => onStep(next.id)}>Next: {next.label} <ChevronRight /></Button>}
+      <p className="step-blurb">{meta.blurb}</p>
+      <div className="step-body" ref={bodyRef}>
+        {/* key: a new page per step, so a page's local state and scroll do not carry into the next. */}
+        <div key={step}>{children}</div>
       </div>
-    </aside>
+      <div className="step-foot">
+        {prev ? <Button size="sm" variant="ghost" onClick={() => onStep(prev.id)}><ChevronLeft /> Back</Button> : <span />}
+        <span className="flex-1" />
+        {next ? (
+          <>
+            <Button size="sm" onClick={onClose}>Close</Button>
+            <Button size="sm" variant="primary" onClick={() => onStep(next.id)}>Next: {next.label} <ChevronRight /></Button>
+          </>
+        ) : (
+          <Button size="sm" variant="primary" onClick={onClose}>Done</Button>
+        )}
+      </div>
+    </Dialog>
   )
 }

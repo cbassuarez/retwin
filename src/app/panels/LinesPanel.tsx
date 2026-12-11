@@ -63,7 +63,6 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
                   <span className="block text-[12px] text-[var(--text-3)]">
                     {l.plane === 'wall' ? 'Wall' : 'Floor'} · <span className="num">{fmtLen(lineLength(l.pts), units, 1)}</span> {units}
                     {st?.visible ? <> · largest <span className="num">±{fmtLen(st.max, units)}</span></> : ' · not in view'}
-                    {st?.trueErr !== undefined ? <> · true error <span className="num">{fmtLen(st.trueErr, units)}</span></> : null}
                     {' · '}{side === 'center' ? 'tape centred' : `tape ${side}`}
                   </span>
                 </button>

@@ -1,5 +1,5 @@
 import { project, projectCam, toCamera, pixelToPlane, unproject, type Intrinsics, type Pose } from './camera'
-import { expSO3, invSym, m3, nearestRotation, solve, symEig, v3, type Mat3, type Vec2, type Vec3 } from './linalg'
+import { expSO3, invSym, logSO3, m3, nearestRotation, solve, symEig, v3, type Mat3, type Vec2, type Vec3 } from './linalg'
 
 // ---------------------------------------------------------------------------
 // Homography (normalized DLT)
@@ -83,8 +83,16 @@ export function composePose(posePlane: Pose, A: Mat3, b: Vec3): Pose {
 export type Observation =
   | { kind: 'point'; X: Vec3; u: Vec2; sigma: number; group?: string }
   | { kind: 'edge'; X: Vec3; u: Vec2; n: Vec2; sigma: number; group?: string }
-  /** Gravity: measured "down" in camera coordinates; key-frame down is [0,-1,0]. sigma in radians. */
-  | { kind: 'gravity'; down: Vec3; sigma: number; group?: string }
+  /**
+   * Gravity: measured "down" in camera coordinates; world down is [0,-1,0] in key coordinates, or
+   * `world` (unit) in another frame (the free camera's map). sigma in radians.
+   */
+  | { kind: 'gravity'; down: Vec3; sigma: number; group?: string; world?: Vec3 }
+  /**
+   * Rotation prior (free camera): the predicted camera rotation, e.g. the last pose turned by the
+   * gyro. Residual log(R Rprior^T) / sigma, 3 rows; sigma in radians.
+   */
+  | { kind: 'rotation'; R: Mat3; sigma: number; group?: string }
 
 export interface Solution {
   pose: Pose
@@ -138,8 +146,12 @@ function perturb(pose: Pose, d: number[]): Pose {
 }
 
 function residualsOf(o: Observation, K: Intrinsics, pose: Pose): number[] | null {
+  if (o.kind === 'rotation') {
+    const e = logSO3(m3.mul(pose.R, m3.transpose(o.R)))
+    return [e[0] / o.sigma, e[1] / o.sigma, e[2] / o.sigma]
+  }
   if (o.kind === 'gravity') {
-    const downPred = m3.mulVec(pose.R, [0, -1, 0])
+    const downPred = m3.mulVec(pose.R, o.world ?? [0, -1, 0])
     const c = v3.cross(downPred, v3.normalize(o.down))
     // Only the components perpendicular to the measured down carry information; use all 3, small.
     return [c[0] / o.sigma, c[1] / o.sigma, c[2] / o.sigma]
@@ -316,7 +328,7 @@ export function refinePose(obs: Observation[], K: Intrinsics, init: Pose, opts: 
   const normalized = mag.map(Math.sqrt)
   let pxSum = 0, pxN = 0
   obs.forEach((o, i) => {
-    if (o.kind === 'gravity') return
+    if (o.kind === 'gravity' || o.kind === 'rotation') return
     pxSum += (normalized[i] * o.sigma) ** 2
     pxN += o.kind === 'point' ? 2 : 1
   })

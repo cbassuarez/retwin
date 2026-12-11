@@ -1,10 +1,12 @@
 /// <reference lib="webworker" />
-// Keying runs off the main thread: detection, edge search, LM, recheck, survey, simulator renders.
-import { cameraCenter, type Intrinsics, type Pose } from '../lib/camera'
+// Keying runs off the main thread: detection, edge search, LM, recheck, survey.
+import { cameraCenter, type Intrinsics } from '../lib/camera'
 import { IntrinsicsCalibrator, type IntrinsicsEstimate } from '../lib/intrinsics'
+import type { DepthImage } from '../lib/depth/cdr'
+import { depthSampler, type DepthNoise } from '../lib/depth/sampler'
+import { FreeTracker, freeAfterKey, type FreeMode } from '../lib/freecam'
 import { intrinsicSigmas, KeyTracker, type KeyingConfig, type KeyResult } from '../lib/keying'
 import type { Vec3 } from '../lib/linalg'
-import { renderScene } from '../lib/render'
 import type { KeyScene, TagPlacement } from '../lib/scene'
 
 export type KeyWorkerIn =
@@ -16,8 +18,13 @@ export type KeyWorkerIn =
   | { type: 'focalReset' }
   /** Forget one tag's survey views (after it was bumped or moved on purpose). */
   | { type: 'resurvey'; id: number }
-  | { type: 'frame'; id: number; width: number; height: number; buffer: ArrayBuffer; gravity?: Vec3; moving: boolean }
-  | { type: 'sim'; id: number; truth: Pose; Ktrue: Intrinsics; scene: KeyScene; noise: number; gravityNoise: number; moving: boolean; groundTape?: { pts: Vec3[]; width: number; plane: 'wall' | 'floor' }[] }
+  /**
+   * free: Free mode (the room holds the alignment when the key leaves the view). gyro: the turn
+   * since the last frame, camera axes, radians.
+   */
+  | { type: 'frame'; id: number; width: number; height: number; buffer: ArrayBuffer; gravity?: Vec3; moving: boolean; free?: boolean; gyro?: Vec3 }
+  /** The latest depth image from a depth camera or LiDAR, registered to the camera (Free mode). */
+  | { type: 'depth'; width: number; height: number; buffer: ArrayBuffer; noise: DepthNoise }
 
 export interface SurveyItem { id: number; views: number; ready: boolean }
 
@@ -31,8 +38,8 @@ export type KeyWorkerOut =
       ready: TagPlacement[]
       focal: IntrinsicsEstimate | null
       ms: number
-      /** Simulator only: the rendered frame and ground truth. */
-      sim?: { buffer: ArrayBuffer; width: number; height: number; truth: Pose }
+      /** Free mode only. */
+      free?: { mode: FreeMode; landmarks: number; keyframes: number; gyro: 'none' | 'learning' | 'ok'; depth: boolean }
     }
   | { type: 'error'; id: number; message: string }
 
@@ -42,15 +49,12 @@ const focal = new IntrinsicsCalibrator()
 let focalAt = 0
 let lastEst: IntrinsicsEstimate | null = null
 let okFrames = 0
+let free: FreeTracker | null = null
+let depth: { img: DepthImage; noise: DepthNoise; at: number } | null = null
 
-function gauss() {
-  const u = Math.max(Math.random(), 1e-12), v = Math.random()
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
-}
-
-function run(frame: { width: number; height: number; data: Uint8ClampedArray }, gravity: Vec3 | undefined, moving: boolean) {
+function run(frame: { width: number; height: number; data: Uint8ClampedArray }, gravity: Vec3 | undefined, moving: boolean, freeMode = false, gyro?: Vec3) {
   const t0 = performance.now()
-  const res = tracker!.process(frame, gravity)
+  let res = tracker!.process(frame, gravity)
   let settled = 0
   if (res.ok && res.sol) {
     // Keep new viewpoints for intrinsics self-calibration (before settling, on the raw solve).
@@ -61,6 +65,16 @@ function run(frame: { width: number; height: number; data: Uint8ClampedArray }, 
     res.sol = s.sol
     settled = s.frames
   }
+  // Free mode: the room map learns while the key aligns, and holds the alignment when it does not.
+  let freeOut: Extract<KeyWorkerOut, { type: 'result' }>['free']
+  if (freeMode) {
+    free ??= new FreeTracker(tracker!.K)
+    // Depth older than half a second belongs to another view.
+    const d = depth && performance.now() - depth.at < 500 ? depthSampler(depth.img, frame.width, frame.height, depth.noise) : undefined
+    const out = freeAfterKey(tracker!, free, res, gravity, gyro, d)
+    res = out.res
+    freeOut = { mode: out.mode, landmarks: out.landmarks, keyframes: out.keyframes, gyro: out.gyro, depth: !!d }
+  } else if (free) free = null
   const ready = tracker!.surveyReady()
   const survey: SurveyItem[] = [...tracker!.survey.values()].map((a) => ({ id: a.id, views: a.centers.length, ready: ready.some((r) => r.id === a.id) }))
   // Keep the payload small: cap edge hits.
@@ -71,7 +85,7 @@ function run(frame: { width: number; height: number; data: Uint8ClampedArray }, 
     const cfg = tracker!.cfg
     lastEst = focal.estimate(tracker!.K, { focal: cfg.focalSigma, principalPx: intrinsicSigmas(cfg, tracker!.K).principalPx, k1: cfg.k1Sigma })
   }
-  return { res, settled, survey, ready, focal: lastEst, ms: performance.now() - t0 }
+  return { res, settled, survey, ready, focal: lastEst, ms: performance.now() - t0, free: freeOut }
 }
 
 self.onmessage = (ev: MessageEvent<KeyWorkerIn>) => {
@@ -83,31 +97,24 @@ self.onmessage = (ev: MessageEvent<KeyWorkerIn>) => {
       return
     }
     if (!tracker || !K) return
-    if (m.type === 'scene') { tracker.setScene(m.scene); return }
+    if (m.type === 'scene') { tracker.setScene(m.scene); free = null; return }
     if (m.type === 'intrinsics') {
       K = m.K; tracker.K = m.K
       if (m.cfg) Object.assign(tracker.cfg, m.cfg)
-      tracker.reset(); focal.reset(); lastEst = null
+      tracker.reset(); focal.reset(); lastEst = null; free = null
+      return
+    }
+    if (m.type === 'depth') {
+      depth = { img: { width: m.width, height: m.height, z: new Float32Array(m.buffer), stampNs: 0, frameId: '', encoding: '' }, noise: m.noise, at: performance.now() }
       return
     }
     if (m.type === 'focalReset') { focal.reset(); lastEst = null; return }
     if (m.type === 'resurvey') { tracker.survey.delete(m.id); return }
-    if (m.type === 'reset') { tracker.reset(); tracker.survey.clear(); return }
+    if (m.type === 'reset') { tracker.reset(); tracker.survey.clear(); free = null; return }
     if (m.type === 'frame') {
-      const out = run({ width: m.width, height: m.height, data: new Uint8ClampedArray(m.buffer) }, m.gravity, m.moving)
+      const out = run({ width: m.width, height: m.height, data: new Uint8ClampedArray(m.buffer) }, m.gravity, m.moving, m.free, m.gyro)
       ;(self as unknown as Worker).postMessage({ type: 'result', id: m.id, ...out } satisfies KeyWorkerOut)
       return
-    }
-    if (m.type === 'sim') {
-      const frame = renderScene(m.scene, m.Ktrue, m.truth, { supersample: 1, noise: m.noise, seed: m.id, groundTape: m.groundTape })
-      const d = [-m.truth.R[1], -m.truth.R[4], -m.truth.R[7]] // key down [0,-1,0] in camera = -R[:,1]
-      const g = m.gravityNoise > 0 ? (d.map((x) => x + m.gravityNoise * gauss()) as Vec3) : undefined
-      const norm = g ? Math.hypot(...g) : 1
-      const out = run(frame, g ? (g.map((x) => x / norm) as Vec3) : undefined, m.moving)
-      ;(self as unknown as Worker).postMessage(
-        { type: 'result', id: m.id, ...out, sim: { buffer: frame.data.buffer as ArrayBuffer, width: frame.width, height: frame.height, truth: m.truth } } satisfies KeyWorkerOut,
-        [frame.data.buffer as ArrayBuffer],
-      )
     }
   } catch (e) {
     ;(self as unknown as Worker).postMessage({ type: 'error', id: 'id' in m ? m.id : -1, message: String(e) } satisfies KeyWorkerOut)

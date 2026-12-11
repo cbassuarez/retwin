@@ -2,6 +2,8 @@
 
 Key a scanned digital twin into another physical space, then tape it out, with honest accuracy on every line.
 
+Open it: **[retwin.app](https://retwin.app/)** (works offline after the first load).
+
 You have a scan of a space (say, an aquarium exhibit cave) and want to mock it up somewhere else (say, the shop). retwin does three things:
 1. It finds a feature the scan and the new space share, like an 84 in bezel ring.
 2. It locks a phone camera to that feature.

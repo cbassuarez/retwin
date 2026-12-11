@@ -96,7 +96,7 @@ export interface SessionThing {
         measuredTapeWidth?: number
       }
     }
-    twin: { properties: { scans: ScanMeta[]; datumToKey?: Mat3 } }
+    twin: { properties: { scans: ScanMeta[]; datumToKey?: Mat3; overlay?: TwinOverlaySetting } }
     checks: { properties: { entries: TapeCheck[]; trust: number } }
     layout: { properties: { lines: LayoutLine[] } }
   }
@@ -138,6 +138,17 @@ export function newSession(profileId: string, name?: string): SessionThing {
 
 /** Learned trust factor: how much to inflate predicted error so shop checks fall inside it. */
 /** The export file: the Thing only. Meshes and photos stay in this browser, referenced by blob id. */
+/** The 3D twin overlay on the work view. Absent in older sessions: see twinOverlay(). */
+export interface TwinOverlaySetting {
+  show: boolean
+  /** 0.05–0.9 */
+  opacity: number
+}
+
+export function twinOverlay(s: SessionThing): TwinOverlaySetting {
+  return s.features.twin.properties.overlay ?? { show: true, opacity: 0.4 }
+}
+
 export function serializeSession(s: SessionThing): string {
   return JSON.stringify(s, null, 2)
 }

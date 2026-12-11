@@ -1,20 +1,14 @@
-// Setup guide for the current profile: a modal, so the view and the flow stay uncluttered.
+// Setup guide for the current profile: a modal dialog, so the view and the flow stay uncluttered.
 import { Close } from './icons'
-import { useEffect } from 'react'
 import type { Profile } from '../lib/profiles'
-import { Button } from './ui'
+import { Button, Dialog } from './ui'
 
 export function GuideModal({ profile, onClose }: { profile: Profile; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guide-title" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Dialog labelledBy="guide-title" className="modal" onClose={onClose}>
+      <div>
         <div className="modal-head">
-          <span id="guide-title" className="text-[14px] font-semibold">Guide: {profile.name}</span>
+          <h2 id="guide-title" tabIndex={-1} data-autofocus className="text-[14px] font-semibold outline-none">Guide: {profile.name}</h2>
           <span className="flex-1" />
           <Button variant="ghost" size="sm" onClick={onClose} ariaLabel="Close"><Close /></Button>
         </div>
@@ -41,6 +35,6 @@ export function GuideModal({ profile, onClose }: { profile: Profile; onClose: ()
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

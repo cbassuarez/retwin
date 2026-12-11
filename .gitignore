@@ -12,3 +12,5 @@ local-twins/
 # Local tool and build state
 .claude/
 *.tsbuildinfo
+# Field recordings (free-camera walks) stay local
+local-walks/

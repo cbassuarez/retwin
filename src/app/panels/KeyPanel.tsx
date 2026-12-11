@@ -1,9 +1,12 @@
 import { Printer, Reset } from '../icons'
-import { useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import type { EdgeRef, TapeShape } from '../../lib/scene'
 import { intrinsicsFromHfov } from '../../lib/camera'
 import { recommendKey, stockById, type KeySituation, type TapeStock } from '../../lib/tape'
-import { EdgeVerdict, KeyAdvice, KeyEdgePicker, MeasuredTapeInput, TapeRoll3D, TapeStockPicker } from '../TapeStock'
+import { EdgeVerdict, KeyAdvice, KeyEdgePicker, MeasuredTapeInput, TapeStockPicker } from '../TapeStock'
+
+// three.js loads only when this step opens.
+const TapeRoll3D = lazy(() => import('../TapeRoll3D'))
 import { fromM, toM, type AppCtx } from '../ctx'
 import { Badge, Button, Disclosure, Field, fmtLen, NumberInput, Readout, Section, Segmented } from '../ui'
 
@@ -143,7 +146,9 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
 
       <Section title="Tape" aside={<span className="num">{stock.label}</span>}>
         <div className="flex items-center gap-3">
-          <TapeRoll3D stock={stock} width={112} height={78} />
+          <Suspense fallback={<span className="tape-roll" style={{ width: 112, height: 78 }} aria-hidden />}>
+            <TapeRoll3D stock={stock} width={112} height={78} />
+          </Suspense>
           <div className="min-w-0 flex-1 text-[13px]">
             <div className="font-medium">{stock.name}</div>
             <div className="hint">{stock.examples}</div>

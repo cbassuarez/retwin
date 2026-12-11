@@ -257,9 +257,13 @@ export class KeyTracker {
     return { sol: fused, frames: n }
   }
 
+  /** The last frame, lightly smoothed (free-camera tracking reuses it). */
+  lastFine: Gray | null = null
+
   process(frame: Frame, gravityDown?: Vec3): KeyResult {
     const gray = toGray(frame.data, frame.width, frame.height)
     const fine = blur(gray, 0.8)
+    this.lastFine = fine
     const smooth = blur(gray, 1.2)
     const detected = detectTags(frame.data, frame.width, frame.height, fine)
     return this.solve(detected, smooth, gravityDown)
@@ -471,7 +475,7 @@ export class KeyTracker {
   }
 
   private allOnWall(points: Observation[], edges: Observation[]) {
-    for (const o of [...points, ...edges]) if (o.kind !== 'gravity' && Math.abs(o.X[2]) > 1e-6) return false
+    for (const o of [...points, ...edges]) if ((o.kind === 'point' || o.kind === 'edge') && Math.abs(o.X[2]) > 1e-6) return false
     return true
   }
 
@@ -884,7 +888,7 @@ export class KeyTracker {
       const sol = refinePose([...fit, ...gravityObs], this.K, pose, { iterations: 8 })
       if (!sol) return NaN
       for (const o of test) {
-        if (o.kind === 'gravity') continue
+        if (o.kind === 'gravity' || o.kind === 'rotation') continue
         const p = project(this.K, sol.pose, o.X)
         if (!p) continue
         if (o.kind === 'point') { s2 += ((p[0] - o.u[0]) ** 2 + (p[1] - o.u[1]) ** 2) / (o.sigma * o.sigma); n += 2 }

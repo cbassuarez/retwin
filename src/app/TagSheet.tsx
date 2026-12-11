@@ -1,6 +1,9 @@
 // Printable tag sheet: one tag per page at exact size, with a check bar to verify print scale.
+// It is a full page, not a top-layer <dialog>: print CSS must paginate it like a normal page. So it
+// is a modal by hand: the app behind is inert, focus starts on the title and goes back on close.
 import { Close, Printer } from './icons'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { TagPlacement } from '../lib/scene'
 import { tagSvg } from '../lib/tags'
 import { Button } from './ui'
@@ -8,16 +11,26 @@ import { Button } from './ui'
 export function TagSheet({ tags, onClose }: { tags: TagPlacement[]; onClose: () => void }) {
   const [sizeMm, setSizeMm] = useState(150)
   const [extra, setExtra] = useState(4)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const root = document.getElementById('root')
+    const opener = document.activeElement as HTMLElement | null
+    if (root) root.inert = true
+    titleRef.current?.focus()
+    // preventDefault: this Escape must not also reach the step dialog that reopens under the sheet.
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    return () => {
+      window.removeEventListener('keydown', k)
+      if (root) root.inert = false
+      if (opener?.isConnected) opener.focus()
+    }
   }, [onClose])
   const ids = [...tags.map((t) => t.id), ...Array.from({ length: extra }, (_, i) => 10 + i)].filter((v, i, a) => a.indexOf(v) === i)
-  return (
-    <div className="print-sheet fixed inset-0 z-50 overflow-y-auto bg-[var(--bg)]" role="dialog" aria-modal="true" aria-label="Print tags">
+  return createPortal(
+    <div className="print-sheet fixed inset-0 z-50 overflow-y-auto bg-[var(--bg)]" role="dialog" aria-modal="true" aria-labelledby="tags-title">
       <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-white px-4 py-2">
-        <span className="text-[14px] font-semibold">Print tags</span>
+        <h2 id="tags-title" ref={titleRef} tabIndex={-1} className="text-[14px] font-semibold outline-none">Print tags</h2>
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-[13px] text-[var(--text-2)]">
           Size
@@ -47,6 +60,7 @@ export function TagSheet({ tags, onClose }: { tags: TagPlacement[]; onClose: () 
           <div key={id} className="tag-page rounded bg-white p-2 shadow-sm" dangerouslySetInnerHTML={{ __html: tagSvg(id, sizeMm) }} />
         ))}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

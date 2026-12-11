@@ -28,10 +28,17 @@ Status:
 - [x] Simulated 5-minute walk with an unknown camera: no frame says *locked* with green lines that are wrong. (`keying.soak.test.ts`, section E)
 - [~] With the phone held still, line jitter is under 1 mm at the label. Lines are still green after 5 minutes of walking.
 - [~] While the phone turns faster than 2.5°/s (gyro, or the camera's own pose without a gyro), lines go grey and ungraded: a rolling shutter moves them more than the error model covers. Simulated; the real readout is checked in the shop.
+- Free mode (the room holds the alignment when the key leaves the view), on a synthetic 60 s walk: textured room, hand-held camera, lens covered 2 s, a turn in place onto an unmapped wall (`FREE_WALK=1`, `freecam.walk.test.ts`, labelled stand-in until the iPhone recordings in [freecam-field-test.md](freecam-field-test.md)):
+  - [x] Tracked frames ≥ 90%: 90.2% (100% with a depth sensor).
+  - [x] Relocalize ≤ 1 s after the lens is clear: 0.0 s (gyro-turned guess, 2-point RANSAC on position, 2° gyro gate).
+  - [x] Drift ≤ 1% of path: 95th percentile 0.96%, median 0.40%; ATE 1.0 cm.
+  - [ ] r95 coverage 90–98%: 100%. The error shown is wider than the true error (lines go grey sooner than needed). Not tuned down on one synthetic walk.
+  - [ ] With depth (1 cm + 0.5% noise): drift 1.97% of path, over the target. Depth landmarks take the pose error of the frame they come from; parallax triangulation averages it.
+  - [~] Key mode on the 1 ft tutorial key while the camera moves: single-frame yaw errors up to 4° against a reported 0.9° (found by the walk; the MBA profile Monte Carlo tests pass). Under investigation.
 
 ## B. Edge conditions (fail safe, say why, never silently wrong)
 
-- [x] Camera denied, no HTTPS or no camera: a clear message; the simulator still works.
+- [x] Camera denied, no HTTPS or no camera: a clear message that points to Photo.
 - [~] Motion permission:
   - The app explains why it asks, offers "Not now", and a decline keeps keying running without gravity.
   - The IMU's sign is checked against the camera before it is trusted.
@@ -55,7 +62,7 @@ Status:
 - [x] Turning the phone changes nothing: the same pixels rotated into portrait key to the same place (≤ 4% of the radius). (`invariance.test.ts`)
 - [x] Twin keying is a rotation, never a mirror; a mirrored scan gives mirrored lines; Flip side is a 180° turn. (`twinfit.mirror.test.ts`)
 - [x] Room side and scan floor come from the scan. A scan of only the wall face says it cannot tell the side. (`twin.keyframe.scan.test.ts`, local only)
-- [~] Works offline in the shop after the first load (service worker, production builds only). Fonts are self-hosted.
+- [~] Works offline in the shop after the first load: the build precaches the app shell (every chunk, worker, the CSS and the five Latin font files the first screen uses). Production builds only.
 
 ## C. UI and flow
 
@@ -78,11 +85,11 @@ Status:
   - They match the chosen tape stock's width (or a calipered width) and sit on the chosen side of each line.
   - The reference edge is solid and heat-graded; the far edge is dashed.
   - Grades have hysteresis, so a line does not flicker.
-- [x] Every control has an accessible name (audited in the browser). The simulator orbits by keyboard. Focus moves into the flow and back. Reduced motion is respected.
+- [x] Every control has an accessible name (audited in the browser). Focus moves into the step dialog and back to the control that opened it. Reduced motion is respected.
 
 ## D. Publishing
 
-- [ ] GitHub Pages deploy through Actions from the personal account. The workflow is written; it needs `gh auth login` for the personal account. No scans, meshes or photos in the repo (`.gitignore` [x]).
+- [x] GitHub Pages deploy through Actions from the personal account, at [retwin.app](https://retwin.app/) (HTTPS enforced). No scans, meshes or photos in the repo (`.gitignore` [x]).
 - [x] The README covers:
   - what it is
   - how keying works

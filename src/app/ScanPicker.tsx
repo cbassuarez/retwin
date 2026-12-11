@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Vec3 } from '../lib/linalg'
 import { fitCircle3D, planeBasis, type CircleFit } from '../lib/twinfit'
-import { Button, fmtLen } from './ui'
+import { Button, Dialog, fmtLen } from './ui'
 
 export function ScanPicker({
   object,
@@ -146,7 +146,6 @@ export function ScanPicker({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
       if ((e.key === 'z' && (e.metaKey || e.ctrlKey)) || e.key === 'Backspace') { e.preventDefault(); setPts((p) => p.slice(0, -1)) }
     }
     window.addEventListener('keydown', onKey)
@@ -157,8 +156,8 @@ export function ScanPicker({
   const spreadOk = fit ? fit.coverageDeg >= 120 : false
   const ready = !!fit && pts.length >= 4 && spreadOk
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="picker-title" onClick={(e) => e.stopPropagation()}>
+    <Dialog labelledBy="picker-title" className="modal modal-wide" onClose={onClose}>
+      <>
         <div className="modal-head">
           <h2 id="picker-title" className="text-[15px] font-semibold">Select rim points on {name}</h2>
           <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><Close /></Button>
@@ -191,7 +190,7 @@ export function ScanPicker({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }

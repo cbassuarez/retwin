@@ -11,6 +11,11 @@
 */
 :root {
   color-scheme: light;
+  /* Carbon productive motion: short, for state changes only. Off under prefers-reduced-motion. */
+  --dur-fast: 110ms;     /* fast-02: small state changes, a step page */
+  --dur-moderate: 240ms; /* moderate-02: a dialog opens */
+  --ease-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-entrance: cubic-bezier(0, 0, 0.38, 0.9);
   --bg: #f3f4f5;
   --surface: #ffffff;
   --surface-2: #f7f8f9;
@@ -172,7 +177,7 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
   .stage-status .status-card { min-width: 0; }
   .stage-status .status-card > dl { display: none; }
   .stage-status .status-head { margin-bottom: 0; }
-  .stage-controls > .btn { display: none; }
+  .stage-controls > .stage-setup { display: none; }
   .stage-status .status-hint { margin: 4px 0 0; }
   .stage-legend { display: none; }
   .stage-bar-meta { display: none; }
@@ -199,27 +204,36 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
 /* Workflow dock (phone) */
 .flow-dock { display: none; }
 
-/* The flow sheet */
-.flow-sheet { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; display: flex; width: 420px; max-width: 100%; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.24); }
-.flow-grab { display: none; }
-.flow-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 10px 4px 16px; }
-.flow-kicker { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.flow-title { font-size: 17px; font-weight: 600; line-height: 23px; letter-spacing: -0.005em; outline: none; }
-.flow-rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px 16px 0; }
-.flow-rail button { display: flex; width: 100%; flex-direction: column; gap: 5px; padding: 4px 0 6px; text-align: left; }
-.flow-rail-bar { height: 3px; border-radius: 2px; background: var(--border); }
-.flow-rail-bar[data-done] { background: #a3a9b0; }
-.flow-rail-bar[data-state='ok'] { background: var(--ok); }
-.flow-rail-bar[data-state='warn'] { background: var(--warn); }
-.flow-rail-bar[data-state='bad'] { background: var(--bad); }
-.flow-rail button[aria-current='step'] .flow-rail-bar { box-shadow: 0 0 0 1px var(--accent); background: var(--accent); }
-.flow-rail-label { font-size: 11.5px; font-weight: 500; color: var(--text-3); }
-.flow-rail button:hover .flow-rail-label, .flow-rail button[aria-current='step'] .flow-rail-label { color: var(--text); }
-.flow-blurb { padding: 4px 16px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; line-height: 18px; color: var(--text-2); }
-.flow-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.flow-body::-webkit-scrollbar { width: 8px; }
-.flow-body::-webkit-scrollbar-thumb { background: #cdd1d5; border-radius: 4px; }
-.flow-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
+/* Native modal dialogs (ui.tsx Dialog). The dialog box is the <dialog> itself. */
+.dlg { margin: auto; padding: 0; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); overflow: hidden; }
+.dlg::backdrop { background: rgba(18, 20, 22, 0.45); }
+.dlg[open] { animation: dlg-in var(--dur-moderate) var(--ease-entrance); }
+.dlg[open]::backdrop { animation: fade-in var(--dur-moderate) var(--ease-entrance); }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* The setup steps: one step per page of a modal dialog. The live view stays visible behind it. */
+.step-dialog[open] { display: flex; flex-direction: column; width: min(600px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); }
+.step-dialog::backdrop { background: rgba(18, 20, 22, 0.3); }
+.step-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 10px 4px 16px; }
+.step-kicker { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.step-title { font-size: 17px; font-weight: 600; line-height: 23px; letter-spacing: -0.005em; outline: none; }
+.step-rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px 16px 0; }
+.step-rail button { display: flex; width: 100%; flex-direction: column; gap: 5px; padding: 4px 0 6px; text-align: left; }
+.step-rail-bar { height: 3px; border-radius: 2px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-standard); }
+.step-rail-bar[data-done] { background: #a3a9b0; }
+.step-rail-bar[data-state='ok'] { background: var(--ok); }
+.step-rail-bar[data-state='warn'] { background: var(--warn); }
+.step-rail-bar[data-state='bad'] { background: var(--bad); }
+.step-rail button[aria-current='step'] .step-rail-bar { box-shadow: 0 0 0 1px var(--accent); background: var(--accent); }
+.step-rail-label { font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+.step-rail button:hover .step-rail-label, .step-rail button[aria-current='step'] .step-rail-label { color: var(--text); }
+.step-blurb { padding: 4px 16px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; line-height: 18px; color: var(--text-2); }
+.step-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.step-body > div { animation: fade-in var(--dur-fast) var(--ease-entrance); }
+.step-body::-webkit-scrollbar { width: 8px; }
+.step-body::-webkit-scrollbar-thumb { background: #cdd1d5; border-radius: 4px; }
+.step-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface); }
 
 /* Progressive disclosure inside a step */
 .disclosure { border-bottom: 1px solid var(--border); }
@@ -230,11 +244,6 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
 .disclosure[open] > summary .disclosure-chev { transform: rotate(90deg); }
 .disclosure-body { padding: 2px 16px 14px; }
 
-@media (min-width: 821px) {
-  /* Keep the stage's own controls clear of the open sheet. */
-  .app-body[data-sheet='open'] .stage-controls, .app-body[data-sheet='open'] .stage-legend { right: 432px; }
-  .app-body[data-sheet='open'] .stage-bar { padding-right: 432px; }
-}
 @media (max-width: 1100px) { .flow-stepper .flow-step > span:not(.flow-step-num):not(.lamp) { display: none; } .flow-stepper li + li::before { width: 6px; } }
 @media (max-width: 820px) {
   .app-desc { max-width: 40vw; }
@@ -245,18 +254,13 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
   .flow-dock li { flex: 1; }
   .flow-dock .flow-step { width: 100%; height: 56px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 0; font-size: 11.5px; }
   .flow-dock .flow-step .lamp { position: absolute; top: 9px; left: calc(50% + 9px); }
-  .flow-sheet { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 45; width: auto; height: min(76dvh, 700px); border-left: 0; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.28); }
-  .flow-sheet { transition: height 160ms ease-out; }
-  .flow-sheet[data-peek] { height: 34dvh; }
-  .flow-grab { display: block; position: relative; width: 100%; height: 22px; flex: none; }
-  .flow-grab::before { content: ''; position: absolute; left: 50%; top: 9px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border-strong); }
-  .flow-head { padding-top: 6px; }
+  /* A phone: the step dialog fills the screen inside the safe area, with a margin so it reads as a dialog. */
+  .step-dialog[open] { margin: 0; inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); width: auto; height: auto; max-width: none; max-height: none; }
 }
 
-.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 12px; background: rgba(18, 20, 22, 0.45); }
-.modal { width: 100%; max-width: 32rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); }
+.modal { width: min(32rem, calc(100vw - 24px)); }
 .modal-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--border); }
-.modal-wide { display: flex; flex-direction: column; max-width: min(1100px, 96vw); height: min(86vh, 760px); }
+.modal-wide[open] { display: flex; flex-direction: column; width: min(1100px, 96vw); max-width: none; height: min(86dvh, 760px); }
 .picker-body { display: flex; min-height: 0; flex: 1; }
 .picker-view { position: relative; min-width: 0; flex: 1; background: var(--stage); touch-action: none; cursor: crosshair; }
 .picker-side { display: flex; width: 280px; flex-direction: column; gap: 10px; padding: 14px 16px; border-left: 1px solid var(--border); overflow-y: auto; }
@@ -264,8 +268,7 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
 .picker-readout dt { color: var(--text-2); }
 .picker-readout dd { text-align: right; }
 @media (max-width: 820px) {
-  .modal-backdrop:has(.modal-wide) { padding: 0; }
-  .modal-wide { max-width: none; height: 100dvh; border-radius: 0; }
+  .modal-wide[open] { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .picker-body { flex-direction: column; }
   .picker-side { width: auto; max-height: 42%; border-left: 0; border-top: 1px solid var(--border); }
 }
@@ -285,7 +288,7 @@ ol.guide-list > li::marker { font-family: var(--mono, 'IBM Plex Mono', monospace
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .flow-sheet, .disclosure-chev { transition: none; }
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
 /* ---- print: tag sheet only, at exact size ---- */

@@ -1,29 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { intrinsicsFromHfov, project, type Intrinsics, type Pose } from '../lib/camera'
 import type { IntrinsicsEstimate } from '../lib/intrinsics'
 import { screenAngle } from '../lib/gravity'
 import { DEFAULT_CONFIG, intrinsicSigmas, type BandReport } from '../lib/keying'
 import { stockById, type TapeStock } from '../lib/tape'
-import { GRADE_MAX_RATE, requestMotion, startMotion, type MotionState } from '../lib/gravity'
+import { GRADE_MAX_RATE, requestMotion, startMotion, takeTurn, type MotionState } from '../lib/gravity'
 import { logSO3, m3, v3, type Mat3, type Vec3 } from '../lib/linalg'
 import type { Tolerance } from '../lib/profiles'
 import { centerlinePolyline, type KeyScene, type TagPlacement } from '../lib/scene'
 import type { LayoutLine } from '../lib/session'
 import type { KeyWorkerIn, KeyWorkerOut, SurveyItem } from '../worker/key.worker'
 import { drawTapeLane, type LaneMemo } from './lanes'
-import { lookAtPose, simWorld, SIM_TRUE_HFOV } from './sim'
-import { TwinOverlay, type OverlayMesh } from './TwinOverlay'
+import type { OverlayMesh } from './TwinOverlay'
+import { depthLink } from '../lib/depth/foxglove'
+import type { DepthNoise } from '../lib/depth/sampler'
+
+// three.js loads with the first twin shown on the view.
+const TwinOverlay = lazy(() => import('./TwinOverlay'))
 import { Button, type LockState } from './ui'
 
-export type Source = 'sim' | 'camera' | 'photo'
+/** Key: live camera, aligned on the key. Free: live camera that follows the room once aligned. */
+export type Source = 'camera' | 'free' | 'photo'
 
 export interface LineStat {
   /** Worst and median 95% radius along the visible part (m). */
   max: number
   mid: number
   visible: boolean
-  /** Simulator only: true error at the line's midpoint (m). */
-  trueErr?: number
 }
 
 export interface FieldStatus {
@@ -75,6 +78,8 @@ interface Props {
   overlayMeshes: OverlayMesh[]
   showTwin: boolean
   twinOpacity: number
+  /** Free mode: depth from a connected depth camera or LiDAR, with its noise; null when off. */
+  depthNoise: DepthNoise | null
   photo: File | null
   onStatus: (s: FieldStatus) => void
   onSurveyed: (tags: TagPlacement[]) => void
@@ -100,7 +105,6 @@ export default function FieldStage(p: Props) {
   const procSize = useRef<[number, number]>([PROC_W, 540])
   const kRef = useRef<Intrinsics>(intrinsicsFromHfov(PROC_W, 540, p.hfovDeg))
   const motion = useRef<MotionState>({ down: null, moving: false, rate: 0, available: false })
-  const simCam = useRef({ yaw: 0.35, pitch: 0.12, dist: 2.0, walk: false, shake: true, t: 0, dragging: false })
   const lineStats = useRef<Record<string, LineStat>>({})
   const props = useRef(p)
   props.current = p
@@ -127,12 +131,21 @@ export default function FieldStage(p: Props) {
   const turning = useRef(false)
   const turningNow = () => {
     const rate = Math.max(motion.current.rate, turn.current.rate)
-    turning.current = props.current.source === 'camera' && rate > (turning.current ? GRADE_MAX_RATE * (5 / 6) : GRADE_MAX_RATE)
+    turning.current = props.current.source !== 'photo' && rate > (turning.current ? GRADE_MAX_RATE * (5 / 6) : GRADE_MAX_RATE)
     return turning.current
   }
   const [overlayPose, setOverlayPose] = useState<{ pose: Pose; K: Intrinsics } | null>(null)
 
+  const live = p.source !== 'photo'
   const post = (m: KeyWorkerIn, transfer: Transferable[] = []) => workerRef.current?.postMessage(m, transfer)
+
+  // Free mode with a depth sensor: each new depth image goes to the worker (transferred, no copy).
+  useEffect(() => {
+    const noise = p.depthNoise
+    if (p.source !== 'free' || !noise) return
+    return depthLink.onImage((img) => post({ type: 'depth', width: img.width, height: img.height, buffer: img.z.buffer as ArrayBuffer, noise }, [img.z.buffer as ArrayBuffer]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.source, p.depthNoise])
 
   // ---- worker ------------------------------------------------------------------------------
   useEffect(() => {
@@ -155,7 +168,7 @@ export default function FieldStage(p: Props) {
       if (m.res.ok && m.res.sol) lastGood.current = { m, t: performance.now() }
       // Vote on the IMU's sign using frames solved without it.
       const md = motion.current.down
-      if (props.current.source === 'camera' && md && imu.current.sign === 0 && m.res.ok && m.res.sol && !m.res.usedGravity) {
+      if (props.current.source !== 'photo' && md && imu.current.sign === 0 && m.res.ok && m.res.sol && !m.res.usedGravity) {
         const R = m.res.sol.pose.R
         imu.current.votes.push(md[0] * -R[1] + md[1] * -R[4] + md[2] * -R[7])
         if (imu.current.votes.length >= 5) {
@@ -163,7 +176,6 @@ export default function FieldStage(p: Props) {
           imu.current.sign = v > 0.97 ? 1 : v < -0.97 ? -1 : 'mismatch'
         }
       }
-      if (m.sim) drawSimFrame(m.sim)
       if (m.ready.length) props.current.onSurveyed(m.ready)
       draw()
       publish()
@@ -179,10 +191,8 @@ export default function FieldStage(p: Props) {
   // calibrated optical centre is used only at the screen angle it was measured at (it turns with
   // the phone); elsewhere the centre is assumed, with the default uncertainty.
   const principalNow = () => {
-    // The simulator renders with an exactly centred camera: known, not estimated.
-    if (props.current.source === 'sim') return { dx: 0, dy: 0, sigma: 0.0005, angle: 0 }
     const pr = props.current.principal
-    return pr && pr.angle === screenAngle() && props.current.source === 'camera' ? pr : null
+    return pr && pr.angle === screenAngle() && props.current.source !== 'photo' ? pr : null
   }
   const setK = (w: number, h: number) => {
     procSize.current = [w, h]
@@ -210,34 +220,7 @@ export default function FieldStage(p: Props) {
     post({ type: 'reset' })
     setCamError(null)
 
-    if (p.source === 'sim') {
-      setK(PROC_W, 540)
-      const tick = () => {
-        if (!alive) return
-        const s = simCam.current
-        s.t += 1 / 60
-        if (s.walk && !s.dragging) { s.yaw = 0.55 * Math.sin(s.t * 0.22); s.pitch = 0.18 + 0.1 * Math.sin(s.t * 0.13) }
-        if (!busy.current && workerRef.current) {
-          busy.current = true
-          const truth = simTruth()
-          post({
-            type: 'sim',
-            id: ++frameId.current,
-            truth,
-            Ktrue: intrinsicsFromHfov(PROC_W, 540, SIM_TRUE_HFOV),
-            scene: simWorld.scene(props.current.scene),
-            noise: 2.5,
-            gravityNoise: 0.004,
-            moving: s.dragging || s.walk,
-            groundTape: simWorld.groundTape(),
-          })
-        }
-        raf = requestAnimationFrame(tick)
-      }
-      raf = requestAnimationFrame(tick)
-    }
-
-    if (p.source === 'camera') {
+    if (live) {
       ;(async () => {
         try {
           stream = await navigator.mediaDevices.getUserMedia({
@@ -272,7 +255,10 @@ export default function FieldStage(p: Props) {
               ctx.drawImage(v, 0, 0, W, H)
               const img = ctx.getImageData(0, 0, W, H)
               post(
-                { type: 'frame', id: ++frameId.current, width: W, height: H, buffer: img.data.buffer, gravity: imuGravity(), moving: motion.current.moving },
+                {
+                  type: 'frame', id: ++frameId.current, width: W, height: H, buffer: img.data.buffer, gravity: imuGravity(), moving: motion.current.moving,
+                  free: props.current.source === 'free', gyro: takeTurn(),
+                },
                 [img.data.buffer],
               )
             }
@@ -307,7 +293,7 @@ export default function FieldStage(p: Props) {
       stopMotion?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.source, p.photo])
+  }, [live, p.photo])
 
   /** Gravity for the solver, only once the IMU has agreed with the camera. */
   function imuGravity(): Vec3 | undefined {
@@ -318,36 +304,12 @@ export default function FieldStage(p: Props) {
   }
 
   function isMoving() {
-    return props.current.source === 'sim' ? simCam.current.dragging || simCam.current.walk : motion.current.moving
+    return motion.current.moving
   }
 
   function holdingNow(m: Extract<KeyWorkerOut, { type: 'result' }>) {
     const g = lastGood.current
     return !m.res.ok && !!g && performance.now() - g.t < HOLD_MS && !isMoving()
-  }
-
-  // ---- simulator ---------------------------------------------------------------------------------
-  function simTruth(): Pose {
-    const s = simCam.current
-    const sc = props.current.scene
-    const keyR = Math.max(0.15, (sc.shapes[0]?.size ?? 0.3) / 2)
-    // Frame the whole key: a 66° lens sees about 1.3 × distance across, so step back with the key size.
-    const d = s.dist * Math.max(1, keyR / 0.85)
-    const jitter = s.shake ? 0.0015 : 0
-    const eye: Vec3 = [
-      d * Math.sin(s.yaw) * Math.cos(s.pitch) + jitter * Math.sin(s.t * 13.1),
-      d * Math.sin(s.pitch) + jitter * Math.sin(s.t * 11.7),
-      d * Math.cos(s.yaw) * Math.cos(s.pitch),
-    ]
-    eye[1] = Math.max(eye[1], -sc.floorToCenter + 0.4)
-    return lookAtPose(eye, [0, -Math.min(keyR * 0.8, 0.25), 0])
-  }
-
-  function drawSimFrame(sim: { buffer: ArrayBuffer; width: number; height: number }) {
-    const c = baseRef.current
-    if (!c) return
-    if (c.width !== sim.width || c.height !== sim.height) { c.width = sim.width; c.height = sim.height }
-    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(sim.buffer), sim.width, sim.height), 0, 0)
   }
 
   // ---- overlay -------------------------------------------------------------------------------------
@@ -415,7 +377,6 @@ export default function FieldStage(p: Props) {
     }
     // Tape lanes: the band of real tape at its true width on the chosen side of each line. The
     // reference edge (the one taped to the mark) is solid and heat-coloured by its 95% error.
-    const Kt = m.sim ? intrinsicsFromHfov(K.width, K.height, SIM_TRUE_HFOV) : null
     for (const line of P.lines) {
       const sessionStock = !line.lane?.stockId || line.lane.stockId === P.stock.id
       stats[line.id] = drawTapeLane(ctx, K, sol, line, {
@@ -431,10 +392,8 @@ export default function FieldStage(p: Props) {
         units: P.units,
         cssPx: px * dpr,
         alpha: hold ? 0.45 : 1,
-        // Live camera only: the simulator renders each frame from one pose (no rolling shutter).
         moving: turningNow(),
         memo: laneMemo.current,
-        trueEval: m.sim && Kt ? { K: Kt, pose: m.sim.truth } : undefined,
       })
     }
     lineStats.current = stats
@@ -452,13 +411,16 @@ export default function FieldStage(p: Props) {
     const edgeFound = r.edges.reduce((s, e) => s + e.found, 0) / Math.max(1, sampled)
     const holding = holdingNow(m)
     let state: LockState = 'searching'
-    if (r.ok) state = goodRun.current >= 5 ? 'locked' : 'settling'
+    const fm = m.free?.mode
+    if (r.ok && (fm === 'room' || fm === 'relocalized')) state = 'room'
+    else if (r.ok) state = goodRun.current >= 5 ? 'locked' : 'settling'
     else if (holding) state = 'holding'
     else if (r.tags.length) state = 'lost'
     const sign = imu.current.sign
     const imuState: FieldStatus['imu'] =
-      props.current.source !== 'camera' ? (r.usedGravity ? 'ok' : 'none') : !motion.current.down ? 'none' : sign === 0 ? 'checking' : sign === 'mismatch' ? 'mismatch' : sign === -1 ? 'inverted' : 'ok'
-    if (r.sol) setOverlayPose({ pose: r.sol.pose, K: kRef.current })
+      props.current.source === 'photo' ? (r.usedGravity ? 'ok' : 'none') : !motion.current.down ? 'none' : sign === 0 ? 'checking' : sign === 'mismatch' ? 'mismatch' : sign === -1 ? 'inverted' : 'ok'
+    // The twin overlay follows the current solution only: with no solution it hides rather than sit where the view was.
+    setOverlayPose(r.sol ? { pose: r.sol.pose, K: kRef.current } : null)
     props.current.onStatus({
       state,
       tagsSeen: r.tags.length,
@@ -491,72 +453,26 @@ export default function FieldStage(p: Props) {
   }, [draw])
   useEffect(() => { draw() }, [draw, p.lines, p.tolerance, p.units, p.trust])
 
-  // ---- sim interaction ----------------------------------------------------------------------------
-  const drag = useRef<{ x: number; y: number } | null>(null)
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (p.source !== 'sim') return
-    drag.current = { x: e.clientX, y: e.clientY }
-    simCam.current.dragging = true
-    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
-  }
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag.current) return
-    const s = simCam.current
-    s.yaw = Math.max(-1.1, Math.min(1.1, s.yaw - (e.clientX - drag.current.x) * 0.004))
-    s.pitch = Math.max(-0.2, Math.min(0.8, s.pitch + (e.clientY - drag.current.y) * 0.003))
-    drag.current = { x: e.clientX, y: e.clientY }
-  }
-  const onPointerUp = () => { drag.current = null; simCam.current.dragging = false }
-  const onWheel = (e: React.WheelEvent) => {
-    if (p.source !== 'sim') return
-    const s = simCam.current
-    s.dist = Math.max(0.7, Math.min(5, s.dist * (e.deltaY > 0 ? 1.06 : 1 / 1.06)))
-  }
-
-  // Keyboard: arrows orbit the simulated camera, +/- step in and out.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (p.source !== 'sim') return
-    const s = simCam.current
-    const k = e.key
-    if (k === 'ArrowLeft') s.yaw = Math.min(1.1, s.yaw + 0.05)
-    else if (k === 'ArrowRight') s.yaw = Math.max(-1.1, s.yaw - 0.05)
-    else if (k === 'ArrowUp') s.pitch = Math.max(-0.2, s.pitch - 0.04)
-    else if (k === 'ArrowDown') s.pitch = Math.min(0.8, s.pitch + 0.04)
-    else if (k === '+' || k === '=') s.dist = Math.max(0.7, s.dist / 1.06)
-    else if (k === '-' || k === '_') s.dist = Math.min(5, s.dist * 1.06)
-    else return
-    e.preventDefault()
-  }
-
   const st = lastRes.current
   const K = kRef.current
   return (
     <div className="absolute inset-0 flex flex-col">
-      <div
-        ref={wrapRef}
-        className="relative min-h-0 flex-1 touch-none select-none"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onWheel={onWheel}
-        onKeyDown={onKeyDown}
-        tabIndex={p.source === 'sim' ? 0 : undefined}
-        role={p.source === 'sim' ? 'application' : undefined}
-        aria-label={p.source === 'sim' ? 'Simulated camera view. Use the arrow keys to move around the key. Use plus and minus to move nearer or farther.' : 'Camera view'}
-        style={{ cursor: p.source === 'sim' ? 'grab' : undefined }}
-      >
-        <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-contain ${p.source === 'camera' ? '' : 'hidden'}`} />
-        <canvas ref={baseRef} className={`absolute inset-0 h-full w-full object-contain ${p.source === 'camera' ? 'hidden' : ''}`} />
-        {p.showTwin && overlayPose && p.overlayMeshes.length > 0 && <TwinOverlay meshes={p.overlayMeshes} pose={overlayPose.pose} K={overlayPose.K} opacity={p.twinOpacity} />}
+      <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none" aria-label="Camera view">
+        <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-contain ${live ? '' : 'hidden'}`} />
+        <canvas ref={baseRef} className={`absolute inset-0 h-full w-full object-contain ${live ? 'hidden' : ''}`} />
+        {p.showTwin && overlayPose && p.overlayMeshes.length > 0 && (
+          <Suspense fallback={null}>
+            <TwinOverlay meshes={p.overlayMeshes} pose={overlayPose.pose} K={overlayPose.K} opacity={p.twinOpacity} />
+          </Suspense>
+        )}
         <canvas ref={overRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         {camError && (
           <div className="plate absolute left-1/2 top-1/2 w-[min(28rem,90%)] -translate-x-1/2 -translate-y-1/2 border-l-[3px] border-l-[var(--bad)] p-3 text-[13px] leading-[19px]">
             <div className="mb-1 font-semibold">No camera</div>
-            <div className="text-[var(--stage-text-2)]">{camError}. The camera works only on an HTTPS page, and only if the browser has permission. GitHub Pages uses HTTPS. The simulator works on all pages.</div>
+            <div className="text-[var(--stage-text-2)]">{camError}. The camera works only on an HTTPS page, and only if the browser has permission. To align without a camera, select Photo.</div>
           </div>
         )}
-        {needsMotion && p.source === 'camera' && (
+        {needsMotion && live && (
           <div className="plate absolute bottom-4 left-1/2 w-[min(26rem,92%)] -translate-x-1/2 p-3 text-[13px] leading-[19px]">
             <div className="mb-1 font-semibold">Use the motion sensors?</div>
             <div className="mb-2.5 text-[var(--stage-text-2)]">Gravity shows the app which direction is down. With gravity, the app can tell a flat key from its mirror image and find the rotation of a circle. Without gravity, alignment works, but the 95% error is larger.</div>
@@ -575,7 +491,7 @@ export default function FieldStage(p: Props) {
             </div>
           </div>
         )}
-        {motionNote && p.source === 'camera' && (
+        {motionNote && live && (
           <div className="plate absolute bottom-4 left-1/2 flex w-[min(26rem,92%)] -translate-x-1/2 items-start gap-2 p-2.5 text-[12.5px] leading-[18px]">
             <span className="flex-1 text-[var(--stage-text-2)]">{motionNote}</span>
             <Button size="sm" variant="ghost" ariaLabel="Dismiss" onClick={() => setMotionNote(null)}>OK</Button>
@@ -589,20 +505,6 @@ export default function FieldStage(p: Props) {
         <span className="stage-bar-meta num">{K.width}×{K.height}</span>
         <span className="stage-bar-meta num">f {K.fx.toFixed(0)} px</span>
         <span className="stage-bar-meta num">{st ? `${st.ms.toFixed(0)} ms` : '—'}</span>
-        {p.source === 'sim' && (
-          <span className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button size="sm" pressed={simCam.current.walk} onClick={() => { simCam.current.walk = !simCam.current.walk; force((x) => x + 1) }}>
-              {simCam.current.walk ? 'Stop the walk' : 'Walk'}
-            </Button>
-            <Button size="sm" pressed={simCam.current.shake} onClick={() => { simCam.current.shake = !simCam.current.shake; force((x) => x + 1) }}>
-              Hand shake
-            </Button>
-            <Button size="sm" title="Put a printed tag on the simulated floor near the lines" onClick={() => { simWorld.dropFloorTag(p.scene.floorToCenter); force((x) => x + 1) }}>
-              Add floor tag
-            </Button>
-            <span className="hidden xl:inline">Drag or use the arrow keys to move around. Scroll or use +/− to move nearer.</span>
-          </span>
-        )}
       </div>
     </div>
   )

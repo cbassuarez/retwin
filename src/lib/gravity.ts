@@ -48,11 +48,43 @@ export function deviceGravityToCamera(ax: number, ay: number, az: number, angle:
   return [dx, -dy, -dz]
 }
 
+/** A device-frame vector (x right, y up, z out of the screen) in back-camera coordinates. */
+export function deviceVectorToCamera(x: number, y: number, z: number, angle: number): Vec3 {
+  return deviceGravityToCamera(-x, -y, -z, angle)
+}
+
+// Gyro turn since the last frame (camera axes, radians), for the free camera's rotation prior.
+let turnAcc: Vec3 = [0, 0, 0]
+let turnEvents = 0
+let turnAt = -1
+
+/**
+ * The turn summed since the last call: rotationRate (deg/s about device x, y, z = beta, gamma,
+ * alpha) times the event interval. Axis signs differ between platforms; the free camera learns
+ * the map to the camera from its own solves. Undefined when no motion events came.
+ */
+export function takeTurn(): Vec3 | undefined {
+  if (!turnEvents) return undefined
+  const t = turnAcc
+  turnAcc = [0, 0, 0]
+  turnEvents = 0
+  return t
+}
+
 export function startMotion(onUpdate: (s: MotionState) => void): () => void {
   let g: Vec3 | null = null
   let rate = 0
   const alpha = 0.12
   const handler = (e: DeviceMotionEvent) => {
+    const rr = e.rotationRate
+    if (rr && turnAt >= 0) {
+      const dt = Math.min(0.1, Math.max(0, (e.timeStamp - turnAt) / 1000))
+      const v = deviceVectorToCamera(rr.beta ?? 0, rr.gamma ?? 0, rr.alpha ?? 0, screenAngle())
+      const k = (dt * Math.PI) / 180
+      turnAcc = [turnAcc[0] + v[0] * k, turnAcc[1] + v[1] * k, turnAcc[2] + v[2] * k]
+      turnEvents++
+    }
+    turnAt = e.timeStamp
     const a = e.accelerationIncludingGravity
     if (!a || a.x == null || a.y == null || a.z == null) return
     // Platforms disagree on the sign; the stage checks it against the camera before trusting it.

@@ -1,7 +1,62 @@
 // UI primitives. Design intent (ISA-101 high-performance HMI): neutral structure, colour only for
 // status, sentence case, mono only for measured values. See src/styles/index.css.
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { CheckmarkFilled, ChevronDown, ChevronRight, CircleDash, ErrorFilled, Incomplete, WarningAltFilled } from './icons'
+
+/**
+ * Modal dialog on the native <dialog> element (WAI-ARIA APG modal dialog pattern). showModal()
+ * puts it in the top layer and makes everything else inert, so Tab stays inside and nested
+ * dialogs stack. Escape closes the top dialog only. Focus goes to [data-autofocus] (else the
+ * browser's choice) on open and back to the control that opened it on close.
+ */
+export function Dialog({
+  labelledBy,
+  className,
+  onClose,
+  closeOnBackdrop = true,
+  children,
+}: {
+  labelledBy: string
+  className?: string
+  onClose: () => void
+  closeOnBackdrop?: boolean
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useLayoutEffect(() => {
+    const d = ref.current!
+    const opener = document.activeElement as HTMLElement | null
+    let closing = false
+    if (!d.open) d.showModal()
+    d.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    const onCancel = (e: Event) => { e.preventDefault(); onCloseRef.current() }
+    // A browser can close the dialog without a cancellable event (repeated Escape); keep the state in
+    // step. The close event is queued, so one from an earlier close() can arrive after a new
+    // showModal() (React StrictMode mounts twice): ignore it while the dialog is open.
+    const onNativeClose = () => { if (!closing && !d.open) onCloseRef.current() }
+    d.addEventListener('cancel', onCancel)
+    d.addEventListener('close', onNativeClose)
+    return () => {
+      closing = true
+      d.removeEventListener('cancel', onCancel)
+      d.removeEventListener('close', onNativeClose)
+      if (d.open) d.close()
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={`dlg ${className ?? ''}`}
+      aria-labelledby={labelledBy}
+      onClick={(e) => { if (closeOnBackdrop && e.target === e.currentTarget) onClose() }}
+    >
+      {children}
+    </dialog>
+  )
+}
 
 export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -132,9 +187,9 @@ export function Readout({ label, value, unit }: { label: string; value: ReactNod
   )
 }
 
-export type LockState = 'idle' | 'searching' | 'settling' | 'holding' | 'locked' | 'lost'
+export type LockState = 'idle' | 'searching' | 'settling' | 'holding' | 'locked' | 'room' | 'lost'
 
-const LOCK_LAMP: Record<LockState, LampState> = { idle: 'off', searching: 'warn', settling: 'info', holding: 'warn', locked: 'ok', lost: 'bad' }
+const LOCK_LAMP: Record<LockState, LampState> = { idle: 'off', searching: 'warn', settling: 'info', holding: 'warn', locked: 'ok', room: 'ok', lost: 'bad' }
 
 /** Stage status plate: lock state first, then the few numbers that matter. */
 export function StatusCard({

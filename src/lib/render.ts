@@ -17,6 +17,63 @@ export interface RenderOptions {
    * placement wobble (both edges move together), short ones ragged edges.
    */
   tapeWobble?: TapeWobble[]
+  /**
+   * Test fixture for free-camera tracking (a labelled stand-in for a real room): side walls at
+   * x = ±halfWidth, a front wall at z = depth and a ceiling, all hung with "posters" (nested
+   * rectangles, so there are natural corners). The key wall gets posters too, except in a clear
+   * zone 0.25 m around the key and the wall tags (as on a real wall kept clear for the key).
+   * Without it: the key wall and the floor only.
+   */
+  room?: Room
+}
+
+export interface Room { halfWidth: number; depth: number; height: number }
+
+export type SurfaceKind = 'wall' | 'floor' | 'side' | 'front' | 'ceiling'
+
+/** Nearest surface along the ray C + s d, or null. The key wall is z = 0, the floor y = floorY. */
+export function hitSurface(C: Vec3, d: Vec3, floorY: number, room?: Room): { s: number; kind: SurfaceKind; n: Vec3 } | null {
+  let best = Infinity, kind: SurfaceKind = 'wall', n: Vec3 = [0, 0, 1]
+  const inX = (x: number) => !room || Math.abs(x) <= room.halfWidth
+  const inY = (y: number) => y >= floorY && (!room || y <= floorY + room.height)
+  const inZ = (z: number) => z >= 0 && (!room || z <= room.depth)
+  if (d[2] < -1e-9) {
+    const s = -C[2] / d[2]
+    if (s > 0 && inY(C[1] + d[1] * s) && inX(C[0] + d[0] * s)) { best = s; kind = 'wall'; n = [0, 0, 1] }
+  }
+  if (d[1] < -1e-9) {
+    const s = (floorY - C[1]) / d[1]
+    if (s > 0 && s < best && inZ(C[2] + d[2] * s) && inX(C[0] + d[0] * s)) { best = s; kind = 'floor'; n = [0, 1, 0] }
+  }
+  if (room) {
+    if (d[1] > 1e-9) {
+      const s = (floorY + room.height - C[1]) / d[1]
+      if (s > 0 && s < best && inZ(C[2] + d[2] * s) && inX(C[0] + d[0] * s)) { best = s; kind = 'ceiling'; n = [0, -1, 0] }
+    }
+    for (const sx of [-1, 1]) {
+      if (d[0] * sx <= 1e-9) continue
+      const s = (sx * room.halfWidth - C[0]) / d[0]
+      if (s > 0 && s < best && inY(C[1] + d[1] * s) && inZ(C[2] + d[2] * s)) { best = s; kind = 'side'; n = [-sx, 0, 0] }
+    }
+    if (d[2] > 1e-9) {
+      const s = (room.depth - C[2]) / d[2]
+      if (s > 0 && s < best && inY(C[1] + d[1] * s) && inX(C[0] + d[0] * s)) { best = s; kind = 'front'; n = [0, 0, -1] }
+    }
+  }
+  return Number.isFinite(best) ? { s: best, kind, n } : null
+}
+
+/** Nested rectangles at three scales on plain paint: corners for feature tracking. */
+function posters(a: number, b: number): number {
+  let v = 0.8 + 0.04 * valueNoise(a * 30, b * 30)
+  for (const sc of [0.9, 0.35, 0.13]) {
+    const ia = Math.floor(a / sc), ib = Math.floor(b / sc)
+    if (hash2(ia * 1.37 + sc * 11, ib * 2.71 + sc * 7) >= 0.5) continue
+    const fa = a / sc - ia, fb = b / sc - ib
+    const m1 = 0.08 + 0.25 * hash2(ia + 3.3, ib + 1.1), m2 = 0.08 + 0.25 * hash2(ia + 5.5, ib + 9.9)
+    if (fa > m1 && fa < 1 - m2 && fb > m2 && fb < 1 - m1) v = 0.12 + 0.75 * hash2(ia + 7.7 + sc, ib + 2.2)
+  }
+  return v
 }
 
 export interface TapeWobble {
@@ -85,6 +142,18 @@ export function renderScene(scene: KeyScene, K: Intrinsics, pose: Pose, opts: Re
     Rinv: m3.transpose(tagRotation(t)),
     paper: t.size * 1.45,
   }))
+  // Room fixture: the key wall's clear zone (key shapes and wall tags, plus a margin).
+  let clear: [number, number, number, number] | null = null
+  if (opts.room) {
+    const m = 0.25
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const { t } of shapes) { x0 = Math.min(x0, t.bounds[0]); y0 = Math.min(y0, t.bounds[1]); x1 = Math.max(x1, t.bounds[2]); y1 = Math.max(y1, t.bounds[3]) }
+    for (const tg of tags) if (tg.t.plane === 'wall') {
+      x0 = Math.min(x0, tg.t.center[0] - tg.paper / 2); x1 = Math.max(x1, tg.t.center[0] + tg.paper / 2)
+      y0 = Math.min(y0, tg.t.center[1] - tg.paper / 2); y1 = Math.max(y1, tg.t.center[1] + tg.paper / 2)
+    }
+    clear = Number.isFinite(x0) ? [x0 - m, y0 - m, x1 + m, y1 + m] : [-m, -m, m, m]
+  }
   const tapes = (opts.groundTape ?? []).map((tp) => ({
     ...tp,
     pts2: tp.pts.map((p) => (tp.plane === 'wall' ? { x: p[0], y: p[1] } : { x: p[0], y: p[2] })),
@@ -124,6 +193,10 @@ export function renderScene(scene: KeyScene, K: Intrinsics, pose: Pose, opts: Re
       const d = distToPolyline(tp.pts2, X[0], onWall ? X[1] : X[2])
       if (d <= tp.width / 2) return [0.85, 0.55, 0.2]
     }
+    if (onWall && clear && (X[0] < clear[0] || X[0] > clear[2] || X[1] < clear[1] || X[1] > clear[3])) {
+      const p = posters(X[0] + 300, X[1])
+      return [p, p * 0.98, p * 0.95]
+    }
     if (onWall) {
       const n = 0.82 + 0.05 * valueNoise(X[0] * 40, X[1] * 40) + 0.02 * valueNoise(X[0] * 300, X[1] * 300)
       return [n, n * 0.99, n * 0.96]
@@ -141,21 +214,17 @@ export function renderScene(scene: KeyScene, K: Intrinsics, pose: Pose, opts: Re
         // Pixel centres sit on integer coordinates (OpenCV convention), matching vision.sample().
         const u = px - 0.5 + (sx + 0.5) / ss, v = py - 0.5 + (sy + 0.5) / ss
         const d = m3.mulVec(Rt, unproject(K, [u, v]))
-        // wall z = 0 (room side), floor y = floorY
-        let best = Infinity, onWall = true
-        if (d[2] < -1e-9) {
-          const s = -C[2] / d[2]
-          const y = C[1] + d[1] * s
-          if (s > 0 && y >= floorY) { best = s; onWall = true }
-        }
-        if (d[1] < -1e-9) {
-          const s = (floorY - C[1]) / d[1]
-          const z = C[2] + d[2] * s
-          if (s > 0 && s < best && z >= 0) { best = s; onWall = false }
-        }
+        const hit = hitSurface(C, d, floorY, opts.room)
         let c: [number, number, number]
-        if (!isFinite(best)) c = [0.2, 0.2, 0.22]
-        else c = shade(v3.add(C, v3.scale(d, best)), onWall)
+        if (!hit) c = [0.2, 0.2, 0.22]
+        else {
+          const X = v3.add(C, v3.scale(d, hit.s))
+          if (hit.kind === 'wall' || hit.kind === 'floor') c = shade(X, hit.kind === 'wall')
+          else {
+            const p = posters(hit.kind === 'side' ? X[2] + (X[0] > 0 ? 50 : 0) : X[0] + (hit.kind === 'front' ? 100 : 200), hit.kind === 'ceiling' ? X[2] : X[1])
+            c = [p, p * 0.98, p * 0.95]
+          }
+        }
         r += c[0]; gg += c[1]; b += c[2]
       }
       const vx = (px / W - 0.5), vy = (py / H - 0.5)

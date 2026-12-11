@@ -2,7 +2,7 @@
 // of the layout line. The reference edge (the one that sits on the line, and the one the user
 // aligns to) is solid and heat-coloured by its 95% error; the far edge is dashed and neutral,
 // because where it lands depends on the roll's real width, not on the key.
-import { pixelToPlane, project, type Intrinsics, type Pose } from '../lib/camera'
+import { project, type Intrinsics } from '../lib/camera'
 import { gradeSticky, heat, resample, type Grade } from '../lib/layout'
 import { v3, type Vec2, type Vec3 } from '../lib/linalg'
 import { combine95, surfaceUncertainty, type IntrinsicSigmas, type Solution } from '../lib/pose'
@@ -53,8 +53,6 @@ export interface TapeLaneOptions {
   label?: boolean
   /** Hysteresis memory across frames (keep one per stage). */
   memo?: LaneMemo
-  /** Simulator only: the true camera, for LineStat.trueErr at the reference edge's midpoint. */
-  trueEval?: { K: Intrinsics; pose: Pose }
 }
 
 
@@ -240,12 +238,6 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   }
   ctx.restore()
 
-  if (opts.trueEval) {
-    const X = pts[mi]
-    const u = project(K, pose, X)
-    const phys = u && pixelToPlane(opts.trueEval.K, opts.trueEval.pose, u, n, v3.dot(n, X))
-    if (phys) stat.trueErr = v3.norm(v3.sub(phys, X))
-  }
   return stat
 }
 
