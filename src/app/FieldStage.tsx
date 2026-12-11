@@ -82,6 +82,8 @@ interface Props {
   depthNoise: DepthNoise | null
   photo: File | null
   onStatus: (s: FieldStatus) => void
+  /** The camera could not start (null again when it does). */
+  onCameraError?: (message: string | null) => void
   onSurveyed: (tags: TagPlacement[]) => void
 }
 
@@ -219,6 +221,7 @@ export default function FieldStage(p: Props) {
     imu.current = { sign: 0, votes: [] }
     post({ type: 'reset' })
     setCamError(null)
+    props.current.onCameraError?.(null)
 
     if (live) {
       ;(async () => {
@@ -267,6 +270,7 @@ export default function FieldStage(p: Props) {
           raf = requestAnimationFrame(loop)
         } catch (e) {
           setCamError(e instanceof Error ? e.message : String(e))
+          props.current.onCameraError?.(e instanceof Error ? e.message : String(e))
         }
       })()
     }

@@ -64,6 +64,7 @@ export default function App() {
   const [guide, setGuide] = useState(false)
   // Free mode: an optional depth camera or LiDAR (through a Foxglove bridge).
   const [depthOpen, setDepthOpen] = useState(false)
+  const [camFailed, setCamFailed] = useState(false)
   const [depthKind, setDepthKindState] = useState<DepthKind>(() => (localStorage.getItem('retwin.depthKind') === 'tof' ? 'tof' : 'stereo'))
   const setDepthKind = (k: DepthKind) => { localStorage.setItem('retwin.depthKind', k); setDepthKindState(k) }
   const depthState = useDepthLink()
@@ -276,6 +277,7 @@ export default function App() {
   // What to do now, in one sentence, and the step that does it.
   const nextStep = (): { text: string; step?: StepId; label?: string } | null => {
     if (stageMode === 'plan') return null
+    if (camFailed && source !== 'photo') return { text: 'The camera did not start. To align without a camera, select Photo.' }
     if (!status || status.state === 'idle') return { text: 'Wait for the camera.' }
     if (status.state === 'searching') return { text: status.tagsSeen ? 'Move back until all of the key is in view.' : 'Point the camera at the key and a start tag.' }
     if (status.state === 'holding') return { text: 'Something blocks the view. Hold the phone still.' }
@@ -385,6 +387,7 @@ export default function App() {
               twinOpacity={overlay.opacity}
               photo={photo}
               onStatus={onStatus}
+              onCameraError={(m) => setCamFailed(!!m)}
               onSurveyed={onSurveyed}
             />
           ) : (
