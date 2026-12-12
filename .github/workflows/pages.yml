@@ -28,6 +28,7 @@ jobs:
       # Accuracy checks gate the deploy. Scan-based tests skip in CI: scans never leave the laptop.
       - run: npx vitest run
       - run: npm run build
+      - run: npm run test:seo
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -22,6 +22,7 @@
     "test:intent": "node training/intent-browser.mjs",
     "test:about": "node training/about-browser.mjs",
     "test:reading": "node training/reading-browser.mjs",
+    "test:seo": "node --test training/seo.test.mjs",
     "build:registration": "node native/shared/build.mjs"
   },
   "dependencies": {

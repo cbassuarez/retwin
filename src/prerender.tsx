@@ -7,10 +7,29 @@ import { Reader } from './app/reading/Reader'
 import { articles, posts, readingImages, readingMeta } from './app/reading/content'
 import { Welcome } from './app/Welcome'
 
+const website = { '@type':'WebSite', '@id':publicPages.home.url + '#website',
+  name:'retwin', url:publicPages.home.url, inLanguage:'en-US' }
+const publisher = { '@type':'Organization', '@id':publicPages.home.url + '#publisher',
+  name:'retwin', url:publicPages.home.url }
+
+function structuredPublic(page: keyof typeof publicPages) {
+  const { title, description, url } = publicPages[page]
+  return { '@context':'https://schema.org', '@graph':[
+    { ...website, publisher:{ '@id':publisher['@id'] } },
+    publisher,
+    { '@type':page === 'about' ? 'AboutPage' : 'WebPage', '@id':url + '#webpage',
+      name:title, description, url, inLanguage:'en-US',
+      isPartOf:{ '@id':website['@id'] }, publisher:{ '@id':publisher['@id'] },
+      primaryImageOfPage:{ '@type':'ImageObject', url:shareImages(page)[0].url },
+    },
+  ] }
+}
+
 function structuredReading(page: ReadingPage) {
   const { title, description, url } = readingMeta(page)
-  const publisher = { '@type':'Organization', name:'retwin', url:publicPages.home.url }
-  const base = { '@context':'https://schema.org', name:title, description, url, inLanguage:'en-US', publisher }
+  const base = { '@context':'https://schema.org', '@id':url + '#content',
+    name:title, description, url, inLanguage:'en-US', publisher, isPartOf:website,
+    image:readingImages(page).map(image => image.url) }
   if (page === 'blog') return { ...base, '@type':'Blog',
     blogPost: posts.map(post => ({ '@type':'BlogPosting', headline:articles[post].title[0], url:readingMeta(post).url })) }
   if (page === 'howTo') return { ...base, '@type':'HowTo',
@@ -19,7 +38,7 @@ function structuredReading(page: ReadingPage) {
       text:paragraphs.map(line => line[0].replace(/\[\[(.+?)\]\]/g, '$1')).join(' '),
     })) }
   return { ...base, '@type':'BlogPosting', headline:articles[page].title[0], mainEntityOfPage:url,
-    image:readingImages(page).map(image => image.url), articleSection:articles[page].sections.map(s => s.title[0]) }
+    articleSection:articles[page].sections.map(s => s.title[0]) }
 }
 
 // Render only public content. Storage, imports, the camera and the workspace
@@ -32,9 +51,9 @@ export function render(template: string, page: DocumentId) {
     <meta name="description" content={description} />
     <link rel="canonical" href={url} />
     <meta property="og:type" content={posts.some(post => post === page) ? 'article' : 'website'} />
-    {isReadingPage(page) && <script type="application/ld+json" dangerouslySetInnerHTML={{
-      __html:JSON.stringify(structuredReading(page)).replaceAll('<', '\\u003c'),
-    }} />}
+    <script type="application/ld+json" dangerouslySetInnerHTML={{
+      __html:JSON.stringify(isReadingPage(page) ? structuredReading(page) : structuredPublic(page)).replaceAll('<', '\\u003c'),
+    }} />
     <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="retwin" />
     <meta property="og:url" content={url} />
