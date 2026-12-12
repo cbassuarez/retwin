@@ -8,20 +8,19 @@ Before using a layout on site, read the [never events and stop rules](docs/never
 
 ## From scan to tape
 
-Start a layout on a computer or phone. Use **Try an example** to run a small room through the same pipeline without a file.
+On a phone, open a GLB, glTF, OBJ or ZIP containing one GLB. Include companion files. **Try an example** runs a small room through the same importer. The app [estimates the floor and traces the tape](docs/automatic-sources.md) in the background. You only have to choose a reference when the options change the outline. Retwin asks about scale if a file lacks units.
 
-1. **Scan** — Open a GLB, glTF, OBJ or a ZIP containing one GLB. Include companion files. Use metres with Y up. Retwin estimates the floor, ranks wall references and [fits circular features at the scale of the model](docs/automatic-sources.md). A known dimension can correct scale when you can identify that exact edge.
-2. **Tape** — Select a 3D roll, rotate it and, if available, enter the measured width. One stock sets the wall and layout widths.
-3. **Review** — Orbit the floor-aligned 3D scan or switch to the floor plan. Select a line in either view. Exclude unwanted furniture and duplicate edges. You can exclude lines shorter than 1 ft as a group, inspect them and restore them. A short return may be part of the job.
-4. **Set heights** — The shop height places the wall reference in the destination. For a rim, enter a separate plumb measurement from the original floor under **Scale, floor and cut**. Changing this or the cut height retraces the actual mesh. **Undo cut** restores your last section and line selection. The 3D cutaway shows tape through surfaces and aligns the floors for inspection. Manual alignment stays under Advanced settings.
-5. **Plan** — Tap a run and move the slider to read its offsets from the wall centre. Choose the tape side to follow the edge. Use **Measure** to span two points. The readout identifies free taps and points snapped to a corner, centre or line. Distances are in the plane of the floor. **Field sheet** prints a numbered plan, wall elevation, run schedule and check log. Recorded checks add pages. Verify dimensions independently before relying on them.
-6. **Send plan** — Save and open the plan. On a computer, choose **Send plan** and transfer the file to the phone. The QR opens the site. The file carries the geometry, stock and tape sides. Meshes stay on the original device. You can also plan and place on one phone.
-7. **Place in room** — Start without prints. Preview the floor at full size on a supported phone. Mark A and B the stated distance apart, then locate each point with a tape measure. Check a long span before laying tape. See the [placement guide](docs/registration.md) for camera options and accuracy tests.
-8. **Advanced · Printed tags** — For a repeatable reference, survey four to eight prints from three positions or enter measured positions. Check the longest span and a separate far mark. Calibrate in Field and tap a white ring to enter the measured miss. Use **Return field report** under Save on an imported field job.
+**Open camera** starts placement in a supported browser. Otherwise choose **Use Retwin Field** and open the file in the [iOS](native/ios/README.md) or [Android](native/android/README.md) development app. Look around and pause over clear floor. Drag to suggest a position and turn with two fingers. At 1:1 scale the twin snaps to the 25 cm floor grid or an observed wall. Check the fit, confirm the position and follow a run. Look back at the real tape from another angle. [Verify critical positions against independent marks](docs/registration.md).
 
-**Check a known model.** In Scan → Advanced settings select **Check a reference model**. The [reference room](docs/reference-room.md) tests a 120 × 96 inch room, a tapered block and a separate source floor height. Review can also correct a uniformly scaled file using the known diameter of a detected circular face. Leave the field blank for an unknown edge.
+On a computer use **Send plan**, then open the file on your phone. The layout includes paths, tape colors, widths and sides. The source mesh stays on the original device. An amber edge in the source view means the trace needs attention. Apple Quick Look is available under **Advanced · Unlocked preview** for visual review only. It allows free motion and cannot check walls.
 
-A layout line's colour estimates registration uncertainty at that location. It cannot validate scan scale, picked points, floor level, placement of the physical key or manual tape placement. Verify these in the room with the [shop test](docs/shop-test.md). See [field service](docs/field-service.md) for the proposed paid model and shared-account launch checks.
+### Optional tools
+
+- Tap a line on the twin to change the tape side or leave it out. Tap the roll to rotate or replace it, or scan a label. Confirm a suggested match. Retwin remembers your last roll on this device.
+- **Check scan dimensions** compares three distances measured in the original room. [**Adjust scale using A–B**](docs/phone-lidar.md#adjust-the-model-scale) uses A–B alone to adjust the model by up to 5%. Both other distances must agree within 6.35 mm after scaling. The original file stays unchanged. The adjusted plan remains **preview only**. Check another length and the floor before taping.
+- **Import → Advanced settings → Check a reference model** opens the [120 × 96 inch reference room](docs/reference-room.md). Use **Trace the base** to compare the inferred tapered base with the original section. Only correct scale from a known length on that exact physical edge.
+- **Open workspace → Open drawing** gives you the floor plan, offsets, snapped measurements, run schedule and printable field sheet. The drawing is optional for camera placement.
+- **Placement tools** contains hand measurement and printed references. To return to a measured location, survey four to eight prints and check held-out marks. See the [shop test](docs/shop-test.md) and [registration guide](docs/registration.md). An imported job can return a field report for review. See [field service](docs/field-service.md) for commercial plans.
 
 The browser planner stores work locally. Save a backup before clearing browser storage. A plan or report contains spatial information. Share it only with its intended recipients. The [iOS](native/ios/README.md) and [Android](native/android/README.md) companions are development builds for tracked placement. They return ungraded observations.
 
@@ -30,7 +29,7 @@ The browser planner stores work locally. Save a backup before clearing browser s
 Advanced printed floor placement combines measured squares across views. The [registration guide](docs/registration.md) describes the weighting model, AR corner matching and limits. The browser also supports a shared wall and the following camera techniques.
 
 - **Tags.** Printed ArUco MIP 36h12 markers (vendored [js-aruco2](https://github.com/damianofalcioni/js-aruco2), MIT) give a coarse lock and identity.
-- **Icons.** [IBM Carbon](https://github.com/carbon-design-system/carbon/tree/main/packages/icons) 32-unit icons, vendored as path data in `src/app/icons.tsx` (Apache-2.0). Status uses shape as well as colour, per ISA-101.
+- **Icons.** [IBM Carbon](https://github.com/carbon-design-system/carbon/tree/main/packages/icons) 32-unit icons, vendored as path data in `src/app/icons.tsx` (Apache-2.0). Status uses shape as well as color, per ISA-101.
   - Corners are refined to sub-pixel accuracy.
   - Every detection is re-read cell by cell, to reject false detections.
 - **Tape edges.** The taped key shape gives the long-baseline accuracy. The model predicts where each tape edge should be; the image is searched along the edge normal.
@@ -71,7 +70,7 @@ The field half is [docs/shop-test.md](docs/shop-test.md): held-out tape checks o
 
 Two small neural networks trained here rank straight wall references and surfaces that may contain a rim. Inference runs locally. Geometry determines the transform, tape lines and camera error. The models never set a measurement or a tolerance.
 
-The wall ranker selected the intended wall in 489 of 500 held-out synthetic rooms. A multi-feature geometry rule selected 478. Under stronger occlusion the circular surface ranker selected the intended surface in 428 of 500 simulated scenes. These are selection results. The two cave scans produce floor-to-centre estimates 23.93 mm apart in the [automatic workflow](docs/automatic-sources.md). Measure the source height separately.
+The wall ranker selected the intended wall in 489 of 500 held-out synthetic rooms. A multi-feature geometry rule selected 478. Under stronger occlusion the circular surface ranker selected the intended surface in 428 of 500 simulated scenes. These are selection results. The two cave scans produce floor-to-center estimates 15.56 mm apart in the [automatic workflow](docs/automatic-sources.md). Use [independent measurements](docs/phone-lidar.md) to check the source height and outline.
 
 Run `npm run train -- --verify` for the rankers and `npm run train:registration -- --verify` for the observation weights. Use `npm run test:registration` for the native matcher and [browser acceptance](docs/registration.md) for the offline round trip. The [model card](docs/model-card.md) documents labels, splits, baselines, known failure cases, real scan tests and the field protocol.
 
@@ -94,10 +93,12 @@ Real-scan tests read triangle samples from `local-twins/` (gitignored). The repo
 
 ## Design
 
+The interface uses [US English](docs/writing.md). New plans use regional measurement preferences. A saved plan keeps its units when someone opens it on another device. See the [localization priorities](docs/localization.md).
+
 The UI follows ISA-101 high-performance HMI principles:
 - the keyed view is the whole window; guided setup has three pages, advanced tools open on demand and diagnostics sit behind the status plate
-- neutral greys for structure
-- colour only for status (lock state and the accuracy grade)
+- neutral grays for structure
+- color only for status (lock state and the accuracy grade)
 - sentence case
 - IBM Plex Sans for words, Plex Mono only for measured values
 

@@ -25,13 +25,12 @@ final class Alignment {
         boolean stopsGuidance() { return missMm > plan.stopLimitMm || count == 500; }
 
         String explanation() {
-            String reason = "The placement ended. Set it again to continue.";
+            String reason = FieldText.PLACEMENT_ENDED.text();
             if (missMm > plan.stopLimitMm)
-                reason = "Guidance stopped. A " + missMm + " mm miss exceeds the " + plan.stopLimitMm +
-                    " mm limit. Correct the position and verify it against independent marks before placing again.";
-            else if (count == 500) reason = "Guidance stopped at the report limit of 500 observations.";
-            return reason + " " + count + (count == 1 ? " ungraded reading" : " ungraded readings") +
-                " ready to save for " + plan.name + ".";
+                reason = FieldText.LIMIT_EXCEEDED.format(FieldText.decimal(missMm), FieldText.decimal(plan.stopLimitMm));
+            else if (count == 500) reason = FieldText.COUNT_LIMIT.text();
+            FieldText readings = count == 1 ? FieldText.ONE_READING : FieldText.MANY_READINGS;
+            return reason + " " + readings.format(count, plan.name);
         }
     }
 
@@ -61,6 +60,12 @@ final class Alignment {
     boolean accept(int pending, long now) {
         if (pending != generation || !waiting || !tracking || expire(now)) return false;
         waiting = false;
+        return true;
+    }
+
+    boolean discardSharedMatch() {
+        if (confirmed || (!waiting && matched == 0)) return false;
+        propose(null, 0);
         return true;
     }
 
@@ -129,7 +134,7 @@ final class Alignment {
 
     String observation(int revision, float[] world) throws JSONException {
         if (revision != generation || !confirmed || !tracking || placement == null || !upright(world))
-            throw new JSONException("Confirm the position again.");
+            throw new JSONException(FieldText.RECONFIRM_POSITION.text());
         return new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
             .put("angle",Math.atan2(world[2],world[0])).put("floorY",world[13])
             .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks).toString();

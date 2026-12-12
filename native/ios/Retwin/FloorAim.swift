@@ -127,20 +127,20 @@ struct MeasuredMarks: Decodable {
     }
 
     var setup: String {
-        let axis = tall ? "top to bottom" : "left to right"
-        return String(format: "Use a tape measure to mark A and B %.0f mm apart, %@.", span * 1000, axis)
+        fieldFormat(tall ? "Use a tape measure to mark A and B %.0f mm apart, top to bottom." :
+                           "Use a tape measure to mark A and B %.0f mm apart, left to right.", span * 1000)
     }
 
     func extent(center: XZ, size: XZ) -> String {
         let offset = tall ? a.x - center.x : a.z - center.y
         let half = (tall ? size.x : size.y) / 2
-        let side = tall ? "left" : "above", other = tall ? "right" : "below"
         if clearance > 0 {
-            return String(format: "The outline starts %.0f mm %@ the line.", clearance * 1000, tall ? "left of" : "above")
+            return fieldFormat(tall ? "The outline starts %.0f mm left of the line." :
+                                      "The outline starts %.0f mm above the line.", clearance * 1000)
         }
-        if half < 0.0005 { return "The layout follows the line." }
-        return String(format: "Allow %.0f mm %@ and %.0f mm %@.", max(0,half + offset) * 1000, side,
-                      max(0,half - offset) * 1000, other)
+        if half < 0.0005 { return fieldText("The layout follows the line.") }
+        return fieldFormat(tall ? "Allow %.0f mm left and %.0f mm right." : "Allow %.0f mm above and %.0f mm below.",
+                           max(0,half + offset) * 1000, max(0,half - offset) * 1000)
     }
 
     func accepts(_ length: Float) -> Bool {
@@ -156,25 +156,25 @@ struct MeasuredMarks: Decodable {
     /// Alternating A, B, A, B checks all four A–B combinations and both
     /// independent returns. Span alone misses sideways motion at either end.
     func issue(after prior: [FloorAim.Hit], adding hit: FloorAim.Hit) -> String? {
-        guard prior.count < 4, simd_length_squared(hit.position).isFinite else { return "Start the marks again." }
+        guard prior.count < 4, simd_length_squared(hit.position).isFinite else { return fieldText("Start the marks again.") }
         let mark = prior.count.isMultiple(of: 2) ? "A" : "B"
         for (i,p) in prior.enumerated() {
             guard p.plane == hit.plane, abs(hit.position.y - p.position.y) <= 0.015 else {
-                return "Use the same level floor for both marks."
+                return fieldText("Use the same level floor for both marks.")
             }
             if (i + prior.count).isMultiple(of: 2) {
                 let miss = simd_distance(p.position,hit.position)
                 if miss > limit {
-                    if miss > 0.15 { return "Return to the original mark " + mark + "." }
-                    return String(format: "%.0f mm from %@. Aim again or restart.", miss * 1000, mark)
+                    if miss > 0.15 { return fieldFormat("Return to the original mark %@.", mark) }
+                    return fieldFormat("%.0f mm from %@. Aim again or restart.", miss * 1000, mark)
                 }
             } else {
                 let length = simd_distance(hit.xz,p.xz)
                 if !accepts(length) {
                     let delta = length - span
-                    if abs(delta) > 0.15 { return "Move to mark " + mark + " and aim at its center." }
-                    return String(format: "A–B reads %.0f mm %@. Recheck %@.", abs(delta) * 1000,
-                                  delta > 0 ? "long" : "short", mark)
+                    if abs(delta) > 0.15 { return fieldFormat("Move to mark %@ and aim at its center.", mark) }
+                    return fieldFormat(delta > 0 ? "A–B reads %.0f mm long. Recheck %@." :
+                                                   "A–B reads %.0f mm short. Recheck %@.", abs(delta) * 1000, mark)
                 }
             }
         }

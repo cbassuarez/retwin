@@ -90,12 +90,12 @@ export function profileLines(p: Profile): LayoutLine[] {
     ]
   }
   if (p.id === 'wall' || p.id === 'rim') {
-    return [{ id: 'centerline', label: 'Floor centreline', plane: 'floor', pts: [[0, f, 0], [0, f, 72 * INCH]], source: 'profile' }]
+    return [{ id: 'centerline', label: 'Floor centerline', plane: 'floor', pts: [[0, f, 0], [0, f, 72 * INCH]], source: 'profile' }]
   }
   if (p.id === 'mba-bezel') {
     return [
-      { id: 'plumb', label: 'Plumb drop from centre', plane: 'wall', pts: [[0, -42 * INCH - 2.5 * INCH, 0], [0, f, 0]], source: 'profile' },
-      { id: 'centerline', label: 'Floor centreline into the cave', plane: 'floor', pts: [[0, f, 0], [0, f, 72 * INCH]], source: 'profile' },
+      { id: 'plumb', label: 'Plumb drop from center', plane: 'wall', pts: [[0, -42 * INCH - 2.5 * INCH, 0], [0, f, 0]], source: 'profile' },
+      { id: 'centerline', label: 'Floor centerline into the cave', plane: 'floor', pts: [[0, f, 0], [0, f, 72 * INCH]], source: 'profile' },
     ]
   }
   return []

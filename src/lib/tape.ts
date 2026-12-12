@@ -48,9 +48,17 @@ export function stockById(id: string | undefined, custom?: TapeStock): TapeStock
   return TAPE_STOCKS.find((s) => s.id === id) ?? TAPE_STOCKS.find((s) => s.id === 'painters-blue-48')!
 }
 
+/** Keep the manufacturer's shade in saved stock IDs and measured rolls. */
+export function tapeColorName(stock: TapeStock) {
+  const base = nominalStock(stock)
+  if (base?.colorName === stock.colorName && (base.modelId === 'pro-gaff' || base.modelId === 'pro-spike'))
+    return stock.colorName.replace(/\bGrey$/, 'Gray')
+  return stock.colorName
+}
+
 /** Catalogue names include nominal dimensions. Display the selected unit only. */
 export function tapeName(stock: TapeStock, units: Units) {
-  return `${stock.colorName} ${stock.family.toLowerCase()} tape, ${formatTape(stock.width, units)}`
+  return `${tapeColorName(stock)} ${stock.family.toLowerCase()} tape, ${formatTape(stock.width, units)}`
 }
 
 export function centringError(units: Units) {
@@ -130,7 +138,15 @@ export interface KeyRecommendation {
  * Plain rules a layout lead would give. Exact feature beats tape; tape beside a feature you cannot
  * cover; on free layout, tape to the side of the line you measured from; never centre by eye.
  */
-export function recommendKey(s: KeySituation): KeyRecommendation {
+export function recommendKey(s: KeySituation, wording?: {
+  t: (message: string, values?: Record<string, string>) => string
+  displayMeasure: (value: string) => string
+  color: (stock: TapeStock) => string
+  family: (stock: TapeStock) => string
+}): KeyRecommendation {
+  // Wording affects only the explanation. Keep the decision and the numerical model language-independent.
+  const t = wording?.t ?? ((text, values) => text.replace(/\{(\w+)\}/g, (token, name) => values?.[name] ?? token))
+  const show = wording?.displayMeasure ?? ((text: string) => text)
   const units = s.units ?? regionalUnits()
   const reasons: string[] = []
   const warnings: string[] = []
@@ -142,46 +158,50 @@ export function recommendKey(s: KeySituation): KeyRecommendation {
     style = 'exact'
     edge = null
     handSigma = 0.0005
-    headline = 'Align on the feature, with no tape'
-    reasons.push('The same edge is in the twin and in this room, so there is no tape error.')
-    reasons.push('The app compares its size with the scan in each frame. It shows a warning if they do not agree.')
-    reasons.push('Put printed tags near it. They give the scale and a fast first alignment.')
+    headline = t('Align on the feature, with no tape')
+    reasons.push(t('The same edge is in the twin and in this room, so there is no tape error.'))
+    reasons.push(t('The app compares its size with the scan in each frame. It shows a warning if they do not agree.'))
+    reasons.push(t('Put printed tags near it. They give the scale and a fast first alignment.'))
   } else if (s.sharedFeature) {
     // A shared feature the camera cannot see well: trace it with tape.
     const clearInside = s.keepClear !== 'outside'
     edge = s.featureCoverable ? 'inner' : clearInside ? 'inner' : 'outer'
-    headline = clearInside ? 'Tape outside the feature, inner edge against it' : 'Tape inside the feature, outer edge against it'
-    reasons.push('The camera cannot see a clear edge on the feature. The tape gives it a clear edge.')
-    reasons.push('Put the tape against the feature. A physical edge gives a much more accurate position than a line by eye.')
+    headline = t(clearInside ? 'Tape outside the feature, inner edge against it' : 'Tape inside the feature, outer edge against it')
+    reasons.push(t('The camera cannot see a clear edge on the feature. The tape gives it a clear edge.'))
+    reasons.push(t('Put the tape against the feature. A physical edge gives a much more accurate position than a line by eye.'))
     handSigma = 0.0004
   } else if (s.keepClear && s.keepClear !== 'none') {
     edge = s.keepClear === 'inside' ? 'inner' : 'outer'
-    headline = s.keepClear === 'inside' ? 'Tape outside the mark, inner edge on it' : 'Tape inside the mark, outer edge on it'
-    reasons.push(`The ${s.keepClear} must have no tape, so the tape is on the other side of the mark.`)
-    reasons.push('Only the edge on the mark is exact. The app calculates the other edge from the tape width.')
+    headline = t(s.keepClear === 'inside' ? 'Tape outside the mark, inner edge on it' : 'Tape inside the mark, outer edge on it')
+    reasons.push(t(s.keepClear === 'inside' ? 'The inside must have no tape, so the tape is on the other side of the mark.' : 'The outside must have no tape, so the tape is on the other side of the mark.'))
+    reasons.push(t('Only the edge on the mark is exact. The app calculates the other edge from the tape width.'))
   } else {
     edge = 'inner'
-    headline = 'Tape on one side, with the measured edge on the mark'
-    reasons.push('Put the tape edge on the mark that you measured to. Then set the side that the tape is on.')
-    reasons.push(`Centring tape by eye adds about ${centringError(units)} of position error on each side.`)
+    headline = t('Tape on one side, with the measured edge on the mark')
+    reasons.push(t('Put the tape edge on the mark that you measured to. Then set the side that the tape is on.'))
+    reasons.push(t('Centering tape by eye adds about {error} of position error on each side.', { error: show(centringError(units)) }))
   }
   if (s.layoutFromMarks) {
     handSigma = Math.max(handSigma, 0.0008)
-    reasons.push(`Pencil and chalk marks are approximately ${measure(0.001, units, 2)} wide. Put the tape on the same side of each mark.`)
+    reasons.push(t('Pencil and chalk marks are approximately {width} wide. Put the tape on the same side of each mark.', { width: show(measure(0.001, units, 2)) }))
   }
   const st = s.stock
   if (style === 'taped' && st) {
     if (s.viewDistance && s.focalPx) {
       const px = (st.width * s.focalPx) / s.viewDistance
       const distance = totalLength(s.viewDistance, units)
-      const view = `At ${distance}, this ${formatTape(st.width, units)} tape appears only ${px.toFixed(1)} px wide.`
-      if (px < 3) warnings.push(`${view} Use tape at least ${formatTape(0.024, units)} wide for a key.`)
-      else if (px < 6) warnings.push(`${view} Wider tape gives a better alignment.`)
+      const view = t('At {distance}, this {width} tape appears only {px} px wide.', {
+        distance: show(distance), width: show(formatTape(st.width, units)), px: show(px.toFixed(1)),
+      })
+      if (px < 3) warnings.push(view + ' ' + t('Use tape at least {width} wide for a key.', { width: show(formatTape(0.024, units)) }))
+      else if (px < 6) warnings.push(view + ' ' + t('Wider tape gives a better alignment.'))
     }
-    if (!st.uses.includes('key')) warnings.push(`${st.colorName} ${st.family.toLowerCase()} tape is better for layout lines than for the key.`)
-    if (st.finish === 'vinyl' && s.surface === 'glossy') warnings.push('Glossy tape on a glossy surface causes glare. Matte gaffer tape gives a more reliable alignment.')
-    if (s.surface === 'dark' && (st.colorName === 'Black' || st.colorName === 'Blue')) warnings.push('Dark tape on a dark surface has low contrast. Use white or yellow tape. Then set the contrast to Lighter.')
-    if (st.family !== 'Measured') warnings.push(`The label width is ±${measure(2 * st.widthSigma, units)} (95%). Measure the roll with a caliper, or let the app find the width from the far edge.`)
+    if (!st.uses.includes('key')) warnings.push(t('{color} {family} tape is better for layout lines than for the key.', {
+      color: wording?.color(st) ?? tapeColorName(st), family: wording?.family(st) ?? st.family.toLowerCase(),
+    }))
+    if (st.finish === 'vinyl' && s.surface === 'glossy') warnings.push(t('Glossy tape on a glossy surface causes glare. Matte gaffer tape gives a more reliable alignment.'))
+    if (s.surface === 'dark' && (st.colorName === 'Black' || st.colorName === 'Blue')) warnings.push(t('Dark tape on a dark surface has low contrast. Use white or yellow tape. Then set the contrast to Lighter.'))
+    if (st.family !== 'Measured') warnings.push(t('The label width is ±{width} (95%). Measure the roll with a caliper, or let the app find the width from the far edge.', { width: show(measure(2 * st.widthSigma, units)) }))
   }
   return { style, edge, headline, reasons, warnings, handSigma }
 }
@@ -189,7 +209,7 @@ export function recommendKey(s: KeySituation): KeyRecommendation {
 /** Plain words for the three taping choices. */
 export const EDGE_CHOICES: { value: EdgeRef; label: string; detail: string }[] = [
   { value: 'inner', label: 'Tape outside', detail: 'The inner edge of the tape is on the mark. The tape is outside the mark.' },
-  { value: 'center', label: 'Centred', detail: 'The tape is centred on the mark. This is difficult by eye. Do not use it for keys.' },
+  { value: 'center', label: 'Centered', detail: 'The tape is centered on the mark. This is difficult by eye. Do not use it for keys.' },
   { value: 'outer', label: 'Tape inside', detail: 'The outer edge of the tape is on the mark. The tape is inside the mark.' },
 ]
 
@@ -285,5 +305,5 @@ export function laneGeometry(pts: Vec3[], plane: 'wall' | 'floor', side: LaneSid
 }
 
 export function laneSideWords(side: LaneSide): string {
-  return side === 'center' ? 'centred' : side === 'inside' ? 'inside the line' : side === 'outside' ? 'outside the line' : side === 'left' ? 'left of the line' : 'right of the line'
+  return side === 'center' ? 'centered' : side === 'inside' ? 'inside the line' : side === 'outside' ? 'outside the line' : side === 'left' ? 'left of the line' : 'right of the line'
 }

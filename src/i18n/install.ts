@@ -1,0 +1,88 @@
+import type { Catalog } from './core'
+
+// German, French, Japanese, Spanish and Brazilian Portuguese.
+export default {
+  "Add to Home Screen": ["Zu Home-Bildschirm hinzufügen", "Sur l’écran d’accueil", "ホーム画面に追加", "Añadir a pantalla de inicio", "Adicionar à Tela de Início"],
+  "Install retwin": ["retwin installieren", "Installer retwin", "retwin をインストール", "Instalar retwin", "Instalar o retwin"],
+  "Add to Dock": ["Zum Dock hinzufügen", "Ajouter au Dock", "Dock に追加", "Añadir al Dock", "Adicionar ao Dock"],
+  "In Safari, tap Share. It may be in the page menu.": [
+    "Tippen Sie in Safari auf „Teilen“. Die Option finden Sie eventuell im Seitenmenü.",
+    "Dans Safari, touchez « Partager ». Cette option se trouve parfois dans le menu de la page.",
+    "Safari で「共有」をタップします。ページメニューにある場合もあります。",
+    "En Safari, toca «Compartir». Puede que esté en el menú de la página.",
+    "No Safari, toque em “Compartilhar”. Essa opção pode estar no menu da página.",
+  ],
+  "Choose Add to Home Screen. If it’s missing, check Edit Actions.": [
+    "Wählen Sie „Zu Home-Bildschirm hinzufügen“. Falls die Option fehlt, tippen Sie auf „Aktionen bearbeiten“.",
+    "Choisissez « Sur l’écran d’accueil ». Si cette option manque, touchez « Modifier les actions ».",
+    "「ホーム画面に追加」を選びます。表示されない場合は「アクションを編集」をタップします。",
+    "Elige «Añadir a pantalla de inicio». Si no aparece, toca «Editar acciones».",
+    "Escolha “Adicionar à Tela de Início”. Se a opção não aparecer, toque em “Editar Ações”.",
+  ],
+  "Turn on Open as Web App if available, then tap Add.": [
+    "Aktivieren Sie „Als Web-App öffnen“, falls verfügbar, und tippen Sie auf „Hinzufügen“.",
+    "Activez « Ouvrir comme app web » si l’option est proposée, puis touchez « Ajouter ».",
+    "「ウェブアプリとして開く」があればオンにし、「追加」をタップします。",
+    "Activa «Abrir como app web» si está disponible y toca «Añadir».",
+    "Ative “Abrir como App da Web” se a opção estiver disponível e toque em “Adicionar”.",
+  ],
+  "In Safari on macOS 14 or later, choose File, then Add to Dock.": [
+    "Wählen Sie in Safari ab macOS 14 „Ablage“ und dann „Zum Dock hinzufügen“.",
+    "Dans Safari sous macOS 14 ou version ultérieure, choisissez « Fichier », puis « Ajouter au Dock ».",
+    "macOS 14 以降の Safari で「ファイル」→「Dockに追加」の順に選びます。",
+    "En Safari con macOS 14 o posterior, elige «Archivo» y luego «Añadir al Dock».",
+    "No Safari do macOS 14 ou posterior, escolha “Arquivo” e depois “Adicionar ao Dock”.",
+  ],
+  "Choose Add to keep retwin in your Dock.": [
+    "Klicken Sie auf „Hinzufügen“, damit retwin im Dock bleibt.",
+    "Cliquez sur « Ajouter » pour garder retwin dans le Dock.",
+    "「追加」をクリックすると、retwin が Dock に登録されます。",
+    "Haz clic en «Añadir» para mantener retwin en el Dock.",
+    "Clique em “Adicionar” para manter o retwin no Dock.",
+  ],
+  "In your browser, open the menu next to the address bar.": [
+    "Öffnen Sie im Browser das Menü neben der Adressleiste.",
+    "Dans votre navigateur, ouvrez le menu à côté de la barre d’adresse.",
+    "ブラウザのアドレスバーの横にあるメニューを開きます。",
+    "En el navegador, abre el menú junto a la barra de direcciones.",
+    "No navegador, abra o menu ao lado da barra de endereço.",
+  ],
+  "Choose Install or Add to Home screen, then confirm.": [
+    "Wählen Sie „Installieren“ oder „Zum Startbildschirm hinzufügen“ und bestätigen Sie die Auswahl.",
+    "Choisissez « Installer » ou « Ajouter à l’écran d’accueil », puis confirmez.",
+    "「インストール」または「ホーム画面に追加」を選び、画面の指示に従って確定します。",
+    "Elige «Instalar» o «Añadir a pantalla de inicio» y confirma.",
+    "Escolha “Instalar” ou “Adicionar à tela inicial” e confirme.",
+  ],
+  "Open the app once while online before using it offline.": [
+    "Öffnen Sie die App einmal mit Internetverbindung, bevor Sie sie offline nutzen.",
+    "Ouvrez l’app une fois avec une connexion Internet avant de l’utiliser hors ligne.",
+    "オフラインで使う前に、インターネットに接続した状態で一度アプリを開いてください。",
+    "Abre la app una vez con conexión a internet antes de usarla sin conexión.",
+    "Abra o app uma vez com conexão à internet antes de usá-lo offline.",
+  ],
+  "Safari keeps app data separate. Export any plans you need before switching.": [
+    "Safari speichert die App-Daten getrennt. Exportieren Sie vor dem Wechsel alle Pläne, die Sie brauchen.",
+    "Safari stocke les données de l’app séparément. Avant de passer à l’app, exportez les plans dont vous avez besoin.",
+    "Safari とアプリではデータの保存先が異なります。アプリに切り替える前に必要な図面をエクスポートしてください。",
+    "Safari guarda los datos de la app por separado. Antes de cambiar a la app, exporta los planos que necesites.",
+    "O Safari armazena os dados do app separadamente. Antes de mudar para o app, exporte os planos de que precisa.",
+  ],
+  "Your browser couldn’t start installation. Try its install menu instead.": [
+    "Ihr Browser konnte die Installation nicht starten. Versuchen Sie es über die Installationsoption im Browsermenü.",
+    "Votre navigateur n’a pas pu lancer l’installation. Essayez l’option d’installation dans son menu.",
+    "ブラウザでインストールを開始できませんでした。ブラウザのメニューからインストールしてみてください。",
+    "El navegador no pudo iniciar la instalación. Prueba con la opción de instalación de su menú.",
+    "O navegador não conseguiu iniciar a instalação. Tente usar a opção de instalação no menu do navegador.",
+  ],
+  "Your layouts": ["Ihre Pläne", "Vos plans", "マイレイアウト", "Tus planos", "Seus planos"],
+  "Start with a 3D file or import a session from another device.": [
+    "Beginnen Sie mit einer 3D-Datei oder importieren Sie eine Sitzung von einem anderen Gerät.",
+    "Commencez avec un fichier 3D ou importez une session depuis un autre appareil.",
+    "3D ファイルから始めるか、別の端末のセッションを読み込んでください。",
+    "Empieza con un archivo 3D o importa una sesión desde otro dispositivo.",
+    "Comece com um arquivo 3D ou importe uma sessão de outro dispositivo.",
+  ],
+  "On this device": ["Auf diesem Gerät", "Sur cet appareil", "この端末", "En este dispositivo", "Neste dispositivo"],
+  "Opening layouts…": ["Pläne werden geöffnet…", "Ouverture des plans…", "レイアウトを開いています…", "Abriendo planos…", "Abrindo planos…"],
+} satisfies Catalog

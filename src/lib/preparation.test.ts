@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lineLength } from './layout'
+import { floorProbe } from './cutSensitivity'
+import { compareSources, comparisonNeedsReview } from './sourceReview'
 import { prepare } from './preparation'
 import { wallCandidates, wallInputs } from './walls'
 import { surfaceInputs } from './surface'
@@ -40,6 +42,30 @@ describe('automatic layout', () => {
     expect(choices[0].warning).toContain('Several')
     expect(choices.length).toBeGreaterThan(1)
     expect(prepare(shell(false, false))[0].warning).toContain('floor')
+  })
+  it('checks a wall outline at the measured floor variation even with a search ceiling', () => {
+    // A separate sloping panel moves 5 mm under the narrow probe, but
+    // 18 mm when the two floor levels are taken into account.
+    const room = (rise: number) => new Float32Array([
+      ...shell(false, false),
+      -2,0,0, 1,0,0, 1,0,2, -2,0,0, 1,0,2, -2,0,2,
+      1,rise,0, 2,rise,0, 2,rise,2, 1,rise,0, 2,rise,2, 1,rise,2,
+      -1,0,1, 1,0,1, 1,.2,1.2, -1,0,1, 1,.2,1.2, -1,.2,1.2,
+    ])
+    const [flat] = prepare(room(0))
+    const [stepped] = prepare(room(.036))
+    expect(stepped.contours).toEqual(flat.contours)
+    expect(flat.source?.unstable).toEqual([])
+    expect(stepped.wallFloorSpread).toBeCloseTo(.036, 6)
+    expect(stepped.source?.unstable).toEqual([1])
+    expect(comparisonNeedsReview(compareSources(flat, flat))).toBe(false)
+    for (const result of [compareSources(flat, stepped), compareSources(stepped, flat)]) {
+      expect(result.agreement).toBe(1)
+      expect(comparisonNeedsReview(result)).toBe(true)
+    }
+    expect(floorProbe(stepped, { cut: .0508 }).delta).toBeCloseTo(.018, 6)
+    const scaled = { ...stepped, toKey: stepped.toKey.map((v,i) => i < 12 ? v * 1.04 : v) }
+    expect(floorProbe(scaled, { cut: .06 }).delta).toEqual(.019)
   })
   it('does not register low furniture, empty scans or invalid geometry', () => {
     expect(prepare(shell(false, true, 0.75))).toEqual([])

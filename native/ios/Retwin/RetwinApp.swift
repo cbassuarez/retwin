@@ -35,6 +35,9 @@ private struct FieldScreen: View {
     @State private var importing = false
     @State private var step: Float = 0.01
     @State private var miss = ""
+    @State private var advanced = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    private let lime = Color(red: 190/255, green: 242/255, blue: 26/255)
 
     var body: some View {
         Group {
@@ -48,7 +51,8 @@ private struct FieldScreen: View {
                     } else {
                         VStack(spacing: 0) {
                             camera(view)
-                            controls.frame(maxHeight: geometry.size.height * (tracker.proposed == nil ? 0.36 : 0.45))
+                            let expanded = advanced || tracker.phase == .manual || tracker.method != .grid
+                            controls.frame(maxHeight: min(geometry.size.height * (expanded ? 0.54 : 0.39), expanded ? 530 : 294))
                         }
                     }
                 }
@@ -62,7 +66,17 @@ private struct FieldScreen: View {
         }
         .tint(.blue)
         .sheet(item: $tracker.reportFile) { ShareReport(file: $0) }
+        .onChange(of: tracker.phase) { _, _ in advanced = false }
+        .onChange(of: tracker.view == nil) { _, _ in advanced = false }
         .onChange(of: tracker.selection) { _, _ in miss = "" }
+        .onOpenURL { file in
+            guard file.isFileURL, file.lastPathComponent.lowercased().hasSuffix(".plan.retwin.json") else {
+                tracker.error = Plan.Problem.invalid.localizedDescription
+                return
+            }
+            if let record = tracker.record { replacement = .plan(file, record.id) }
+            else { Task { await tracker.open(file) } }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let file):
@@ -71,24 +85,25 @@ private struct FieldScreen: View {
             case .failure(let error): tracker.error = error.localizedDescription
             }
         }
-        .confirmationDialog("Replace the last report?", isPresented: Binding(
+        .confirmationDialog(fieldText("Replace the last report?"), isPresented: Binding(
             get: { replacement != nil }, set: { if !$0 { replacement = nil } }
         ), titleVisibility: .visible, presenting: replacement) { action in
-            Button("Replace report", role: .destructive) {
+            Button(fieldText("Replace report"), role: .destructive) {
                 switch action {
                 case .plan(let url, let id): Task { await tracker.open(url, replacing: id) }
                 case .position(let id): tracker.approve(replacing: id)
                 }
             }
-            Button("Keep report", role: .cancel) {}
+            Button(fieldText("Keep report"), role: .cancel) {}
         } message: { _ in
-            Text("This removes the last report and its measurements from this app. To save a copy first, keep the report and choose Share last report.")
+            Text(fieldText("This removes the last report and its measurements from this app. To save a copy first, keep the report and choose Share last report."))
         }
         .alert("Retwin Field", isPresented: Binding(get: { tracker.error != nil }, set: { if !$0 { tracker.error = nil } })) {
-            Button("OK") { tracker.error = nil }
+            Button(fieldText("OK")) { tracker.error = nil }
         } message: { Text(tracker.error ?? "") }
         .onChange(of: phase) { _, next in
-            if next != .active && tracker.view != nil { tracker.stop() }
+            if next == .active { Task { await tracker.becameActive() } }
+            if next == .background || (next != .active && tracker.view != nil) { tracker.stop() }
         }
         .onDisappear { if tracker.view != nil { tracker.stop() } }
     }
@@ -122,36 +137,51 @@ private struct FieldScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 returnMark
-                Text("Free AR preview").font(.headline).foregroundStyle(.secondary)
+                Text("Retwin Field").font(.headline).foregroundStyle(.secondary)
                 Divider()
                 if let plan = tracker.plan {
                     Text(plan.name).font(.largeTitle.bold())
-                    Text(String(format: "%d lines   ·   %.2f × %.2f m", plan.lineCount, plan.size.x, plan.size.y))
-                        .monospacedDigit()
+                    if let note = plan.reviewNote {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(fieldText("Preview only. Check the source independently before taping."), systemImage: "exclamationmark.triangle")
+                                .font(.headline)
+                            Text(fieldFormat("Scan note · %@", note)).font(.subheadline)
+                        }
+                        .padding(12).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    DisclosureGroup(fieldText("Plan details")) {
+                        Text(fieldFormat("%ld lines   ·   %.2f × %.2f m", plan.lineCount, plan.size.x, plan.size.y))
+                            .monospacedDigit()
+                    }
                     Text(tracker.status)
                     reportControls
                     if tracker.supported {
-                        Button("Start camera") { Task { await tracker.start() } }
+                        Button(fieldText("Place in room")) { Task { await tracker.start() } }
                             .buttonStyle(.borderedProminent).controlSize(.large)
                             .disabled(tracker.opening || tracker.importFailed || tracker.exporting)
-                        Text(tracker.depth ? "Scene depth is available." : "Camera and motion tracking are available.")
+                        Label(tracker.depth ? fieldText("Depth and camera available") : fieldText("Camera and motion available"),
+                              systemImage: "viewfinder").foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Place a plan at full scale").font(.largeTitle.bold())
-                    Text("Send a plan from Retwin. Transfer the .plan.retwin.json file to this device and open it here.")
+                    Text(fieldText("Place a plan at full scale")).font(.largeTitle.bold())
+                    Text(fieldText("Send a plan from Retwin. Transfer the .plan.retwin.json file to this device and open it here."))
                 }
-                Button(tracker.plan == nil ? "Open plan" : "Choose another plan") { importing = true }
+                Button(tracker.plan == nil ? fieldText("Open plan") : fieldText("Choose another plan")) { importing = true }
                     .buttonStyle(.bordered).controlSize(.large).disabled(tracker.opening || tracker.exporting)
-                if tracker.opening { ProgressView("Reading plan") }
+                if tracker.opening { ProgressView(fieldText("Reading plan")) }
                 if !tracker.supported {
-                    Text("Review the dimensions here. Live placement needs an iPhone or iPad with AR world tracking.")
+                    Text(fieldText("Review the dimensions here. Live placement needs an iPhone or iPad with AR world tracking."))
                 }
                 Divider()
-                Text("Set the center of the layout on your floor. Set a second point toward the right edge of the plan. No printing required. For a measured setup, use two marks and a tape measure. You can also match shared walls.")
-                Text("Blue bands show the planned tape width and side at 1:1. The white stripe follows the reference edge or center. Verify dimensions and position independently before taping.")
+                Label(fieldText("Look around to find the floor."), systemImage: "camera.viewfinder")
+                Label(fieldText("Move the outline into place."), systemImage: "hand.draw")
+                Label(fieldText("Follow the tape and revisit it on camera."), systemImage: "arrow.triangle.turn.up.right.diamond")
+                Text(fieldText("AR is a preview. Verify important marks and clearances independently."))
                     .foregroundStyle(.secondary)
-                Text("Camera frames stay on this device. Sharing a report includes your plan, notes, placement and ungraded measurements. Save a copy before opening another plan or leaving the app.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                DisclosureGroup(fieldText("Privacy and reports")) {
+                    Text(fieldText("Camera frames stay on this device. A report includes the plan, notes, position and manual checks. Save a copy before replacing a report or closing the app."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: 540, alignment: .leading)
             .padding(24)
@@ -162,8 +192,14 @@ private struct FieldScreen: View {
         CameraSurface(view: view)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onTapGesture(coordinateSpace: .local) { tracker.pick($0) }
+            .simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .local)
+                .onChanged { tracker.drag($0.startLocation, to: $0.location) }
+                .onEnded { _ in tracker.endDrag() })
+            .simultaneousGesture(RotateGesture()
+                .onChanged { tracker.turn(Float($0.rotation.radians)) }
+                .onEnded { _ in tracker.endTurn() })
             .overlay {
-                if !tracker.requiresRescan && tracker.proposed == nil {
+                if !tracker.requiresRescan && !tracker.recovering && tracker.proposed == nil {
                     ZStack {
                         Circle().stroke(lineWidth: tracker.canSetPoint ? 3 : 1.5)
                         Image(systemName: "plus").font(.title3)
@@ -182,13 +218,22 @@ private struct FieldScreen: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
+            .overlay {
+                if let cue = tracker.cue, !tracker.recovering && tracker.guidesReady {
+                    guidance(cue)
+                }
+                if tracker.phase == .check && !tracker.recovering {
+                    Image(systemName: "plus").font(.subheadline).foregroundStyle(.white)
+                        .shadow(color: .black, radius: 2).allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 HStack {
-                    Text(tracker.requiresRescan ? "Guidance stopped · Do not tape" :
-                            tracker.approved ? "Ungraded · Check each mark" : "Unverified preview · Do not tape")
-                        .font(.subheadline.bold())
+                    Label(stage, systemImage: tracker.recovering || tracker.requiresRescan ? "pause.fill" : "viewfinder")
+                        .foregroundStyle(tracker.requiresRescan ? .orange : lime).font(.subheadline.bold())
+                    Text(fieldText("AR preview")).font(.footnote.weight(.medium)).foregroundStyle(.white)
                     Spacer()
-                    Button("Stop") { tracker.stop() }.frame(minHeight: 44)
+                    Button(fieldText("Stop")) { tracker.stop() }.frame(minHeight: 44).fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.horizontal).background(.black.opacity(0.78)).tint(.white)
             }
@@ -196,101 +241,212 @@ private struct FieldScreen: View {
     }
 
     private func spanLabel(_ span: Float) -> String {
-        guard tracker.measured != nil else { return String(format: "%.2f m", span) }
-        let label = tracker.captures.count < 2 ? "A–B" : "\(tracker.nextMark) gap"
-        return String(format: "%@  %.0f mm", label, span * 1000)
+        guard tracker.measured != nil else { return fieldFormat("%.2f m", span) }
+        let label = tracker.captures.count < 2 ? "A–B" : fieldFormat("%@ gap", tracker.nextMark)
+        return fieldFormat("%@  %.0f mm", label, span * 1000)
     }
 
     private var markAction: String {
-        if tracker.measured == nil { return tracker.hasCenter ? "Set direction" : "Set center" }
-        return (tracker.captures.count < 2 ? "Set " : "Recheck ") + tracker.nextMark
+        if tracker.measured == nil { return tracker.hasCenter ? fieldText("Set direction") : fieldText("Set center") }
+        return fieldFormat(tracker.captures.count < 2 ? "Set %@" : "Recheck %@", tracker.nextMark)
+    }
+
+    private var stage: String {
+        if tracker.requiresRescan { return fieldText("Stop taping") }
+        if tracker.recovering { return fieldText("Paused") }
+        switch tracker.phase {
+        case .place: return fieldText("Place")
+        case .tape: return fieldText("Tape")
+        case .check: return fieldText("Check")
+        case .manual: return fieldText("Independent check")
+        }
+    }
+
+    /// The ring always sits at the plan location. The offset arrow terminates
+    /// there. Its length is an affordance, never a distance scale.
+    private func guidance(_ cue: FieldTracker.Cue) -> some View {
+        ZStack {
+            switch cue.target {
+            case .obstacle:
+                Image(systemName: "exclamationmark.triangle.fill").font(.title)
+            case .next:
+                Image(systemName: "arrow.right.circle.fill").font(.title)
+                    .rotationEffect(.radians(cue.angle))
+            case .inspect:
+                Circle().stroke(lineWidth: 2.5).frame(width: 26,height: 26)
+            case .shift:
+                Circle().stroke(lineWidth: 2.5).frame(width: 18,height: 18)
+                Image(systemName: "arrow.right").font(.title.bold())
+                    .offset(x: -26).rotationEffect(.radians(cue.angle))
+            }
+        }
+        .foregroundStyle(cue.target == .shift || cue.target == .obstacle ? .orange : lime)
+        .shadow(color: .black, radius: 2).position(cue.point).allowsHitTesting(false).accessibilityHidden(true)
     }
 
     private var controls: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(tracker.status).font(.headline)
-                if !tracker.matchNote.isEmpty { Text(tracker.matchNote).font(.subheadline) }
-                if let point = tracker.selection {
-                    Text("\(point.label) · Point \(point.index + 1)").font(.subheadline.bold())
-                    HStack {
-                        TextField("Miss in mm", text: $miss)
-                            .textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
-                        Button("Record") { tracker.recordMiss(miss, at: point) }
-                            .buttonStyle(.borderedProminent).disabled(miss.isEmpty)
-                        Button("Cancel") { tracker.clearPoint() }
-                    }
+                    .accessibilityAddTraits(.isHeader)
+                if tracker.plan?.reviewNote != nil {
+                    Label(fieldText("Preview only · Verify the source before taping."), systemImage: "exclamationmark.triangle")
+                        .font(.footnote.bold())
                 }
-                if !tracker.requiresRescan && tracker.proposed == nil && tracker.separateRoom {
-                    if let marks = tracker.measured, let plan = tracker.plan {
-                        Text("Step \(tracker.captures.count + 1) of 4   ·   A → B → A → B")
-                            .font(.subheadline.bold().monospacedDigit())
-                        Text(marks.setup + " " + marks.extent(center: plan.center, size: plan.size))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        Text(tracker.hasCenter
-                             ? "2 of 2   ·   Aim toward the plan’s right edge. A 2 m span or longer gives a steadier heading."
-                             : "1 of 2   ·   Place the middle of your layout under the crosshair.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                if !tracker.arrowNote.isEmpty {
+                    Text(tracker.arrowNote).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if tracker.requiresRescan {
+                    Button(fieldText("Rescan")) { tracker.rescan() }.buttonStyle(PrimaryAction())
+                    reportControls
+                } else if tracker.recovering {
+                    if tracker.canResume {
+                        Button(fieldText("Review position")) { tracker.resume() }.buttonStyle(PrimaryAction())
                     }
-                    HStack {
-                        Button(markAction) { tracker.setPoint() }
-                            .buttonStyle(.borderedProminent).disabled(!tracker.canSetPoint)
-                        if tracker.hasCenter {
-                            Button(tracker.measured == nil ? "Redo center" : "Restart marks") { tracker.restartCenter() }.buttonStyle(.bordered)
-                        } else {
-                            Button("Rescan") { tracker.rescan() }.buttonStyle(.bordered)
-                        }
-                    }
+                    Button(fieldText("Start over")) { tracker.rescan() }.frame(minHeight: 44)
                 } else {
-                    if tracker.proposed != nil && !tracker.approved {
-                        Toggle("I checked the floor, scale and direction against independent marks.", isOn: $tracker.independentlyChecked)
-                            .disabled(!tracker.guidesReady)
+                    actions
+                    if tracker.phase != .manual {
+                        DisclosureGroup(fieldText("Advanced"), isExpanded: $advanced) {
+                            options.padding(.top, 10)
+                        }.font(.subheadline)
                     }
-                    HStack {
-                        if tracker.proposed != nil && !tracker.approved {
-                            Button("Confirm position") {
-                                if let record = tracker.record { replacement = .position(record.id) }
-                                else { tracker.approve() }
-                            }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(!tracker.guidesReady || !tracker.independentlyChecked || tracker.exporting)
-                        }
-                        Button("Rescan") { tracker.rescan() }.buttonStyle(.bordered)
-                    }
-                    if tracker.proposed != nil && !tracker.approved { adjustments }
                 }
-                if !tracker.requiresRescan && !tracker.approved {
-                    HStack(spacing: 20) {
-                        if tracker.proposed == nil && tracker.separateRoom && tracker.plan?.measuredMarks != nil {
-                            Button(tracker.measured == nil ? "Use two marks" : "Quick center") { tracker.toggleMarks() }
-                        }
-                        Button(tracker.separateRoom ? "Match shared walls" : "Place in a different room") {
-                            tracker.changeRoomMode()
-                        }
-                    }.frame(minHeight: 44).font(.subheadline)
-                }
-                reportControls
-                Text(tracker.diagnostics).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal).padding(.vertical, 14)
+            .animation(still ? nil : .easeOut(duration: 0.17), value: tracker.phase)
         }
         .background(Color(uiColor: .secondarySystemBackground))
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch tracker.phase {
+        case .place:
+            if tracker.proposed != nil {
+                if !tracker.caution.isEmpty {
+                    Label(tracker.caution, systemImage: "exclamationmark.triangle")
+                        .font(.subheadline).foregroundStyle(.orange)
+                    if tracker.suggestion != nil {
+                        Button(fieldText("Try nearby space")) { tracker.useSuggestion() }.buttonStyle(.bordered)
+                    }
+                } else if tracker.snapped {
+                    Label(fieldText("Aligned with a wall"), systemImage: "rectangle.split.2x1").font(.footnote)
+                } else if tracker.method == .grid {
+                    Label(fieldText("On the floor grid"), systemImage: "square.grid.3x3").font(.footnote)
+                } else if tracker.method == .walls {
+                    Text(tracker.matchNote).font(.footnote)
+                }
+                Button(fieldText("Place here")) {
+                    if let record = tracker.record { replacement = .position(record.id) }
+                    else { tracker.approve() }
+                }.buttonStyle(PrimaryAction()).disabled(!tracker.guidesReady || !tracker.centerSupported || tracker.exporting)
+                Text(fieldText("Keep the path clear. Check position and scale independently.")).font(.footnote).foregroundStyle(.secondary)
+            } else if tracker.method == .grid {
+                Label(fieldText("The outline appears when the floor is steady."), systemImage: "viewfinder")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if tracker.method == .walls {
+                if !tracker.matchNote.isEmpty { Text(tracker.matchNote).font(.subheadline) }
+                Button(fieldText("Snap to grid")) { tracker.choose(.grid) }.buttonStyle(.bordered)
+            } else {
+                markControls
+            }
+        case .tape:
+            Button(fieldText("Check tape")) { tracker.setPhase(.check) }.buttonStyle(PrimaryAction())
+            HStack {
+                Button(fieldText("Reverse")) { tracker.reverse() }
+                Spacer()
+                if tracker.multipleRuns { Button(fieldText("Next strip")) { tracker.nextRun() }; Spacer() }
+                if tracker.record?.marks.isEmpty == true { Button(fieldText("Move layout")) { tracker.moveAgain() } }
+            }.frame(minHeight: 44).font(.subheadline)
+        case .check:
+            if tracker.arrowNote.isEmpty {
+                Text(fieldText("Look down at a straight stretch. The virtual tape is hidden."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button(fieldText("Back to tape")) { tracker.setPhase(.tape) }.buttonStyle(PrimaryAction())
+        case .manual:
+            independentCheck
+        }
+    }
+
+    private var markControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let marks = tracker.measured, let plan = tracker.plan {
+                Text(fieldFormat("Step %ld of 4   ·   A → B → A → B", tracker.captures.count + 1))
+                    .font(.subheadline.bold().monospacedDigit())
+                Text(marks.setup + " " + marks.extent(center: plan.center, size: plan.size))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text(tracker.hasCenter ? fieldText("Aim toward the plan’s right edge. Use a long span.") : fieldText("Aim at the middle of the layout."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button(markAction) { tracker.setPoint() }.buttonStyle(PrimaryAction()).disabled(!tracker.canSetPoint)
+            HStack {
+                if tracker.hasCenter {
+                    Button(tracker.measured == nil ? fieldText("Redo center") : fieldText("Restart marks")) { tracker.restartCenter() }
+                    Spacer()
+                }
+                Button(fieldText("Snap to grid")) { tracker.choose(.grid) }
+            }.frame(minHeight: 44)
+        }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !tracker.approved {
+                Menu(fieldText("Placement method")) {
+                    Button(fieldText("Snap to grid")) { tracker.choose(.grid) }
+                    Button(fieldText("Aim center and direction")) { tracker.choose(.sight) }
+                    if tracker.plan?.measuredMarks != nil {
+                        Button(fieldText("Use two marks")) { tracker.choose(.marks) }
+                    }
+                    Button(fieldText("Match shared walls")) { tracker.choose(.walls) }
+                }.buttonStyle(.bordered)
+                if tracker.proposed != nil {
+                    if !tracker.matchNote.isEmpty { Text(tracker.matchNote) }
+                    if tracker.method != .grid { adjustments }
+                }
+            } else {
+                Button(fieldText("Record an independent check")) { tracker.setPhase(.manual) }.buttonStyle(.bordered)
+            }
+            reportControls
+            Button(fieldText("Rescan floor")) { tracker.rescan() }.buttonStyle(.bordered)
+            Text(tracker.diagnostics).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var independentCheck: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(fieldText("I checked the floor, scale and direction against independent marks."), isOn: $tracker.independentlyChecked)
+                .disabled(!tracker.guidesReady)
+            if let point = tracker.selection {
+                Text(fieldFormat("%@ · Point %ld", point.label, point.index + 1)).font(.subheadline.bold())
+                HStack {
+                    TextField(fieldText("Miss in mm"), text: $miss).textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
+                    Button(fieldText("Record")) { tracker.recordMiss(miss, at: point) }
+                        .buttonStyle(.borderedProminent).disabled(miss.isEmpty || !tracker.independentlyChecked)
+                    Button(fieldText("Cancel")) { tracker.clearPoint() }
+                }
+            }
+            Button(fieldText("Back to tape")) { tracker.setPhase(.tape) }.buttonStyle(.bordered)
+            reportControls
+        }
     }
 
     @ViewBuilder private var reportControls: some View {
         if let record = tracker.record {
             if let reason = record.stopReason, !tracker.requiresRescan {
-                Text("Last report · " + reason).font(.subheadline.bold())
+                Text(fieldFormat("Last report · %@", reason)).font(.subheadline.bold())
             }
             HStack {
-                Button(tracker.approved ? "Share report" : "Share last report") {
+                Button(tracker.approved ? fieldText("Share report") : fieldText("Share last report")) {
                     Task { await tracker.share() }
                 }.buttonStyle(.borderedProminent).disabled(tracker.opening || tracker.exporting || tracker.selection != nil)
-                Text("\(record.marks.count) recorded · Ungraded").font(.footnote)
+                Text(fieldFormat("%ld recorded · Ungraded", record.marks.count)).font(.footnote)
             }
             if !tracker.approved {
-                Text("The last confirmed report stays available until you confirm a new position or load another plan.")
+                Text(fieldText("The last confirmed report stays available until you confirm a new position or load another plan."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -299,31 +455,31 @@ private struct FieldScreen: View {
     private var adjustments: some View {
         Group {
             HStack {
-                Text(String(format: "Heading %+.2f°", tracker.degrees)).monospacedDigit()
+                Text(fieldFormat("Heading %+.2f°", tracker.degrees)).monospacedDigit()
                 Spacer()
                 Button { tracker.degrees = max(-180, tracker.degrees - 0.05) } label: {
                     Image(systemName: "minus").frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("Subtract 0.05 degrees")
+                }.accessibilityLabel(fieldText("Subtract 0.05 degrees"))
                 Button { tracker.degrees = min(180, tracker.degrees + 0.05) } label: {
                     Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("Add 0.05 degrees")
+                }.accessibilityLabel(fieldText("Add 0.05 degrees"))
             }
-            Slider(value: $tracker.degrees, in: -180...180, step: 0.05).accessibilityLabel("Heading adjustment")
+            Slider(value: $tracker.degrees, in: -180...180, step: 0.05).accessibilityLabel(fieldText("Heading adjustment"))
             HStack {
-                Text("Offset step")
-                Picker("Offset step", selection: $step) {
+                Text(fieldText("Offset step"))
+                Picker(fieldText("Offset step"), selection: $step) {
                     Text("1 mm").tag(Float(0.001))
                     Text("10 mm").tag(Float(0.01))
                     Text("100 mm").tag(Float(0.1))
                 }.pickerStyle(.segmented)
             }
             HStack {
-                shift("Left", "arrow.left", XZ(-step,0))
-                shift("Right", "arrow.right", XZ(step,0))
-                shift("Forward", "arrow.up", XZ(0,-step))
-                shift("Back", "arrow.down", XZ(0,step))
+                shift(fieldText("Left"), "arrow.left", XZ(-step,0))
+                shift(fieldText("Right"), "arrow.right", XZ(step,0))
+                shift(fieldText("Forward"), "arrow.up", XZ(0,-step))
+                shift(fieldText("Back"), "arrow.down", XZ(0,step))
                 Spacer()
-                Text(String(format: "X %+.0f\nZ %+.0f mm", tracker.offset.x * 1000, tracker.offset.y * 1000))
+                Text(fieldFormat("X %+.0f\nZ %+.0f mm", tracker.offset.x * 1000, tracker.offset.y * 1000))
                     .font(.caption.monospacedDigit())
             }
         }
@@ -334,5 +490,15 @@ private struct FieldScreen: View {
             Image(systemName: icon).frame(width: 44, height: 44).background(.white.opacity(0.12), in: .circle)
         }
         .accessibilityLabel(name).tint(.white)
+    }
+}
+
+private struct PrimaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Color(red: 0, green: 89/255, blue: 189/255), in: RoundedRectangle(cornerRadius: 8))
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.5)
     }
 }

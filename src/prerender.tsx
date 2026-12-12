@@ -1,29 +1,63 @@
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
+import { Fragment } from 'react'
 import { LazyMotion, domAnimation } from 'framer-motion'
-import { publicPages, type PublicPage } from './app/publicPages'
+import { publicPages, shareImages } from './app/publicPages'
+import { isReadingPage, type DocumentId, type ReadingPage } from './app/reading/paths'
+import { Reader } from './app/reading/Reader'
+import { articles, posts, readingImages, readingMeta } from './app/reading/content'
 import { Welcome } from './app/Welcome'
+
+function structuredReading(page: ReadingPage) {
+  const { title, description, url } = readingMeta(page)
+  const publisher = { '@type':'Organization', name:'retwin', url:publicPages.home.url }
+  const base = { '@context':'https://schema.org', name:title, description, url, inLanguage:'en-US', publisher }
+  if (page === 'blog') return { ...base, '@type':'Blog',
+    blogPost: posts.map(post => ({ '@type':'BlogPosting', headline:articles[post].title[0], url:readingMeta(post).url })) }
+  if (page === 'howTo') return { ...base, '@type':'HowTo',
+    step:articles.howTo.sections.map(({id,title,paragraphs}, index) => ({
+      '@type':'HowToStep', name:title[0], position:index + 1, url:url + '#' + id,
+      text:paragraphs.map(line => line[0].replace(/\[\[(.+?)\]\]/g, '$1')).join(' '),
+    })) }
+  return { ...base, '@type':'BlogPosting', headline:articles[page].title[0], mainEntityOfPage:url,
+    image:readingImages(page).map(image => image.url), articleSection:articles[page].sections.map(s => s.title[0]) }
+}
 
 // Render only public content. Storage, imports, the camera and the workspace
 // belong to App, which starts in the browser after this document arrives.
-export function render(template: string, page: PublicPage) {
-  const { url, title, description } = publicPages[page]
+export function render(template: string, page: DocumentId) {
+  const { url, title, description } = isReadingPage(page) ? readingMeta(page) : publicPages[page]
+  const images = isReadingPage(page) ? readingImages(page) : shareImages(page)
   const head = renderToStaticMarkup(<>
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={url} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={posts.some(post => post === page) ? 'article' : 'website'} />
+    {isReadingPage(page) && <script type="application/ld+json" dangerouslySetInnerHTML={{
+      __html:JSON.stringify(structuredReading(page)).replaceAll('<', '\\u003c'),
+    }} />}
+    <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="retwin" />
     <meta property="og:url" content={url} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={publicPages.home.url + 'icon-512.png'} />
-    <meta property="og:image:alt" content="retwin" />
-    <meta name="twitter:card" content="summary" />
+    {images.map(image => <Fragment key={image.url}>
+      <meta property="og:image" content={image.url} />
+      <meta property="og:image:type" content="image/png" />
+      <meta property="og:image:width" content={String(image.width)} />
+      <meta property="og:image:height" content={String(image.height)} />
+      <meta property="og:image:alt" content={image.alt} />
+    </Fragment>)}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={images[0].url} />
+    <meta name="twitter:image:alt" content={images[0].alt} />
   </>)
   const body = renderToString(
     <LazyMotion features={domAnimation} strict>
-      <Welcome page={page} ready={false} sessions={[]} onOpen={() => {}} onNew={() => {}}
-        onResume={() => {}} onImport={async () => {}} onLayout={async () => {}} />
+      {isReadingPage(page) ? <Reader page={page} /> :
+        <Welcome page={page} ready={false} sessions={[]} onOpen={() => {}} onNew={() => {}}
+          onResume={() => {}} onImport={async () => {}} onLayout={async () => {}} />}
     </LazyMotion>,
   )
   return template.replace('<!--retwin-head-->', () => head)

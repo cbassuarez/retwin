@@ -22,14 +22,13 @@ final class TwoMarks {
         reach = plan.radius + Math.hypot(plan.centreX - ax, plan.centreZ - az);
         double lo = tall ? plan.left - ax : plan.top - az;
         double hi = tall ? plan.right - ax : plan.bottom - az;
-        String before = tall ? "left of" : "above", after = tall ? "right of" : "below";
+        String before = tall ? FieldText.LEFT_OF.text() : FieldText.ABOVE.text(), after = tall ? FieldText.RIGHT_OF.text() : FieldText.BELOW.text();
         String side;
-        if (Math.abs(lo) < 1e-6 && Math.abs(hi) < 1e-6) side = "The guide runs along A–B.";
-        else if (hi <= 1e-6) side = "The layout runs " + mm(-hi) + " to " + mm(-lo) + " " + before + " A–B.";
-        else if (lo >= -1e-6) side = "The layout runs " + mm(lo) + " to " + mm(hi) + " " + after + " A–B.";
-        else side = "Allow " + mm(-lo) + " " + before + " and " + mm(hi) + " " + after + " A–B.";
-        setup = "Measure " + mm(span) + " from A to B, " + (tall ? "top to bottom" : "left to right") +
-            " on the plan. " + side + " Mark both spots on the floor. Aim at A, B, then repeat both from a different viewpoint.";
+        if (Math.abs(lo) < 1e-6 && Math.abs(hi) < 1e-6) side = FieldText.ALONG_AB.text();
+        else if (hi <= 1e-6) side = FieldText.SAME_SIDE.format(mm(-hi), mm(-lo), before);
+        else if (lo >= -1e-6) side = FieldText.SAME_SIDE.format(mm(lo), mm(hi), after);
+        else side = FieldText.BOTH_SIDES.format(mm(-lo), before, mm(hi), after);
+        setup = FieldText.SETUP_MARKS.format(mm(span), tall ? FieldText.TOP_TO_BOTTOM.text() : FieldText.LEFT_TO_RIGHT.text(), side);
     }
 
     /** A missing or inconsistent optional span cannot change quick placement. */

@@ -1,14 +1,21 @@
+import { t as msg, displayMeasure } from '../i18n'
+import { measure } from '../lib/units'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { roomGuide, reach, checkSpan, distance, nearestCorner, type FloorPoint, type RoomGuide as Plan } from '../lib/roomGuide'
 import { witnessIndices } from '../lib/roomControl'
 import { RoomChecks } from './RoomChecks'
 import { roomUSDZ } from '../lib/roomMesh'
+import type { SpatialOverlay } from '../lib/xrPlacement'
 import { placeXR } from '../lib/roomXR'
 import { laneSideWords } from '../lib/tape'
+import type { LiveScan } from './ctx'
+import type { SessionThing } from '../lib/session'
 import type { AppCtx } from './ctx'
 import { Close, ChevronLeft, ChevronRight, Download } from './icons'
 import { Dialog, fmtLen } from './ui'
+import { downloadFile,phonePlan,sharePlan,supportsPlanShare } from '../lib/transfer'
 import { TransferActions } from './PhoneTransfer'
+import { sourceNotice } from './sourceNotice'
 import '../styles/roomGuide.css'
 
 export function Diagram({ plan, index, select, spots }: { plan: Plan; spots?:number[]; index: number; select:(i:number)=>void }) {
@@ -32,7 +39,7 @@ export function Diagram({ plan, index, select, spots }: { plan: Plan; spots?:num
     const cursor = {x:midX + (at.x-168)/scale, z:midZ + (at.y-92)/scale}
     if (spots) select(spots.length>1 && distance(corners[spots[1]],cursor)<distance(corners[spots[0]],cursor) ? 1 : 0)
     else select(nearestCorner(plan,cursor))
-  }} role="img" aria-label={'Top view. Point ' + (index+1) + (r.onLine ? ' on' : ' ' + r.side) + ' the line from A to B.'}>
+  }} role="img" aria-label={msg('Top view. Point {number} {side} the line from A to B.',{number:index+1,side:msg(r.onLine?'on':r.side)})}>
     <g fill="none" stroke="#0059bd" strokeWidth="2.5" strokeLinejoin="round">{lines}</g>
     <line x1={x(a.x)} y1={z(a.z)} x2={x(b.x)} y2={z(b.z)} stroke="#243743" strokeWidth="1.3"/>
     <polyline points={r.square ? [a,foot,p].map(xy).join(' ') : [a,p,b].map(xy).join(' ')} fill="none" stroke="#9f4610" strokeWidth="1.5" strokeDasharray="4 3"/>
@@ -62,26 +69,26 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
   const { corners, tall } = plan
   const p = corners[index], r = reach(plan,p)
   const side = p.line.lane?.side ?? 'center'
-  const len = (m:number) => +fmtLen(m,unit) + ' ' + unit
+  const len = (m:number) => displayMeasure(measure(m,unit,unit === 'mm' ? 1 : 2))
   const measured = Number(reading) * (unit==='in' ? .0254 : .001)
   const error = measured - check.length
   const last = index === corners.length-1
   const previous = index > 0 ? corners[index-1] : undefined
-  const target = r.onLine ? 'On the baseline' : r.square ? 'Square to the baseline' : 'Where the two arcs meet'
+  const target = r.onLine ? msg("On the baseline") : r.square ? msg("Square to the baseline") : msg("Where the two arcs meet")
   return <div className="rg-tape">
     <div className="rg-row">
-      <h3>Mark the floor</h3>
-      <button className="rg-unit num" onClick={()=>{setReading('');setUnit(unit==='in'?'mm':'in')}} aria-label={'Switch to ' + (unit==='in'?'millimetres':'inches')}>{unit==='in'?'Use mm':'Use inches'}</button>
+      <h3>{msg("Mark the floor")}</h3>
+      <button className="rg-unit num" onClick={()=>{setReading('');setUnit(unit==='in'?'mm':'in')}} aria-label={msg(unit==='in'?'Switch to millimeters':'Switch to inches')}>{unit==='in'?msg("Use mm"):msg("Use inches")}</button>
     </div>
-    <p>Set A (one ring) and B (two rings) <strong className="num">{len(plan.span)}</strong> apart, {tall?'top to bottom':'left to right'} as shown. Keep them fixed for every point.</p>
+    <p>{msg("Set A (one ring) and B (two rings)")} <strong className="num">{len(plan.span)}</strong> {msg('apart, {order} as shown. Keep them fixed for every point.',{order:msg(tall?'top to bottom':'left to right')})}</p>
     {plan.clearance > 0 && <div className="rg-clearance">
-      <p>{plan.compact ? 'Use a square where the arcs meet at a shallow angle.' :
-        'Leave ' + len(plan.clearance) + (tall ? ' to the right of' : ' below') + ' the outline for a clearer intersection.'}</p>
-      <button onClick={()=>{select(0);setReading('');toggle()}}>{plan.compact ? 'Move A–B outside' : 'Keep A–B inside'}</button>
+      <p>{plan.compact ? msg("Use a square where the arcs meet at a shallow angle.") :
+        msg(tall?'Leave {distance} to the right of the outline for a clearer intersection.':'Leave {distance} below the outline for a clearer intersection.',{distance:len(plan.clearance)})}</p>
+      <button onClick={()=>{select(0);setReading('');toggle()}}>{plan.compact ? msg("Move A–B outside") : msg("Keep A–B inside")}</button>
     </div>}
     <Diagram plan={plan} index={index} select={select}/>
     {corners.length>20 && <div className="rg-jump">
-      <label>Tap the drawing or go to point
+      <label>{msg("Tap the drawing or go to point")}
         <input key={index} type="number" inputMode="numeric" min={1} max={corners.length} defaultValue={index+1}
           onFocus={e=>e.currentTarget.select()} onKeyDown={e=>{if (e.key==='Enter') e.currentTarget.blur()}}
           onBlur={e=>{
@@ -92,44 +99,63 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
       </label>
     </div>}
     <div className="rg-row rg-nav">
-      <button disabled={!index} onClick={()=>select(index-1)} aria-label="Previous point"><ChevronLeft /></button>
+      <button disabled={!index} onClick={()=>select(index-1)} aria-label={msg("Previous point")}><ChevronLeft /></button>
       <div aria-live="polite">
-        <strong>Point {index+1} of {corners.length}</strong>
+        <strong>{msg('Point {index} of {count}',{index:index+1,count:corners.length})}</strong>
         <span title={p.line.label}>{p.line.label} · {p.vertex+1}</span>
       </div>
-      <button disabled={last} onClick={()=>select(index+1)} aria-label="Next point"><ChevronRight /></button>
+      <button disabled={last} onClick={()=>select(index+1)} aria-label={msg("Next point")}><ChevronRight /></button>
     </div>
     <dl className="rg-reach">
-      <div><dt>{r.square?'Along A → B':'From A'}</dt><dd className="num">{len(r.square?r.along:r.fromA)}</dd></div>
-      <div><dt>{r.square?'Perpendicular':'From B'}</dt><dd className="num">{len(r.square?r.offset:r.fromB)}</dd></div>
+      <div><dt>{r.square?msg("Along A → B"):msg("From A")}</dt><dd className="num">{len(r.square?r.along:r.fromA)}</dd></div>
+      <div><dt>{r.square?msg("Perpendicular"):msg("From B")}</dt><dd className="num">{len(r.square?r.offset:r.fromB)}</dd></div>
     </dl>
-    <p><strong>{target}{!r.onLine && ', '+r.side+' A–B'}.</strong> {r.square && !r.onLine ? 'Use a square for this shallow angle. ' : ''}
-      {side==='center' ? 'Centre the tape on the mark.' : 'Put the tape edge on the mark, with the tape '+laneSideWords(side)+'.'}</p>
-    {previous && <p>Check the straight distance from point {index} <b className="num">{len(distance(p,previous))}</b>.</p>}
+    <p><strong>{target}{!r.onLine && ', '+msg(r.side)+' A–B'}.</strong> {r.square && !r.onLine ? msg('Use a square for this shallow angle.')+' ' : ''}
+      {side==='center' ? msg("Center the tape on the mark.") : msg('Put the tape edge on the mark, with the tape {side}.',{side:msg(laneSideWords(side))})}</p>
+    {previous && <p>{msg('Check the straight distance from point {index}',{index})} <b className="num">{len(distance(p,previous))}</b>.</p>}
     {last && <div className="rg-check">
-      <h3>Check the span</h3>
-      <label>Measure between points {check.first+1} and {check.second+1}. Expect <b className="num">{len(check.length)}</b>.
+      <h3>{msg("Check the span")}</h3>
+      <label>{msg('Measure between points {a} and {b}. Expect',{a:check.first+1,b:check.second+1})} <b className="num">{len(check.length)}</b>.
         <input className="field-input num" type="number" min="0" step="any" inputMode="decimal"
-          placeholder={'Measured length in ' + unit} value={reading} onChange={e=>setReading(e.target.value)} />
+          placeholder={msg('Measured length in {unit}',{unit})} value={reading} onChange={e=>setReading(e.target.value)} />
       </label>
-      <p role="status">{!reading ? 'This checks one distance. It cannot detect a shifted layout.' :
-        !(measured>0) ? 'Enter a positive length.' :
-        Math.abs(error) > limit ? 'Off by ' + len(Math.abs(error)) + '. Recheck A–B and both points before taping.' :
-        'Within ' + fmtLen(limit,unit,unit==='mm'?2:3) + ' ' + unit + ' on this span only. Check other marks independently.'}</p>
-      <button className="rg-again" onClick={()=>select(0)}>Review from point 1</button>
+      <p role="status">{!reading ? msg("This checks one distance. It cannot detect a shifted layout.") :
+        !(measured>0) ? msg("Enter a positive length.") :
+        Math.abs(error) > limit ? msg('Off by {distance}. Recheck A–B and both points before taping.',{distance:len(Math.abs(error))}) :
+        msg('Within {limit} on this span only. Check other marks independently.',{limit:displayMeasure(fmtLen(limit,unit,unit==='mm'?2:3))+' '+unit})}</p>
+      <button className="rg-again" onClick={()=>select(0)}>{msg("Review from point 1")}</button>
     </div>}
   </div>
 }
 
 // AR Quick Look expects an image as the sole child of a rel=ar link.
-const thumbnail = 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">View on your floor</text></svg>')
+const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
 
-function Preview({ plan, verify, unit }: { plan: Plan; verify?:()=>void; unit:AppCtx['units'] }) {
+export function DirectCamera({session,scan,onLaunch,disabled}:{session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+  const plan=useMemo(()=>roomGuide(session),[session])
+  const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
+  return plan?<div className="sp-direct">
+    <Preview session={session} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+      scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
+  </div>:null
+}
+
+function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled}:{session:SessionThing;direct?:boolean;onLaunch?:()=>void;disabled?:boolean;plan:Plan;unit:AppCtx['units'];scan:SpatialOverlay['scan'];floorY:number;measured:boolean}) {
   const [apple] = useState(()=>document.createElement('a').relList.supports?.('ar') ?? false)
-  const [xr, setXR] = useState(false)
-  const [measured, setMeasured] = useState(false)
-  const [asset, setAsset] = useState<{plan: Plan; href: string}>()
-  const url = asset?.plan === plan ? asset.href : ''
+  const [xr, setXR] = useState<boolean>()
+  const [unlocked,unlock]=useState<Plan>()
+  const preview=unlocked===plan
+  const [shared,markShared]=useState<Plan>()
+  const [blocked,markBlocked]=useState<Plan>()
+  const caution=sourceNotice(session)
+  const [tapeOnly,showTapeOnly]=useState(false)
+  const turn=useRef<HTMLButtonElement>(null), previous=useRef<HTMLButtonElement>(null)
+  const next=useRef<HTMLButtonElement>(null),isolate=useRef<HTMLButtonElement>(null)
+  // Invalidate synchronously. On a switch to tape only, do not offer
+  // the old private scene for the frame before effect cleanup.
+  const assetKey=useMemo(()=>({}),[plan,apple,xr,measured,preview,tapeOnly,scan?.object,scan?.meta,floorY])
+  const [asset, setAsset] = useState<{key:object;href:string}>()
+  const url = asset?.key===assetKey ? asset.href : ''
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const controller = useRef<AbortController>()
@@ -140,50 +166,86 @@ function Preview({ plan, verify, unit }: { plan: Plan; verify?:()=>void; unit:Ap
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(()=>{
     let cancelled = false, href = ''
-    if (!apple) navigator.xr?.isSessionSupported('immersive-ar').then(supported=>{
-      if (!cancelled) setXR(supported)
-    }).catch(()=>{})
+    if (xr===undefined) {
+      if (!navigator.xr) setXR(false)
+      else void navigator.xr.isSessionSupported('immersive-ar').then(value=>{
+        if (!cancelled) setXR(value)
+      }).catch(()=>{if (!cancelled) setXR(false)})
+    }
     setAsset(undefined)
-    if (!xr && plan.corners.length <= 10000) {
-      void roomUSDZ(plan).then(blob=>{
+    setError('')
+    if (preview && plan.corners.length <= 10000) {
+      // Only local Quick Look gets the scene. Downloads and phone plans
+      // must not contain the private source mesh.
+      const scene=apple && !measured && !tapeOnly ? {scan,floorY} : undefined
+      void roomUSDZ(plan,measured,scene).then(blob=>{
         if (cancelled) return
         href = URL.createObjectURL(blob)
-        setAsset({plan,href})
+        setAsset({key:assetKey,href})
       }).catch(()=>{ if (!cancelled) setError('Could not make the AR file. Use the floor measurements below.') })
     }
     return ()=>{ cancelled = true; if (href) URL.revokeObjectURL(href) }
-  },[plan,apple,xr])
+  },[assetKey])
   useEffect(()=>()=>controller.current?.abort(),[])
+  async function sendToField(){
+    if(disabled||busy)return
+    setBusy(true)
+    setError('')
+    try{
+      const file=phonePlan(session)
+      onLaunch?.()
+      const result=supportsPlanShare(navigator,file)?await sharePlan(navigator,file):'unavailable'
+      if(result==='unavailable')downloadFile(file)
+      else if(result!=='shared')return
+      markShared(plan)
+    }catch{setError('The export failed. Check the download settings and try again.')}
+    finally{setBusy(false)}
+  }
   async function start() {
+    onLaunch?.()
+    markBlocked(undefined)
     controller.current = new AbortController()
     setBusy(true)
     setError('')
     try {
-      await placeXR(plan,{root:overlay.current!,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!},controller.current.signal,measured)
+      await placeXR(plan,{root:overlay.current!,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!,spatial:{scan,floorY,turn:turn.current!,back:previous.current!,next:next.current!,isolate:isolate.current!}},controller.current.signal,measured)
     } catch {
-      setError('AR could not start. Check camera permission or use the measurements below.')
+      markBlocked(plan)
+      setError('AR could not start. Check camera permission or use the field app or Advanced.')
     } finally { setBusy(false) }
   }
   return <div className="rg-preview">
-    {xr && plan.span>=.5 && <label className="rg-mode">
-      <input type="checkbox" disabled={busy} checked={measured} onChange={e=>setMeasured(e.target.checked)}/>
-      Use two marks
-    </label>}
-    {xr ? <button className="rg-launch" disabled={busy} onClick={start}>{busy?'Opening camera…':'View on your floor'}</button> :
-      apple && url ? <a className="rg-launch" rel="ar" href={url+'#allowsContentScaling=0'}><img src={thumbnail} alt="View on your floor"/></a> :
-      url ? <a className="rg-export" href={url} download="retwin-floor.usdz"><Download size={18}/>Save 1:1 model for iPhone · USDZ</a> :
-      !error && <p>{plan.corners.length > 10000 ? 'For a large plan, use the field app or the measurements below.' : 'Preparing the floor preview…'}</p>}
-    {error && <p role="alert">{error}</p>}
-    <p>{xr ? measured ? 'Mark A and B '+fmtLen(plan.span,unit)+' '+unit+' apart. Sight A, B, then both again from a different angle.' :
-      'Set the centre, then aim 2 m toward the plan’s right.' : apple ? 'Move slowly over a clear, level floor.' : 'Open in Quick Look on iPhone at 100%.'}
-      {verify ? ' Set A and B with a tape before checking the diamonds.' : ' Verify with a tape measure.'}</p>
-    {verify && <button className="rg-verify-open" onClick={verify} disabled={busy}>Check placement <ChevronRight/></button>}
+    {xr===undefined?<p role="status">{msg("Preparing camera…")}</p>:
+     xr?<button className="rg-launch" disabled={busy||disabled} onClick={start}>{busy?msg("Opening camera…"):msg("Open camera")}</button>:null}
+    {error && <p role="alert">{msg(error)}</p>}
+    {direct&&(xr===false||blocked===plan)&&<><button className="rg-launch" disabled={busy||disabled} onClick={sendToField}>{msg("Use Retwin Field")}</button>
+       <p role="status">{shared===plan?msg("Check that the file arrived."):msg("Open the file in Retwin Field to snap to the room.")}</p></>}
+    {!xr&&xr!==undefined&&<details className="rg-unlocked" open={preview}
+      onToggle={e=>{unlock(e.currentTarget.open?plan:undefined);showTapeOnly(false)}}>
+      <summary>{msg("Advanced · Unlocked preview")}</summary>
+      {preview&&<>
+        <p>{msg("Preview only. No snapping or wall checks.")}</p>
+        {apple && url && !disabled ? <a className="rg-launch" onClick={onLaunch} rel="ar" href={url+'#allowsContentScaling=0'}><img src={thumbnail()} alt={msg("Quick Look preview")}/></a> :
+        !apple && url ? <a className="rg-export" href={url} download="retwin-floor.usdz"><Download size={18}/>{msg("Save for iPhone · USDZ")}</a> :
+        !error && <p>{plan.corners.length > 10000 ? msg("For a large plan, use the field app or the measurements below.") : msg("Preparing the floor preview…")}</p>}
+        {apple && !measured && url && <button className="sp-isolate" aria-pressed={tapeOnly} onClick={()=>showTapeOnly(!tapeOnly)}>{tapeOnly?msg('Include grid'):msg('Tape only')}</button>}
+      </>}
+    </details>}
+    {!direct&&measured&&<p>{msg('Set A and B {span} apart.',{span:displayMeasure(fmtLen(plan.span,unit))+' '+unit})+' '+(xr?msg("Sight A, B, then both again."):msg("Align the rings with your marks."))}</p>}
+    {!direct&&<p>{xr?msg("Camera checks are local estimates."):msg("Use Retwin Field for guided tape checks.")} {msg("Verify critical marks independently.")}</p>}
     <div ref={overlay} className="rg-xr">
-      <button ref={exit}>Exit AR</button>
+      <div className="rg-toolbar">
+        <button ref={exit}>{msg("Exit AR")}</button>
+        <button ref={turn} hidden>{msg("Turn")}</button>
+        <button ref={isolate} hidden>{msg("Tape only")}</button>
+        <button ref={previous} hidden>{msg("Previous")}</button>
+        <button ref={next} hidden>{msg("Next")}</button>
+      </div>
       <div>
+        {caution&&<p className="sp-notice">{caution}</p>}
         <p ref={hint} role="status" />
-        <button ref={reset}>Reset</button>
-        <button ref={accept} className="rg-launch">Set centre</button>
+        <button ref={reset}>{msg("Reset")}</button>
+        <button ref={accept} className="rg-launch">{msg("Place here")}</button>
       </div>
     </div>
   </div>
@@ -193,6 +255,10 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
   ctx: AppCtx; focus: number; close: ()=>void; tags: ()=>void; wall: ()=>void
 }) {
   const {session,units} = ctx
+  const [measured,setMeasured]=useState(false)
+  const meta=session.features.twin.properties.scans.find(m=>m.toKey&&m.visible&&ctx.scans.some(s=>s.meta.id===m.id))
+  const scan=meta&&ctx.scans.find(s=>s.meta.id===meta.id)
+  const note=sourceNotice(session)
   const [compact,setCompact] = useState(false)
   const [unit,setUnit] = useState(units)
   const [checking,setChecking] = useState(false)
@@ -205,31 +271,42 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
   const placed = !!session.features.site.properties.floorMap
   const mixed = lines.some(l=>l.plane!=='floor')
   const start = plan?.corners.findIndex(p=>p.line===lines[focus]) ?? -1
-  return <Dialog labelledBy="rg-title" className="rg" onClose={checking?()=>showChecks(false):close}>
+  return <Dialog labelledBy="rg-title" className={checking?"rg":"rg rg-start"} onClose={checking?()=>showChecks(false):close}>
     <header className="rg-row">
-      <h2 id="rg-title" tabIndex={-1} data-autofocus>Place in room</h2>
-      <button onClick={close} aria-label="Close"><Close/></button>
+      <h2 id="rg-title" tabIndex={-1} data-autofocus>{msg("Placement tools")}</h2>
+      <button onClick={close} aria-label={msg("Close")}><Close/></button>
     </header>
     <div className="rg-scroll" ref={scroll}>
       {checking && plan && spots.length>0 && <RoomChecks plan={plan} spots={spots} unit={unit} limit={limit} back={()=>showChecks(false)}
         diagram={(i,select)=><Diagram plan={plan} index={spots[i]} spots={spots} select={select}/>}/>}
       <div hidden={checking}>
       {plan ? <>
-        {mixed && <p>Showing floor lines only. Use Advanced for walls.</p>}
-        <Preview plan={plan} unit={unit} verify={spots.length?()=>showChecks(true):undefined}/>
-        <Measures plan={plan} toggle={()=>setCompact(!compact)} initial={Math.max(start,0)} unit={unit} setUnit={setUnit} limit={limit}/>
+        {mixed && <p>{msg("Showing floor lines only. Use Advanced for walls.")}</p>}
+        {note&&<p className="sp-notice">{note}</p>}
+        <Preview session={session} plan={plan} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
+          scan={scan&&meta?{object:scan.object,meta}:undefined}/>
         <details>
-          <summary>Use Retwin Field on a phone</summary>
-          <p>Already have the preview app? Open this plan there. Set the centre and direction or choose Use two marks for repeat sightings. {plan.compact && 'The native app uses the outside A–B marks. Switch back before transferring.'}</p>
+          <summary>{msg("Use Retwin Field on a phone")}</summary>
+          <p>{msg("Open this layout in the preview app to place, tape and check the work. The scan stays on this device.")}</p>
+          {plan.compact&&<p>{msg("The app uses outside marks. Switch back before transferring.")}</p>}
           <TransferActions session={session} report={false}/>
         </details>
-      </> : <p>Add a floor line with two distinct points in Lines to place this plan.</p>}
+        <details className="rg-manual" onToggle={e=>{if(!e.currentTarget.open){setMeasured(false);setCompact(false)}}}>
+        <summary>{msg("Advanced · Measure by hand")}</summary>
+        {plan.span>=.5 && <label className="rg-mode">
+          <input type="checkbox" checked={measured} onChange={e=>setMeasured(e.target.checked)}/>
+          {msg("Use two marks in AR")}
+        </label>}
+        {spots.length>0&&<button className="rg-verify-open" onClick={()=>showChecks(true)}>{msg("Check placement")} <ChevronRight/></button>}
+        <Measures plan={plan} toggle={()=>setCompact(!compact)} initial={Math.max(start,0)} unit={unit} setUnit={setUnit} limit={limit}/>
+        </details>
+      </> : <p>{msg("Add a floor line with two distinct points in Lines to place this plan.")}</p>}
       <details>
-        <summary>Advanced · Printed tags</summary>
-        <p>Use measured references to return to the same position and check camera alignment.</p>
-        {!mixed && plan && <button data-preload="placement" onClick={tags}>{placed?'Edit placement':'Survey with floor tags'} <ChevronRight/></button>}
-        {!placed && <button onClick={wall}>Wall camera <ChevronRight/></button>}
-        <button onClick={()=>{close();ctx.openTagSheet()}}>Print tags <ChevronRight/></button>
+        <summary>{msg("Advanced · Printed tags")}</summary>
+        <p>{msg("Use measured references to return to the same position and check camera alignment.")}</p>
+        {!mixed && plan && <button data-preload="placement" onClick={tags}>{placed?msg("Edit placement"):msg("Survey with floor tags")} <ChevronRight/></button>}
+        {!placed && <button onClick={wall}>{msg("Wall camera")} <ChevronRight/></button>}
+        <button onClick={()=>{close();ctx.openTagSheet()}}>{msg("Print tags")} <ChevronRight/></button>
       </details>
       </div>
     </div>

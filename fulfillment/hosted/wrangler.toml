@@ -1,0 +1,25 @@
+name = "retwin-licenses-sandbox"
+main = "worker.ts"
+compatibility_date = "2026-08-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ENVIRONMENT = "test"
+ORIGIN = "https://retwin-licenses-sandbox.cbassuarez.workers.dev"
+APP_ORIGIN = "https://retwin.app"
+MAIL_MODE = "test"
+TEST_RECIPIENT = "delivered@resend.dev"
+FROM_EMAIL = "Retwin <licenses@retwin.app>"
+PRODUCT_ID = "prod_VnL2v4sLW74tJ3"
+PRICE_ID = "price_1UlkMCJcY4lN52jq69m2s8Jk"
+LINK_ID = "plink_1UlkMYJcY4lN52jq9M4FwyEx"
+VERIFY_KEY = "mCdID4RODMedLZPPbrpJV9-t7jog_p6kk6iJ0sAYasM"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "retwin-licenses-sandbox"
+database_id = "10eef4d5-ae6c-4320-a546-39869135a029"
+
+[triggers]
+crons = ["*/5 * * * *"]

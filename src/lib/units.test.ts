@@ -9,6 +9,7 @@ describe('regional measurement defaults', () => {
 
   it.each([
     ['en-US', 'in'], ['es-US', 'in'], ['en-GB', 'mm'], ['en-CA', 'mm'],
+    ['es-MX', 'mm'], ['fr-CA', 'mm'], ['fr-FR', 'mm'], ['de-DE', 'mm'], ['pt-BR', 'mm'],
     ['en-AU', 'mm'], ['ja-JP', 'mm'], ['de', 'mm'], ['invalid_locale', 'mm'],
     ['en-US-u-ms-metric', 'mm'], ['en-GB-u-ms-ussystem', 'in'], ['en-US-u-rg-gbzzzz', 'mm'],
   ])('uses the measurement preference and region for %s', (locale, expected) => {

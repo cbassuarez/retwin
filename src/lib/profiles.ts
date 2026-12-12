@@ -74,7 +74,7 @@ function buildProfiles(units: Units): Profile[] {
   const tutorial: Profile = {
     id: 'tutorial',
     name: 'Tutorial · Taped square',
-    blurb: `Practise with a ${length(side)} taped square and one printed tag. Check the lines with a tape measure.`,
+    blurb: `Practice with a ${length(side)} taped square and one printed tag. Check the lines with a tape measure.`,
     scene: {
       floorToCenter: height,
       shapes: [tutorialSquare()],
@@ -86,12 +86,12 @@ function buildProfiles(units: Units): Profile[] {
       { id: 'square', label: 'Taped square', kind: 'corner', expected: side, sizeTol: 0.03, orientation: 'vertical', weight: 1, why: 'Four long straight edges give the position, scale and rotation.' },
     ],
     steps: [
-      `Tape a square on the wall. Each side measures ${length(side)} from outer edge to outer edge. Put the centre ${length(height)} above the floor.`,
+      `Tape a square on the wall. Each side measures ${length(side)} from outer edge to outer edge. Put the center ${length(height)} above the floor.`,
       `Print tag 0 at ${length(TAG_SIZE)}. Check the bar with a ruler.`,
       `Attach tag 0 upright. Leave ${length(TAG_GAP)} between the tape and the tag.`,
       'Point the phone at the square. Hold it still until the status shows Aligned.',
       'Move from side to side until the app measures the tag. Then check a line with a tape measure.',
-      `The level line runs from ${length(side)} to ${length(levelEnd)} right of centre. The parallel floor line is ${length(side)} from the wall. The other extends ${length(floorEnd)} into the room.`,
+      `The level line runs from ${length(side)} to ${length(levelEnd)} right of center. The parallel floor line is ${length(side)} from the wall. The other extends ${length(floorEnd)} into the room.`,
     ],
   }
   const bezel: Profile = {
@@ -124,7 +124,7 @@ function buildProfiles(units: Units): Profile[] {
     priors: [
       { id: 'bezel', label: 'Bezel circle', kind: 'circle', expected: BEZEL_DIAMETER, sizeTol: 0.04, orientation: 'vertical', weight: 1, why: 'The only feature that is in the scans and in the shop. Long baseline and exact design size.' },
       { id: 'glass', label: 'Glass plane', kind: 'plane', orientation: 'vertical', weight: 0.6, why: 'Gives the wall plane and the cave-side normal.' },
-      { id: 'floor', label: 'Floor plane', kind: 'plane', orientation: 'horizontal', weight: 0.5, why: `Checks the ${length(BEZEL_HEIGHT)} floor-to-centre height.` },
+      { id: 'floor', label: 'Floor plane', kind: 'plane', orientation: 'horizontal', weight: 0.5, why: `Checks the ${length(BEZEL_HEIGHT)} floor-to-center height.` },
       { id: 'clock', label: 'Plumb / level reference', kind: 'line', orientation: 'vertical', weight: 0.4, why: 'A circle does not show its rotation. Gravity or a level line gives it.' },
     ],
     steps: [
@@ -142,7 +142,7 @@ function buildProfiles(units: Units): Profile[] {
     scene: { ...bezel.scene, shapes: [{ ...bezel.scene.shapes[0], label: 'Circular rim' }] },
     priors: [{ ...bezel.priors[0], label: 'Rim', why: 'The scan and the room share this diameter.' }],
     steps: [
-      'Measure the rim diameter and the height of its centre. Enter both in Advanced settings.',
+      'Measure the rim diameter and the height of its center. Enter both in Advanced settings.',
       `Print the start tags. Put tag 0 above the rim and tag 1 to its right. Leave ${length(TAG_GAP)} clear.`,
       'Check the fitted rim, floor and room side. Open Twin to correct the alignment.',
       'Start the camera. Walk slowly around the key. Pause at each step.',
@@ -151,7 +151,7 @@ function buildProfiles(units: Units): Profile[] {
   }
   const wall: Profile = {
     id: 'wall', name: 'Straight wall', roomSide: 'n/a',
-    blurb: 'Use the bottom edge of a straight wall. Its midpoint goes below the centre of the square.',
+    blurb: 'Use the bottom edge of a straight wall. Its midpoint goes below the center of the square.',
     tolerance: { ...bezel.tolerance },
     scene: {
       floorToCenter: 48 * IN,
@@ -164,10 +164,10 @@ function buildProfiles(units: Units): Profile[] {
     priors: [],
     steps: [
       `Tape a level square on the new wall. The default side is ${length(WALL_SIDE)} from outer edge to outer edge.`,
-      'Measure the side and the height of the centre. Enter both in Advanced settings.',
+      'Measure the side and the height of the center. Enter both in Advanced settings.',
       `Print the start tags. Put tag 0 above the square and tag 1 on the right. Leave ${length(TAG_GAP)} clear.`,
       'Check the proposed wall in Plan. For manual alignment, open Twin and pick two points on the wall base, left first.',
-      'Check the span. Its midpoint goes directly below the centre of the square. Check that the room extends towards you.',
+      'Check the span. Its midpoint goes directly below the center of the square. Check that the room extends toward you.',
       'Select Field. Pause at six or more points around the key. Then check the tape lines.',
     ],
   }

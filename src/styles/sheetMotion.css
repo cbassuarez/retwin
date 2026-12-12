@@ -1,0 +1,68 @@
+/* Only the preview gets an ink pass. An immediate Print uses the final SVG
+   paint and geometry, even if the screen animation is still running. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :is(.field-sheet, .print-sheet) > .no-print:first-child,
+  .step-dialog .step-blurb {
+    animation: sheet-rule 340ms ease-out;
+  }
+  @keyframes sheet-rule {
+    from { border-bottom-color: var(--retwin-blueprint); }
+  }
+
+  /* Pass blue through the actual glyphs. Keep the title's focus target,
+     rail, button hit areas and live values fixed. */
+  @supports (background-clip: text) and (-webkit-text-fill-color: transparent) {
+    #tags-title, #field-sheet-title, .field-sheet .fs-page:first-of-type > h2,
+    #rg-title, #place-title, .rg-verify > h3, .roll-library > header h2, .modal-head > h2,
+    .step-dialog .step-title > span, .step-dialog .step-body > div > .sec:first-of-type > .sec-head h3 {
+      animation: sheet-lettering 360ms cubic-bezier(.45, 0, .14, 1);
+    }
+    @keyframes sheet-lettering {
+      from, to {
+        background-image: linear-gradient(18deg, currentColor 45%, var(--retwin-blueprint) 55%);
+        background-size: 250% 250%;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      from { background-position: 100% 0; }
+      to { background-position: 0 100%; }
+    }
+  }
+
+  /* The grid is present from the start. Plot the runs at their own scale,
+     then resolve the leaders and numbers over them. */
+  .field-sheet .fs-page:first-of-type figure svg > polyline {
+    animation: sheet-run 440ms cubic-bezier(.45, 0, .14, 1);
+  }
+  .field-sheet .fs-page:first-of-type figure svg > polyline ~ g {
+    animation: sheet-number 480ms ease-out;
+  }
+  @keyframes sheet-run {
+    from { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+    to { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+  }
+  @keyframes sheet-number {
+    0%, 38% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+
+  /* Screen blend leaves white cells white. The moving pigment only shows
+     through black ink, including the check bar. No tag pixels are moved. */
+  @supports (mix-blend-mode: screen) {
+    .print-sheet .tag-page:first-child {
+      animation: sheet-tag 500ms cubic-bezier(.45, 0, .14, 1);
+    }
+    .print-sheet .tag-page:first-child > svg { mix-blend-mode: var(--tag-blend, normal); }
+    @keyframes sheet-tag {
+      from, to {
+        --tag-blend: screen;
+        isolation: isolate;
+        background-image: linear-gradient(18deg, black 45%, var(--retwin-blueprint) 55%), linear-gradient(white, white);
+        background-clip: content-box, padding-box;
+        background-size: 250% 250%, auto;
+      }
+      from { background-position: 100% 0; }
+      to { background-position: 0 100%; }
+    }
+  }
+}

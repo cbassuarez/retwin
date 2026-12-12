@@ -1,6 +1,8 @@
+import { t, locale, formatNumber, displayMeasure } from '../i18n'
+import { downloadFile, phonePlan } from '../lib/transfer'
+import { exampleRoomFile } from '../lib/exampleRoom'
 import { CutSensitivity } from './CutSensitivity'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import * as m from 'framer-motion/m'
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { referenceAudit } from '../lib/reference'
 import type { Placement, RimFrame } from '../lib/preparation'
 import { lineLength, profileLines } from '../lib/layout'
@@ -17,44 +19,41 @@ import {
   type ScanMeta,
   type SessionThing,
 } from '../lib/session'
-import { stockById, type TapeStock } from '../lib/tape'
+import type { LaneSide, TapeStock } from '../lib/tape'
 import { modelOptions, nominalStock } from '../lib/tapeCatalogue'
 import { ChevronLeft, ChevronRight, FolderOpen, Printer, SettingsAdjust } from './icons'
-import { useRailMotion, useStepMotion } from './motion'
+import { useBrowserLayoutEffect } from './motion'
+import { PageTurn, setupMounted } from './PageTurn'
 import { Mitre } from './Mitre'
 import { SectionDrawing } from './SectionDrawing'
 import { Drawing } from './Drawing'
-import { floorContours, scaleByFace, sourceLevel } from '../lib/footprint'
-import { TapeControls, TapeDisplay } from './TapeStock'
+import { scaleByFace } from '../lib/footprint'
+import { floorVariation, recutSource } from '../lib/cutSensitivity'
+import { scaleSection } from '../lib/scaleSection'
+import { scaleNotice } from '../lib/sourceScale'
+import { TapeControls, TapeDisplay, TapePreview, rollColor } from './TapeStock'
 import { TagSheet } from './TagSheet'
 import type { LiveScan } from './ctx'
 import type { StepId } from './StepDialog'
+import { lastRoll, rememberRoll } from '../lib/label'
+import { normalizeSourceFiles } from '../lib/sourceFile'
+import { compareSources, comparisonNeedsReview, limit, type SourceComparison } from '../lib/sourceReview'
+import { dimensionWarning, sourceWarning, suggestTriangle, type SourceDimensions } from '../lib/sourceDimensions'
+import { ComparisonGaps, ScaleReceipt, SourceCheck } from './SourceCheck'
+import { EdgeTools } from './EdgeTools'
 import '../styles/setup.css'
+import '../styles/spatial.css'
+const DirectCamera=lazy(()=>import('./RoomGuide').then(m=>({default:m.DirectCamera})))
+const SpatialTwin=lazy(()=>import('./SpatialTwin'))
 
 type Slice = { cut: number; sourceHeight?: number }
 type Edited = { section: Slice; contours: Placement['contours']; frame?: RimFrame }
 const standardCut: Slice = { cut: 0.0508 }
 type Draft = {
-  reference?: boolean; scan: LiveScan; files: File[]; choices: Placement[]
+  reference?: boolean; example?: boolean; scan: LiveScan; files: File[]; choices: Placement[]
   triangles: (toKey?: number[]) => Float32Array
 }
 export type OnLayout = (s: SessionThing, step: StepId | null, scan: LiveScan) => Promise<unknown>
-
-function example() {
-  // Open-front mock room with a short alcove. Run it through the real OBJ loader.
-  const path = [
-    [-2, 2.4],
-    [-2, 0],
-    [2, 0],
-    [2, 1.45],
-    [1.25, 1.45],
-    [1.25, 2.4],
-  ]
-  const obj = path.flatMap(([x, z]) => ['v ' + x + ' 0 ' + z, 'v ' + x + ' 2.8 ' + z])
-  path.slice(1).forEach((_, i) => obj.push('f ' + [1, 3, 4, 2].map((j) => i * 2 + j).join(' ')))
-  obj.push('f 3 5 7', 'f 3 7 9', 'f 3 9 1', 'f 1 9 11')
-  return new File([obj.join('\n')], 'Example room.obj', { type: 'text/plain' })
-}
 
 function layout(draft: Draft, choice: Placement | undefined, stock: TapeStock, manual?: string, section: Slice = standardCut) {
   const profile = manual ?? (choice?.keyFit ? 'rim' : 'wall')
@@ -81,17 +80,24 @@ function layout(draft: Draft, choice: Placement | undefined, stock: TapeStock, m
   return s
 }
 
-const labels = ['Scan', 'Tape', 'Review']
+const labels = ['Import', 'Tape', 'Camera']
 export default function Setup({ onNew, onLayout }: { onNew: (profile: string) => void; onLayout: OnLayout }) {
+  const language = locale()
   const [units] = useState(() => regionalUnits())
-  const length = (m: number) => measure(m, units)
+  const length = (m: number) => displayMeasure(measure(m, units))
   const [page, go] = useState(0)
-  const stepMotion = useStepMotion(page, true)
-  const railMotion = useRailMotion(page)
+  useBrowserLayoutEffect(setupMounted, [])
+  const [phone,setPhone] = useState(()=>matchMedia('(pointer: coarse), (max-width: 760px)').matches)
+  useEffect(()=>{
+    const device=matchMedia('(pointer: coarse), (max-width: 760px)')
+    const resized=()=>setPhone(device.matches)
+    device.addEventListener('change',resized)
+    return ()=>device.removeEventListener('change',resized)
+  },[])
   const [draft, setDraft] = useState<Draft>()
   const [which, choose] = useState(0)
-  const [stock, pick] = useState(() => stockById('gaffer-black-48'))
-  const [custom, setCustom] = useState<TapeStock>()
+  const [stock, pick] = useState(lastRoll)
+  const [custom, setCustom] = useState<TapeStock | undefined>(() => stock.family === 'Measured' ? stock : undefined)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [sheet, setSheet] = useState(false)
@@ -99,12 +105,20 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const [tag, setTag] = useState(() => String(unitValue(.15, units)))
   const [focus, setFocus] = useState(-1)
   const [omit, setOmit] = useState<number[]>([])
-  const [confirmed, setConfirmed] = useState(false)
+  const [contact,trace]=useState(false)
+  const [adjustments,setSides]=useState<Record<number,LaneSide>>({})
+  const [paired,pair]=useState<SourceComparison>()
+  const [deliberate,decide]=useState(false)
+  const [technical,inspect]=useState(false)
+  const [metric,trustUnits]=useState(false)
+  const second=useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const worker = useRef<Worker>()
   const mounted = useRef(false)
   const title = useRef<HTMLHeadingElement>(null)
   const [edit, revise] = useState<Edited>()
+  const [corrected, correct] = useState<ReturnType<typeof scaleSection>>()
+  const [failedScale, rejectScale] = useState<SourceDimensions>()
   const [known, setKnown] = useState('')
   const [source, setSource] = useState('')
   const [cut, setCut] = useState(() => String(unitValue(standardCut.cut, units)))
@@ -112,7 +126,32 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const [history, remember] = useState<{ edit?: Edited; omit: number[]; focus: number }>()
   const [dragged, dragging] = useState(false)
   const original = draft?.choices[which]
-  const choice = useMemo(() => original && edit ? { ...original, ...edit.frame, contours: edit.contours } : original, [original, edit])
+  const review=edit?undefined:original?.source
+  const unscaled = useMemo(() => original && edit ? { ...original, source:undefined, ...edit.frame, contours: edit.contours }
+    : contact && original?.source?.contact ? {...original,contours:original.source.contact} : original, [original,edit,contact])
+  const choice = corrected ?? unscaled
+  const alternatives = original?.source?.alternatives
+  const unresolved=!!alternatives?.length && !deliberate
+  const scaleUnknown=!!original?.source?.unitless && !metric && !choice?.keyFit?.calibration
+  const uncertain=Array.from(new Set([...(review?.unstable??[]),...(paired?.different??[])]))
+  const missingFloor=!!original?.source?.floorMissing
+  const spread = choice ? floorVariation(choice) : 0
+  const warn=missingFloor||original?.source?.floorUncertain||spread>limit||!!uncertain.length||comparisonNeedsReview(paired) || !!edit && !!original?.source?.unstable.length
+  // A measurement belongs to these exact section vertices. Recutting, changing
+  // references or omitting lines must never relabel old measurements.
+  // An inferred contact at the base of a wall is at a different height.
+  // Keep the measurement drawing on the actual slice even in Trace the base.
+  const measuredSection = edit?.contours ?? original?.contours
+  const checkedLines = useMemo(() => measuredSection?.filter((_,i) => !omit.includes(i)) ?? [], [measuredSection, omit])
+  const suggestedCheck = useMemo<SourceDimensions | undefined>(() => {
+    const points = suggestTriangle(checkedLines)
+    if (points) return { points, measured: [null,null,null] }
+  }, [checkedLines])
+  const [reading, setReading] = useState<{lines: typeof checkedLines; value: SourceDimensions; invalid: boolean}>()
+  const current = reading?.lines === checkedLines ? reading : undefined
+  const check = current?.value ?? suggestedCheck
+  const evidence = !corrected && (current?.invalid || check?.measured.some(m => m != null)) ? check : undefined
+  const dimensionNote = dimensionWarning(evidence)
   const applied = edit?.section ?? standardCut
   const desired = { sourceHeight: source === '' ? undefined : metres(+source, units), cut: metres(+cut, units) }
   const calibration = choice?.keyFit?.calibration
@@ -124,7 +163,25 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const differs = (input: string, value?: number) =>
     input === '' ? value != null : value == null || Math.abs(metres(+input, units) - value) > 1e-9
   const pending = differs(known, calibration?.diameter) || differs(cut, applied.cut) || differs(source, applied.sourceHeight)
+  const canScale = !busy && !pending && !unresolved && !scaleUnknown && !missingFloor &&
+    !corrected && !calibration && !contact && !paired
+  function adjustScale() {
+    if (!canScale || !draft || !unscaled || !evidence) return
+    // Always intersect the original mesh at the physical height. Neither
+    // the transform nor user edits change if the new cut is ambiguous.
+    try {
+      const next = scaleSection(unscaled, applied.cut, evidence, draft.triangles, applied.sourceHeight)
+      if (next) {
+        rejectScale(undefined)
+        correct(next)
+        return
+      }
+    } catch { /* Keep the original model and show the recovery action below. */ }
+    rejectScale(evidence)
+  }
   function restore(section?: Edited) {
+    correct(undefined)
+    rejectScale(undefined)
     revise(section)
     setKnown(fieldValue(section?.frame?.keyFit.calibration?.diameter))
     setSource(fieldValue(section?.section.sourceHeight))
@@ -132,41 +189,63 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     setCutError('')
   }
   function resetReview() {
+    trace(false);setSides({});pair(undefined);decide(false);trustUnits(false)
     restore()
     remember(undefined)
     setFocus(-1)
     setOmit([])
     setHeight('')
-    setConfirmed(false)
+
   }
   const rim = !!choice?.keyFit
   const clearance = rim ? diameter / 2 + stock.width : 18 * INCH
   const suggested = (rim ? Math.max(61, Math.ceil(clearance / INCH + 2)) : 48) * INCH
-  const centre = height === '' ? suggested : metres(+height, units)
+  const center = height === '' ? suggested : metres(+height, units)
   // Preserve the precise print size when its inch equivalent is rounded in the input.
   const tagSize = [.05, .15, .3].find(m => unitValue(m, units) === +tag) ?? metres(+tag, units)
-  const valid = tagSize >= .05 && tagSize <= .3 && centre > clearance && centre < 500 * INCH
+  const valid = tagSize >= .05 && tagSize <= .3 && center > clearance && center < 500 * INCH
   const job = useMemo(() => {
     if (!draft || !choice) return
     const s = layout(draft, choice, stock, undefined, applied)
     if (valid) {
-      setFloor(s, centre)
+      setFloor(s, center)
       resetStartTags(s, tagSize)
     }
+    const meta=s.features.twin.properties.scans[0]
+    if (corrected) {
+      meta.sourceScale = corrected.sourceScale
+      meta.reviewNote = scaleNotice
+    }
+    if(contact && meta.section)meta.section={...meta.section,contact:true}
+    s.features.layout.properties.lines.forEach((l,i)=>{if(adjustments[i])l.lane={side:adjustments[i]}})
+    if(warn || !corrected && (contact || edit || original?.source?.unitless)) {
+      meta.reviewNote=missingFloor?'Source floor missing. Preview only.':
+        warn?'The original floor or edges need a separate check. Preview only.':
+        contact?'Includes inferred floor contacts. Check these edges before taping.':
+        'Check the source scale and floor independently before taping.'
+    }
     return s
-  }, [draft, choice, stock, centre, tagSize, valid, applied])
+  }, [draft, choice, stock, center, tagSize, valid, applied,adjustments,contact,missingFloor,warn,edit,original,corrected])
   useEffect(() => {
     mounted.current = true
+    // A reader can choose the same local demo as the button below. Consume
+    // the flag once, leaving the user's language and normal #start intact.
+    const url = new URL(location.href)
+    if (url.hash === '#start' && url.searchParams.get('example') === 'room') {
+      url.searchParams.delete('example')
+      window.history.replaceState(window.history.state, '', url)
+      void read([exampleRoomFile()], false, false, true)
+    }
     return () => {
       mounted.current = false
       worker.current?.terminate()
     }
   }, [])
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     title.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
-    document.title = 'retwin · ' + labels[page]
-  }, [page])
+    document.title = 'retwin · ' + t(labels[page])
+  }, [page, language])
 
   async function openReference() {
     setBusy('Opening reference room…')
@@ -181,18 +260,18 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     }
   }
 
-  async function read(selected: File[], reference = false) {
+  async function read(selected: File[], reference = false, compare = false, example=false) {
     if (!selected.length || busy) return
     setBusy('Reading the scan on this device…')
-    setDraft(undefined)
-    choose(0)
-    resetReview()
+    if(!compare){setDraft(undefined);choose(0);resetReview();inspect(false)}
     setError('')
     try {
       // Opening the form needs neither Three nor a file parser.
       const { unpackScan, loadScanFiles, meshSamples, trianglesInFrame } = await import('../lib/loaders')
       if (!mounted.current) return
-      const files = await unpackScan(selected)
+      const files = await normalizeSourceFiles(await unpackScan(selected))
+      const obj=files.find(f=>/\.obj$/i.test(f.name))
+      const header=await obj?.slice(0,8192).text()
       if (files.filter((f) => /\.(glb|gltf|obj)$/i.test(f.name)).length !== 1)
         throw new Error('Open one scan at a time. Include its materials and textures.')
       const loaded = await loadScanFiles(files)
@@ -206,7 +285,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
       }
       const scan = { meta, object: loaded.object }
       const triangles = (toKey?: number[]) => trianglesInFrame(loaded.object, toKey)
-      setDraft({ files, scan, triangles, choices: [] })
+      if(!compare)setDraft({ files, scan, triangles, choices: [], reference, example })
       setBusy('Finding the floor and checking the walls…')
       await new Promise((r) => setTimeout(r, 30))
       if (!mounted.current) return
@@ -217,14 +296,19 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         worker.current = w
         w.onmessage = ({ data }) => (data.error ? reject(new Error(data.error)) : resolve(data.placements))
         w.onerror = () => reject(new Error('Analysis stopped. Try a smaller scan or use Advanced settings.'))
-        w.postMessage({ pos, mesh }, [pos.buffer, ...(mesh ? [mesh.P.buffer, mesh.N.buffer, mesh.A.buffer, mesh.L.buffer] : [])])
+        w.postMessage({ pos, mesh, header, format:obj&&!example?"obj":undefined }, [pos.buffer, ...(mesh ? [mesh.P.buffer, mesh.N.buffer, mesh.A.buffer, mesh.L.buffer] : [])])
       })
+      if(compare && choice){
+        const results=choices.map(c=>compareSources(choice,c)).filter(r=>r.aligned).sort((a,b)=>b.agreement-a.agreement)
+        pair(results[0]??{aligned:false,agreement:0,different:[],other:[]})
+        return
+      }
       if (!choices.length)
         throw new Error(
           'No reliable floor outline. Use a room scan that includes the floor and walls, or align this scan manually in Advanced settings.',
         )
-      setDraft({ files, scan, triangles, choices, reference })
-      go(1)
+      setDraft({ files, scan, triangles, choices, reference, example })
+      go(2)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The scan could not be opened.')
     } finally {
@@ -249,94 +333,144 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     // Always recut from the file. Clearing the diameter restores its native frame.
     const meta = frame ?? original!
     const shopY = -job.features.site.properties.floorToCenter
-    const level = sourceLevel({ ...meta, section: desired }, shopY)
-    if (level == null) return
-    const contours = floorContours(draft.triangles(meta.toKey), level, shopY, desired.cut)
+    const contours = recutSource({ ...original!, ...meta }, desired, shopY, draft.triangles)
     if (!contours.length) {
       setCutError('No lines cross that height. Try a lower cut or keep the current plan.')
       return
     }
     remember({ edit, omit, focus })
+    trace(false);setSides({});pair(undefined)
     revise({ section: desired, contours, frame })
     setFocus(-1)
     setOmit([])
-    setConfirmed(false)
+
     setCutError('')
   }
 
-  async function finish(manual?: string) {
-    if (!draft || busy) return
-    const s = manual ? layout(draft, undefined, stock, manual) : job && structuredClone(job)
-    if (!s) return
-    if (!manual) {
-      const lines = s.features.layout.properties.lines.filter((_, i) => !omit.includes(i))
-      // Keep numbering identical in the plan, lines dialog, backups and field sheet.
-      lines.forEach((line,i) => { line.label = draft.scan.meta.name + ' · ' + (i + 1) })
-      s.features.layout.properties.lines = lines
+  // The camera, transfer and workspace must use exactly the same filtered
+  // geometry, including any user exclusions. Never give an edited copy the
+  // blob or write identity of a snapshot that may already be saved.
+  const ready=useMemo(()=>{
+    if (!job || !draft || pending || unresolved || scaleUnknown || !valid) return
+    const s=structuredClone(job)
+    const lines=s.features.layout.properties.lines.filter((_,i)=>!omit.includes(i))
+    if (!lines.length) return
+    lines.forEach((line,i)=>{line.label=draft.scan.meta.name+' · '+(i+1)})
+    s.features.layout.properties.lines=lines
+    const scan = s.features.twin.properties.scans[0]
+    if (evidence) {
+      scan.sourceDimensions = structuredClone(evidence)
+      scan.reviewNote = sourceWarning(evidence, scan.reviewNote)
     }
+    s.thingId=s.policyId=uid('retwin:')
+    for (const blob of s.features.twin.properties.scans[0].blobs) blob.id=uid('blob-')
+    return s
+  },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence])
+  const [downloaded,setDownloaded]=useState('')
+  const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
+  function keep(s: SessionThing, files: File[]) {
+    const previous=saving.current.get(s)
+    if (previous) return previous
+    rememberRoll(stock)
+    const task=saveLayout(s,files).catch(error=>{
+      saving.current.delete(s)
+      throw error
+    })
+    saving.current.set(s,task)
+    return task
+  }
+  function openingCamera(){
+    if(!ready||!draft)return
+    // Keep user activation for WebXR / Quick Look. Saving must not delay launch.
+    void keep(ready,draft.files).catch(e=>{ if(mounted.current)setError(storageErrorMessage(e)) })
+  }
+  async function finish(manual?: string, send=false) {
+    if (!draft || busy) return
+    const s=manual?layout(draft,undefined,stock,manual):ready
+    if (!s) return
     setBusy('Saving the layout…')
     setError('')
     try {
-      await saveLayout(s, draft.files)
-      if (mounted.current) await onLayout(s, manual ? 'twin' : null, { ...draft.scan, meta: s.features.twin.properties.scans[0] })
-    } catch (e) {
-      setError(storageErrorMessage(e))
-    } finally {
-      setBusy('')
-    }
+      await keep(s,draft.files)
+      if (!mounted.current) return
+      if (send) {
+        try {
+          downloadFile(phonePlan(s))
+          setDownloaded(s.thingId)
+        } catch {setError('The export failed. Check the download settings and try again.')}
+        return
+      }
+      await onLayout(s,manual?'twin':null,{...draft.scan,meta:s.features.twin.properties.scans[0]})
+    } catch(e) { setError(storageErrorMessage(e)) }
+    finally { setBusy('') }
   }
   function select(s: TapeStock) {
     if (s.family === 'Measured') setCustom(s)
     pick(s)
-    setConfirmed(false)
+
   }
 
+  function chooseReference(index:number) {
+    if(busy||pending)return
+    if(which!==index){choose(index);resetReview()}
+    decide(true)
+  }
+  function changeContact() { trace(!contact);pair(undefined);setFocus(review?.contactRuns[0]??-1) }
+  function nextConcern(){
+    const candidates=uncertain.length?uncertain:review?.secondary??[]
+    setFocus(candidates[(candidates.indexOf(focus)+1)%candidates.length]??-1)
+  }
   const manual = (
     <details className="setup-advanced">
       <summary>
-        <SettingsAdjust /> Advanced settings
+        <SettingsAdjust /> {t('Advanced settings')}
       </summary>
       {page === 0 && <>
-        <p>Test the importer with a dimensioned 3D model. The rim is {length(84 * INCH)} across and the room is {unitValue(120 * INCH, units)} × {length(96 * INCH)}.</p>
-        <div><button disabled={!!busy} onClick={() => void openReference()}>Check a reference model</button>
-          <a href="./reference-room.glb" download>Download GLB</a></div>
+        <p>{t('Test the importer with a dimensioned 3D model. The rim is {rim} across and the room is {width} × {depth}.', {rim: length(84 * INCH), width: formatNumber(unitValue(120 * INCH, units)), depth: length(96 * INCH)})}</p>
+        <div><button disabled={!!busy} onClick={() => void openReference()}>{t('Check a reference model')}</button>
+          <a href="./reference-room.glb" download>{t('Download GLB')}</a></div>
       </>}
+      {page===2&&<div><button onClick={()=>inspect(!technical)}>{technical?t('Show twin'):t('Open drawing')}</button>
+        {original?.source?.unitless&&<label><input type="checkbox" checked={metric} onChange={e=>trustUnits(e.target.checked)}/> {t('I know this OBJ was exported in meters')}</label>}
+      </div>}
       {page === 2 && draft && draft.choices.length > 1 && (
         <label>
-          Reference in the scan
+          {t('Reference in the scan')}
           <select
             className="field-input"
             value={which}
             onChange={(e) => {
-              choose(+e.target.value)
-              resetReview()
+              chooseReference(+e.target.value)
             }}
           >
             {draft.choices.map((item, i) => (
               <option key={i} value={i}>
-                {i + 1} · {item.wallFit ? 'Wall · ' + length(item.wallFit.span) : 'Circular rim · ' + length(2 * (item.keyFit?.radius ?? 0))}
+                {i + 1} · {item.wallFit ? t('Wall') + ' · ' + length(item.wallFit.span) : t('Circular rim') + ' · ' + length(2 * (item.keyFit?.radius ?? 0))}
               </option>
             ))}
           </select>
         </label>
       )}
       <p>
-        {draft ? 'Open this scan for manual alignment. This starts a new plan.' : 'Choose a key manually, or practise without a scan.'}
+        {draft ? t('Open this scan for manual alignment. This starts a new plan.') : t('Choose a key manually, or practice without a scan.')}
       </p>
       <div>
         {['wall', 'rim', 'mba-bezel', ...(draft ? [] : ['tutorial'])].map((id, i) => (
           <button key={id} disabled={!!busy} onClick={() => (draft ? void finish(id) : onNew(id))}>
-            {['Straight wall', 'Circular rim', 'MBA preset', 'Practice square'][i]}
+            {[t('Straight wall'), t('Circular rim'), t('MBA preset'), t('Practice square')][i]}
           </button>
         ))}
       </div>
     </details>
   )
 
+  // Only built-in files have localized display names. Leave imported names and project identifiers intact.
+  const scanName = draft?.example ? t('Example room') : draft?.reference ? t('Reference room') : draft?.scan.meta.name ?? ''
   const showDrawing = page === 2 && !!job && !!choice
   // Leave every contour visible initially. A short return may be intentional.
   const short = choice?.contours.flatMap((p, i) => lineLength(p) < .3048 && !omit.includes(i) ? [i] : []) ?? []
   return (
+    <PageTurn scope="setup" scene={page === 0 ? 'import' : page === 1 ? 'tape' : technical ? 'drawing' : 'twin'}>
     <div className="setup" data-drag={dragged || undefined}
       onDragOver={e => {
         if (page === 0 && e.dataTransfer.types.includes('Files')) { e.preventDefault(); dragging(true) }
@@ -347,26 +481,19 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         dragging(false)
         if (page === 0) void read(Array.from(e.dataTransfer.files))
       }}>
-      <ol className="setup-track">
-        {labels.map((l, i) => (
-          <li key={l} data-complete={i < page || undefined} aria-current={page === i ? 'step' : undefined}>
-            {i === 0 && <m.span aria-hidden className="step-cursor" {...railMotion} />}
-            <button disabled={!!busy || i === page || (i > page && !choice)} onClick={() => go(i)}>
-              <span className="num">0{i + 1}</span>
-              {l}
-            </button>
-          </li>
-        ))}
-      </ol>
-      <m.div key={page} {...stepMotion} className={'setup-body page-' + page}>
+      <div className="setup-track sp-file" aria-live="polite">
+        {page>0&&draft?<><span>{scanName}</span>
+          <button disabled={!!busy} onClick={()=>go(0)}>{t('Change scan')}</button></>:<span>{t('Import')}</span>}
+      </div>
+      <div key={page} className={'setup-body page-' + page}>
         <section className="setup-copy">
           <h1 tabIndex={-1} ref={title}>
-            {['Bring in a scan.', 'Match your tape.', 'Check the plan.'][page]}
+            {[t('Bring in a scan.'), t('Match your tape.'), unresolved?t('Which edge?'):phone?t('See it at full scale.'):t('Take it to the room.')][page]}
           </h1>
           {page === 0 && (
             <>
               <p className="lead">
-                Retwin finds a reference in the scan and traces the floor outline. Your files stay on this device.
+                {t('Retwin finds the floor and traces the edges you can tape. Your files stay on this device.')}
               </p>
               <input
                 hidden
@@ -381,47 +508,99 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
               />
               <div className="launch-actions">
                 <Mitre disabled={!!busy} onClick={() => input.current?.click()}>
-                  {draft ? 'Change scan' : 'Open scan'} <FolderOpen />
+                  {draft ? t('Change scan') : t('Open scan')} <FolderOpen />
                 </Mitre>
-                <Mitre secondary disabled={!!busy} onClick={() => (choice ? go(1) : void read([example()]))}>
-                  {choice ? 'Continue' : 'Try an example'} <ChevronRight />
+                <Mitre secondary disabled={!!busy} onClick={() => (choice ? go(2) : void read([exampleRoomFile()],false,false,true))}>
+                  {choice ? t('Show twin') : t('Try an example')} <ChevronRight />
                 </Mitre>
               </div>
-              <p className="setup-meta">GLB, glTF, OBJ or a ZIP with one GLB · Metres, Y up</p>
+              <p className="setup-meta">{t('GLB, glTF, OBJ or a ZIP with one GLB')}</p>
               {draft && (
                 <p className="setup-name">
-                  {draft.scan.meta.name} · {draft.scan.meta.triangles.toLocaleString()} triangles
+                  {scanName}
                 </p>
               )}
             </>
           )}
           {page === 1 && (
             <>
-              <p className="lead">Choose the model on your roll, then match its width and color.</p>
-              <TapeControls stock={stock} custom={custom} units={units} onChange={select} />
+              <p className="lead">{t('Choose the model on your roll, then match its width and color.')}</p>
+              <TapeControls scan stock={stock} custom={custom} units={units} onChange={select} />
               {modelOptions(stock).some(c => c.colorName === 'Transparent' && c.width === nominalStock(stock)?.width) ? (
                 <p className="callout" data-tone={stock.colorName === 'Transparent' ? undefined : 'info'}>
-                  Clear vinyl works for floor layouts. Choose an opaque color for wall alignment.
+                  {t('Clear vinyl works for floor layouts. Choose an opaque color for wall alignment.')}
                 </p>
               ) : !stock.uses.includes('key') && (
                 <p className="callout">
-                  One roll sets both the wall and floor tape. For reliable alignment, select wide tape that contrasts with the wall.
+                  {t('One roll sets both the wall and floor tape. For reliable alignment, select wide tape that contrasts with the wall.')}
                 </p>
               )}
             </>
           )}
           {page === 2 && job && choice && (
             <>
-              <p className="lead">Check the outline at full scale. After saving, choose Place in room to position it on any level floor.</p>
+              <div className="sp-review">
+                <p className="lead">{unresolved?t('Tap the edge to follow. Blue shows the current choice.'):t('Tap a line to adjust the tape.')}</p>
+                {!!alternatives?.length && <div className="sp-choices">
+                  {[which,...alternatives].sort((a,b)=>a-b).map((i)=>{
+                    const item=draft!.choices[i]
+                    const name=item.wallFit?t('Wall'):item.edge==='face'?t('Outer face'):t('Rim')
+                    return <button key={i} aria-pressed={i===which} disabled={!!busy} onClick={()=>chooseReference(i)}>
+                      {name} {i===which?(unresolved?t('· Use this'):t('· Selected')):''}</button>
+                  })}
+                </div>}
+                {scaleUnknown&&<p className="sp-notice" role="alert">{t('This OBJ has no scale. Use a model with units or confirm meters in Advanced settings.')}</p>}
+                {(warn||paired)&&<div className="sp-notice" role="status">
+                  {missingFloor?t('The source floor is missing. Include the wall and floor in another scan.'):
+                   paired&&!paired.aligned?t('No common reference found. Try another view of this same space.'):
+                   paired&&(paired.floorDifference??0)>limit?t('These scans disagree on the floor. Capture the base from another angle.'):
+                   paired?.different.length?t('The two scans differ. Check the highlighted edges against the original room.'):
+                   uncertain.length?t('Check the amber edges. Their position changes with the source floor.'):
+                   paired?.other.length?t('The other scan includes different edges. Check the original twin.'):
+                   warn?t('The original floor or edges need a separate check. Preview only.'):t('The visible edges agree across the scans. This does not verify scale.')}
+                  {spread > limit && <p>
+                    {t('Floor heights vary by {spread} across the middle 80% of nearby surfaces. Check the cut on the model.', {spread: length(spread)})}
+                  </p>}
+                  {paired?.aligned && <ComparisonGaps comparison={paired} units={units} />}
+                  {!!uncertain.length&&<button onClick={nextConcern}>{t('Inspect edge')}</button>}
+                </div>}
+                {focus>=0&&<EdgeTools side={adjustments[focus]} excluded={omit.includes(focus)}
+                  onClose={()=>setFocus(-1)} onEdge={side=>setSides({...adjustments,[focus]:side})}
+                  toggle={()=>setOmit(omit.includes(focus)?omit.filter(i=>i!==focus):[...omit,focus])}/>}
+                <button className="sp-roll" onClick={()=>go(1)} disabled={!!busy}>
+                  <TapePreview stock={stock} units={units}/><span><small>{t('Tape')}</small>{rollColor(stock)} · {t(stock.family)}</span><ChevronRight/>
+                </button>
+                <div className="sp-links">
+                  {!corrected && !!review?.contactRuns.length&&<button aria-pressed={contact} onClick={changeContact} disabled={!!busy}>{contact?t('Restore section'):t('Trace the base')}</button>}
+                  {!!review?.secondary.length&&!uncertain.length&&<button onClick={nextConcern}>{t('Inspect loose objects')}</button>}
+                  {!!omit.length&&<button onClick={()=>setOmit([])}>{t('Restore hidden tape')}</button>}
+                  {!edit&&!corrected&&<button disabled={!!busy} onClick={()=>second.current?.click()}>{t('Compare another scan')}</button>}
+                  {paired&&<button onClick={()=>pair(undefined)}>{t('Clear comparison')}</button>}
+                  <input type="file" accept=".glb,.gltf,.obj,.zip,.bin,.jpg,.png,.mtl" multiple hidden ref={second}
+                    onChange={e=>{void read(Array.from(e.target.files??[]),false,true);e.target.value=''}}/>
+                </div>
+                {corrected ? <div className="source-scale">
+                  <p role="status" className="sp-notice">{t(scaleNotice)}</p>
+                  <ScaleReceipt scale={corrected.sourceScale} units={units} />
+                  <button type="button" className="sp-link" onClick={() => correct(undefined)}>{t('Restore file scale')}</button>
+                </div> : check && <SourceCheck lines={checkedLines} units={units} data={check} cut={applied.cut}
+                  adjust={canScale ? adjustScale : undefined} rejected={failedScale === check}
+                  onChange={(value,invalid) => setReading({lines:checkedLines,value,invalid})} />}
+                {dimensionNote && <p role="status" className="sp-notice source-caution">{t(dimensionNote)}</p>}
+                {contact&&<p role="status">{t('Showing inferred base edges where nearby surfaces support them. Check before taping.')}</p>}
+                {draft?.reference && !technical && <p className="sp-check">{t('Reference room')} · {audit&&!omit.length&&!contact&&audit.worst<.0001?t('Matches the drawing at the sampled corners.'):t('Open the drawing to inspect changes.')}</p>}
+              </div>
+              <details className="sp-detail" open={pending || !valid || undefined}>
+              <summary>{t('Measurements and printed references')}</summary>
               <details className="section-options" open={!valid || undefined}>
-              <summary>Advanced · Printed wall reference</summary>
+              <summary>{t('Advanced · Printed wall reference')}</summary>
               <p className="setup-guide">{rim
-                  ? 'In the new room, tape a circle measuring ' + length(diameter) + ' across its inside edges.'
-                  : 'In the new room, tape a level square measuring ' + length(36 * INCH) + ' across its outside edges. Centre it above the blue wall mark.'}</p>
-              <p className="setup-guide">Place tag 0 above the tape and tag 1 to the right. Leave a {length(.05)} gap at each edge.</p>
+                  ? t('In the new room, tape a circle measuring {size} across its inside edges.', {size: length(diameter)})
+                  : t('In the new room, tape a level square measuring {size} across its outside edges. Center it above the blue wall mark.', {size: length(36 * INCH)})}</p>
+              <p className="setup-guide">{t('Place tag 0 above the tape and tag 1 to the right. Leave a {gap} gap at each edge.', {gap: length(.05)})}</p>
               <div className="setup-measure">
                 <label>
-                  Shop floor to centre · {units}
+                  {t('Shop floor to center')} · {units}
                   <input
                     type="number"
                     step="any"
@@ -430,12 +609,12 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                     placeholder={String(unitValue(suggested, units))}
                     onChange={(e) => {
                       setHeight(e.target.value)
-                      setConfirmed(false)
+
                     }}
                   />
                 </label>
                 <label>
-                  Tag square · {units}
+                  {t('Tag square')} · {units}
                   <input
                     type="number"
                     step="any"
@@ -443,82 +622,78 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                     value={tag}
                     onChange={(e) => {
                       setTag(e.target.value)
-                      setConfirmed(false)
+
                     }}
                   />
                 </label>
               </div>
-              <p className="setup-meta">{height === '' ? 'Default height ' + length(centre) + '. ' : ''}Measure the printed black square.</p>
+              <p className="setup-meta">{height === '' ? t('Default height {height}.', {height: length(center)}) + ' ' : ''}{t('Measure the printed black square.')}</p>
               <Mitre secondary disabled={!!busy || !valid} onClick={() => setSheet(true)}>
-                <Printer /> Print tags
+                <Printer /> {t('Print tags')}
               </Mitre>
               </details>
               <details className="section-options cut-options" open={pending || undefined} onToggle={e => {
                 if (pending && !e.currentTarget.open) e.currentTarget.open = true
               }}>
-                <summary>{rim ? 'Scale, floor and cut' : 'Section height'} <span className="num">
-                  {rim && (applied.sourceHeight != null ? length(applied.sourceHeight) + ' measured' :
-                    length(-choice.keyFit!.floorY!) + ' est.')}
+                <summary>{rim ? t('Scale, floor and cut') : t('Section height')} <span className="num">
+                  {rim && (applied.sourceHeight != null ? t('{length} measured', {length: length(applied.sourceHeight)}) :
+                    t('{length} est.', {length: length(-choice.keyFit!.floorY!)}))}
                   {!rim && length(applied.cut)}
                 </span></summary>
+                {corrected ? <p className="setup-meta">{t('Restore file scale before changing the section.')}</p> : <>
                 {face && <div className="face-size">
-                  <label>Known face diameter · {units}
-                    <input type="number" min="0" step="any" className="field-input num" value={known} placeholder="Use file scale"
+                  <label>{t('Known face diameter')} · {units}
+                    <input type="number" min="0" step="any" className="field-input num" value={known} placeholder={t('Use file scale')}
                       onChange={e => { setKnown(e.target.value); setCutError('') }} />
                   </label>
-                  <p className="setup-meta">Face edge Ø {length(2 * face.keyFit.radius!)} · Fit residual {length(face.keyFit.rmsM)}.
-                    {' '}Only enter a dimension for this exact circular face from a drawing or measurement. This scales the whole model and sets the shop circle.</p>
+                  <p className="setup-meta">{t('Face edge Ø {diameter} · Fit residual {residual}.', {diameter: length(2 * face.keyFit.radius!), residual: length(face.keyFit.rmsM)})}
+                    {' '}{t('Only enter a dimension for this exact circular face from a drawing or measurement. This scales the whole model and sets the shop circle.')}</p>
                 </div>}
-                <p className="setup-meta">{rim && 'Measure straight down from the original rim centre to its floor. Leave blank to use the scan estimate. '}The cut traces the walls at this height above the source floor.</p>
+                <p className="setup-meta">{rim && t('Measure straight down from the original rim center to its floor. Leave blank to use the scan estimate.') + ' '}{t('The cut traces the walls at this height above the source floor.')}</p>
                 <div className="setup-measure">
-                  {rim && <label>Source height · {units}
+                  {rim && <label>{t('Source height')} · {units}
                     <input type="number" min="0" step="any" className="field-input num" value={source}
                       placeholder={String(unitValue(-choice.keyFit!.floorY!, units))} onChange={e => { setSource(e.target.value); setCutError('') }} />
                   </label>}
-                  <label>Cut height · {units}
+                  <label>{t('Cut height')} · {units}
                     <input type="number" min="0" step="any" className="field-input num" value={cut}
                       onChange={e => { setCut(e.target.value); setCutError('') }} />
                   </label>
                 </div>
+                </>}
                 {pending && <div className="section-apply">
-                  <button disabled={!!busy} onClick={recut}>Update outline</button>
-                  <button onClick={() => restore(edit)}>Keep current</button>
+                  <button disabled={!!busy} onClick={recut}>{t('Update outline')}</button>
+                  <button onClick={() => restore(edit)}>{t('Keep current')}</button>
                 </div>}
-                {pending && !!omit.length && <p className="setup-meta">Updating the outline starts with all new lines included.</p>}
+                {pending && !!omit.length && <p className="setup-meta">{t('Updating the outline starts with all new lines included.')}</p>}
                 {!pending && draft && <CutSensitivity units={units} triangles={draft.triangles} choice={choice} section={applied} omit={omit} />}
-                {cutError && <p role="alert">{cutError}</p>}
+                {cutError && <p role="alert">{t(cutError)}</p>}
               </details>
-              {history && !pending && <div className="section-revert" role="status">Outline updated.
+              {history && !pending && !corrected && <div className="section-revert" role="status">{t('Outline updated.')}
                 <button onClick={() => {
                   restore(history.edit); setOmit(history.omit); setFocus(history.focus)
-                  setConfirmed(false); remember(undefined)
-                }}>Undo cut</button>
+              ; remember(undefined)
+                }}>{t('Undo cut')}</button>
               </div>}
-              {!valid && <p role="alert">Keep the full shape above the floor. Use tag sizes from {unitValue(.05, units)} to {length(.3)}.</p>}
+              {!valid && <p role="alert">{t('Keep the full shape above the floor. Use tag sizes from {min} to {max}.', {min: formatNumber(unitValue(.05, units)), max: length(.3)})}</p>}
               {choice.warning && (
                 <div className="setup-warning">
                   <p>{calibration
-                    ? 'Face scaled from ' + length(calibration.rawDiameter) + ' to ' + length(diameter) + '. Check another span before taping.'
-                    : choice.warning}</p>
-                  {(choice.keyFit?.floorSpread ?? 0) > .00635 && <p>
-                    Floor heights vary by {length(choice.keyFit!.floorSpread!)} across the middle 80% of nearby surfaces. Check the cut on the model.
-                  </p>}
-                  <label>
-                    <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I checked the
-                    dimensions and orientation.
-                  </label>
+                    ? t('Face scaled from {raw} to {size}. Check another span before taping.', {raw: length(calibration.rawDiameter), size: length(diameter)})
+                    : choice.warning.match(/.*?\.(?=\s|$)|.+$/g)?.map(sentence => t(sentence.trim())).join(' ')}</p>
                 </div>
               )}
+              </details>
             </>
           )}
           {busy && (
             <p role="status" className="setup-busy">
-              {busy}
+              {t(busy)}
             </p>
           )}
           {error && (
             <p role="alert" className="callout mt-3" data-tone="bad">
-              {error}
+              {t(error)}
             </p>
           )}
           {page !== 1 && !busy && manual}
@@ -529,12 +704,12 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
             disabled={!!busy}
             onClick={() => input.current?.click()}
           >
-            {choice && draft ? <span className="ready-model">{draft.scan.meta.name} is ready. Continue to match your tape.</span> : <SectionDrawing />}
+            {choice && draft ? <span className="ready-model">{t('{name} is ready.',{name:scanName})}</span> : <SectionDrawing />}
             <span>
-              {busy ? 'Analysing locally…' : dragged ? 'Release to open' : (
+              {busy ? t('Analyzing locally…') : dragged ? t('Release to open') : (
                 <>
-                  <span className="desk-only">Drop a scan here</span>
-                  <span className="phone-only">Choose a scan on this device</span>
+                  <span className="desk-only">{t('Drop a scan here')}</span>
+                  <span className="phone-only">{t('Choose a scan on this device')}</span>
                 </>
               )}
             </span>
@@ -545,41 +720,51 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
             <TapeDisplay stock={stock} units={units} onChange={select} />
           </figure>
         )}
-        {showDrawing && draft && (
+        {showDrawing && draft && !technical && (
+          <div className="sp-scene">
+            <Suspense fallback={<p className="sp-fallback">{t('Opening twin…')}</p>}>
+              <SpatialTwin session={job} scan={draft.scan} choices={draft.choices} selected={which}
+                onChoose={chooseReference} focus={focus} onFocus={setFocus} excluded={omit} watch={uncertain}
+                onEdge={focus>=0&&!omit.includes(focus)?side=>setSides({...adjustments,[focus]:side}):undefined}
+                onFallback={()=>inspect(true)}/>
+            </Suspense>
+          </div>
+        )}
+        {showDrawing && draft && technical && (
           <figure className="setup-plan">
             <Drawing key={which} compact session={job} scan={draft.scan} focus={focus} excluded={omit} onFocus={setFocus} />
             <figcaption>
               <strong>{job.attributes.name}</strong>
               <span className="num">
-                {totalLength(choice.contours.reduce((n, p, i) => n + (omit.includes(i) ? 0 : lineLength(p)), 0), units)} total
+                {t('{length} total', {length: displayMeasure(totalLength(choice.contours.reduce((n, p, i) => n + (omit.includes(i) ? 0 : lineLength(p)), 0), units))})}
               </span>
             </figcaption>
             <p>
               {rim
-                ? calibration ? 'Known face Ø ' + length(diameter) + ' · ×' + calibration.scale.toFixed(5) : 'Fitted rim Ø ' + length(choice.keyFit!.radius! * 2)
-                : 'Wall span ' + length(choice.wallFit!.span)}{' '}
-              · {choice.contours.length - omit.length} {choice.contours.length - omit.length === 1 ? 'line' : 'lines'} · Cut at {length(applied.cut)}
+                ? calibration ? t('Known face Ø') + ' ' + length(diameter) + ' · ×' + formatNumber(calibration.scale, 5) : t('Fitted rim Ø') + ' ' + length(choice.keyFit!.radius! * 2)
+                : t('Wall span') + ' ' + length(choice.wallFit!.span * (corrected?.sourceScale.factor ?? 1))}{' '}
+              · {choice.contours.length - omit.length} {t(choice.contours.length - omit.length === 1 ? 'line' : 'lines')} · {t('Cut at {height}', {height: length(applied.cut)})}
             </p>
             {draft.reference && rim && <section className="model-check" role="status">
-              <strong>Reference model · Software check</strong>
+              <strong>{t('Reference model · Software check')}</strong>
               {audit && !omit.length ? <>
-                <span className="num">{unitValue(audit.width, units)} × {length(audit.depth)} · Centre {length(audit.height)} above floor</span>
-                <span>Largest error across 10 corners and the floor height is {audit.worst < .0001 ? '< ' + length(.0001) : length(audit.worst)}.</span>
-              </> : <span>Include both lines and use a cut between 0 and {length(8 * INCH)} to check all corners.</span>}
-              <span>Phone and tape placement still need a field check.</span>
+                <span className="num">{formatNumber(unitValue(audit.width, units))} × {length(audit.depth)} · {t('Center {height} above floor', {height: length(audit.height)})}</span>
+                <span>{t('Largest error across 10 corners and the floor height is {error}.', {error: audit.worst < .0001 ? '< ' + length(.0001) : length(audit.worst)})}</span>
+              </> : <span>{t('Include both lines and use a cut between 0 and {height} to check all corners.', {height: length(8 * INCH)})}</span>}
+              <span>{t('Phone and tape placement still need a field check.')}</span>
             </section>}
             {choice.contours.length > 1 && (
               <section className="inspect-runs">
                 <select
-                  aria-label="Inspect a line"
+                  aria-label={t('Inspect a line')}
                   className="field-input"
                   value={focus}
                   onChange={(e) => setFocus(Number(e.target.value))}
                 >
-                  <option value={-1}>Inspect individual lines</option>
+                  <option value={-1}>{t('Inspect individual lines')}</option>
                   {choice.contours.map((pts, i) => (
                     <option key={i} value={i}>
-                      Line {i + 1} · {length(lineLength(pts))}{omit.includes(i) ? ' · excluded' : ''}
+                      {t('Line {number}', {number: i + 1})} · {length(lineLength(pts))}{omit.includes(i) ? ' · ' + t('excluded') : ''}
                     </option>
                   ))}
                 </select>
@@ -589,61 +774,67 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                       type="checkbox"
                       checked={!omit.includes(focus)}
                       onChange={(e) => {
-                        setConfirmed(false)
+
                         setOmit(e.target.checked ? omit.filter((i) => i !== focus) : [...omit, focus])
                       }}
                     />{' '}
-                    Include in plan
+                    {t('Include in plan')}
                   </label>
                 )}
                 {focus < 0 && short.length > 1 && short.length + omit.length < choice.contours.length && (
-                  <button onClick={() => { setOmit([...omit, ...short]); setConfirmed(false) }}>
-                    Exclude {short.length} under {units === 'in' ? '1 ft' : length(.3048)}
+                  <button onClick={() => { setOmit([...omit, ...short]) }}>
+                    {t('Exclude {count} under {length}', {count: short.length, length: units === 'in' ? '1 ft' : length(.3048)})}
                   </button>
                 )}
                 {omit.length > 0 && (
                   <button
                     onClick={() => {
                       setOmit([])
-                      setConfirmed(false)
+
                     }}
                   >
-                    Restore {omit.length}
+                    {t('Restore {count}', {count: omit.length})}
                   </button>
                 )}
               </section>
             )}
             {choice.contours.length > 1 && (
-              <p className="setup-meta" role="status">{omit.length === choice.contours.length ? 'Include at least one line before saving.' :
-                focus >= 0 && omit.includes(focus) ? 'The orange line is excluded. Check Include in plan to restore it.' :
-                'Tap a line to inspect it. Check for furniture and duplicate edges.'}</p>
+              <p className="setup-meta" role="status">{omit.length === choice.contours.length ? t('Include at least one line before saving.') :
+                focus >= 0 && omit.includes(focus) ? t('The orange line is excluded. Check Include in plan to restore it.') :
+                t('Tap a line to inspect it. Check for furniture and duplicate edges.')}</p>
             )}
           </figure>
         )}
-      </m.div>
+      </div>
       {page > 0 && (
         <div className="setup-bottom">
-          <Mitre secondary disabled={!!busy} onClick={() => go(page - 1)}>
-            <ChevronLeft /> Back
-          </Mitre>
-          {page === 2 && (pending || !valid || omit.length === choice?.contours.length || (!!choice?.warning && !confirmed)) ? (
+          {page===1?<Mitre secondary disabled={!!busy} onClick={()=>go(2)}><ChevronLeft /> {t('Back')}</Mitre>:
+            <button className="sp-workspace" disabled={!ready||!!busy} onClick={()=>void finish()}>{t('Open workspace')}</button>}
+          {page===2 && ready?.features.twin.properties.scans[0]?.reviewNote?.endsWith('Preview only.') &&
+            <span role="status" className="setup-preview-only">{t('Preview only')}</span>}
+          {page===2&&!phone&&downloaded===ready?.thingId&&<span role="status" className="text-sm">{t('Check Downloads for the file.')}</span>}
+          {page === 2 && (pending || !valid || omit.length === choice?.contours.length || scaleUnknown || unresolved) ? (
             <Mitre disabled={!!busy} onClick={() => {
               const target = pending ? '.cut-options' : !valid ? '.setup-measure' :
-                omit.length === choice?.contours.length ? '.inspect-runs' : '.setup-warning'
+                omit.length === choice?.contours.length ? '.sp-links' : scaleUnknown ? '.setup-advanced' : '.sp-choices'
               const area = title.current?.closest('.setup-body')?.querySelector<HTMLElement>(target)
+              if (area instanceof HTMLDetailsElement) area.open=true
               area?.scrollIntoView({ block: 'center' })
-              area?.querySelector<HTMLElement>('input,select')?.focus({ preventScroll: true })
+              area?.querySelector<HTMLElement>('input,select,button')?.focus({ preventScroll: true })
             }}>
-              {pending ? 'Check cut' : !valid ? 'Check sizes' : omit.length === choice?.contours.length ? 'Choose lines' : 'Check sizes'} <ChevronRight className="advance" />
+              {pending ? t('Check cut') : !valid ? t('Check sizes') : omit.length === choice?.contours.length ? t('Restore tape') : scaleUnknown?t('Check scale'):t('Choose edge')} <ChevronRight className="advance" />
             </Mitre>
           ) : (
-            <Mitre disabled={!!busy} onClick={() => page === 1 ? go(2) : void finish()}>
-              {page === 1 ? 'Review plan' : 'Save and open'} <ChevronRight className="advance" />
-            </Mitre>
+            page===1 ? <Mitre disabled={!!busy} onClick={()=>go(2)}>{t('Use this roll')} <ChevronRight className="advance" /></Mitre> :
+            phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
+              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} />
+            </Suspense> :
+            <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{t('Send plan')} <ChevronRight className="advance" /></Mitre>
           )}
         </div>
       )}
       {sheet && job && <TagSheet units={units} tags={job.features.tagMap.properties.tags} onClose={() => setSheet(false)} />}
     </div>
+    </PageTurn>
   )
 }

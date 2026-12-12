@@ -47,10 +47,21 @@ public class FieldPlanTest {
         assertThrows(JSONException.class, () -> plan.applyLanes(BINDING.replace("job","other"), bands));
         assertThrows(JSONException.class, () -> new FieldPlan(PLAN).applyLanes(BINDING, bands.replace("2.25","2.5")));
         plan.applyLanes(BINDING, bands);
+        assertTrue(plan.reviewNote.isEmpty());
+        FieldPlan caution = new FieldPlan(PLAN);
+        caution.applyLanes(BINDING, bands.replace("\"id\":\"f\"", "\"reviewNote\":\"Source floor missing. Preview only.\",\"id\":\"f\""));
+        assertEquals("Source floor missing. Preview only.", caution.reviewNote);
+        assertEquals(plan.binding(), caution.binding());
         assertNull(plan.marks);
         assertEquals(BINDING, plan.binding());
         assertThrows(JSONException.class, () -> plan.applyLanes(BINDING, bands));
         assertEquals(2, plan.bands.size());
+        assertFalse(plan.channels.get(0).color);
+        FieldPlan dyed = new FieldPlan(PLAN);
+        dyed.applyLanes(BINDING,bands.replace("\"width\":0.048","\"color\":[78,141,208],\"width\":0.048"));
+        assertTrue(dyed.channels.get(0).color);
+        assertEquals(141./255,dyed.colors.get(0)[1],1e-6);
+        assertEquals(.048,dyed.widths.get(0),1e-6);
         FieldPlan measured = new FieldPlan(PLAN);
         String withMarks = """
             [{"baseline":{"a":{"x":-1,"z":2},"b":{"x":2.25,"z":2},"span":3.25,"tall":false,"clearance":0,

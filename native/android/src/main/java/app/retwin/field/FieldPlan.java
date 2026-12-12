@@ -15,9 +15,14 @@ import java.util.List;
 final class FieldPlan {
     final String name, text, planId, revision, jobId;
     private String binding;
+    String reviewNote = "";
     final List<FloatBuffer> guides = new ArrayList<>();
+    final List<FloatBuffer> lengths = new ArrayList<>();
     final List<FloatBuffer> bands = new ArrayList<>();
     final List<FloatBuffer> diamonds = new ArrayList<>(3);
+    final List<Float> widths = new ArrayList<>();
+    final List<TapeSight.Channel> channels = new ArrayList<>();
+    final List<float[]> colors = new ArrayList<>();
     final List<String> ids = new ArrayList<>();
     final List<String> captions = new ArrayList<>();
     final List<Boolean> floors = new ArrayList<>();
@@ -79,6 +84,15 @@ final class FieldPlan {
             }
             coords.rewind();
             guides.add(coords);
+            FloatBuffer distance=floats(points.length());
+            double path=0;
+            distance.put(0);
+            for (int j=3;j<coords.limit();j+=3) {
+                path+=Math.hypot(coords.get(j)-coords.get(j-3),coords.get(j+2)-coords.get(j-1));
+                distance.put((float)path);
+            }
+            distance.rewind();
+            lengths.add(distance);
         }
         if (!hasFloor) throw new JSONException("Include at least one floor line.");
         left = lowX;
@@ -133,8 +147,22 @@ final class FieldPlan {
             }
             triangles.rewind();
             bands.add(triangles);
-            captions.add(lane.getString("label") + " · " + Math.round(width*10000)/10.0 + " mm · " + lane.getString("side"));
+            widths.add((float)width);
+            JSONArray rgb = lane.optJSONArray("color");
+            float[] color = {.24f,.51f,.85f};
+            if (rgb != null && rgb.length() == 3) {
+                for (int k = 0; k < 3; k++) {
+                    double component = rgb.getDouble(k);
+                    if (!(component >= 0 && component <= 255)) throw new JSONException("Check the tape color.");
+                    color[k] = (float)(component / 255);
+                }
+            }
+            colors.add(color);
+            channels.add(new TapeSight.Channel(rgb!=null && rgb.length()==3 ? color : new float[3]));
+            captions.add(lane.getString("label") + " · " + FieldText.decimal(Math.round(width*10000)/10.0) + " mm · " + FieldText.side(lane.getString("side")));
         }
+        // Advisory text comes from the validated plan. It can only add a caution.
+        reviewNote = lanes.getJSONObject(0).optString("reviewNote", "").trim();
         JSONObject baseline = lanes.getJSONObject(0).optJSONObject("baseline");
         marks = TwoMarks.read(baseline, this);
         if (baseline != null) loadDiamonds(baseline.optJSONArray("spots"));

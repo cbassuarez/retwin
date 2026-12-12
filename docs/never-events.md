@@ -1,6 +1,6 @@
 # Retwin never events
 
-Retwin’s output can become a physical mark, an installation decision or a record someone relies on later. A misplaced edge can waste material, leave an unsafe clearance or cause work at the wrong location. A result in Retwin describes a specific set of readings. **No overlay, match, colour, report or printout authorizes cutting, drilling, fixing, load-bearing work or a safety clearance.** Before any irreversible work, verify the site, revision, reference, scale, direction and actual positions with independent controls and the responsible person.
+Retwin’s output can become a physical mark, an installation decision or a record someone relies on later. A misplaced edge can waste material, leave an unsafe clearance or cause work at the wrong location. A result in Retwin describes a specific set of readings. **No overlay, match, color, report or printout authorizes cutting, drilling, fixing, load-bearing work or a safety clearance.** Before any irreversible work, verify the site, revision, reference, scale, direction and actual positions with independent controls and the responsible person.
 
 ## Stop rules
 
@@ -8,7 +8,7 @@ These are release criteria. Reproducing one of the events below blocks acceptanc
 
 | ID | The event that must never happen | Response in Retwin | Reproduction or evidence |
 | --- | --- | --- | --- |
-| 01 | A malformed or mirrored import places a line on the wrong side, at the wrong height or at another scale. | Validate finite metre coordinates, guide identity and surface, tape side and width, reference dimensions, scan transforms and survey consistency before accepting a session. A consistent file can still describe the wrong physical object. | `planSafety.test.ts`, `invariance.test.ts`, `twinfit.mirror.test.ts` |
+| 01 | A malformed or mirrored import places a line on the wrong side, at the wrong height or at another scale. | Validate finite meter coordinates, guide identity and surface, tape side and width, reference dimensions, scan transforms and survey consistency before accepting a session. A consistent file can still describe the wrong physical object. | `planSafety.test.ts`, `invariance.test.ts`, `twinfit.mirror.test.ts` |
 | 02 | A repeated bay, reflection, unrelated room or single view silently chooses a destination. | Score measured geometry, test competing rigid placements and decline unsupported or ambiguous matches. Request another observation or explicit placement. Never infer a physical pass from a match. | `registration.test.ts`, `training/registration-benchmark.mjs` |
 | 03 | A correctly shaped layout shifted as a whole earns clearance from its own camera observations. | Require the measured survey span and explicit independent far-mark confirmation for printed floor tags. Keep manual span checks, Quick Look, WebXR and native observations ungraded. Only independent browser measurements can earn a sampled result. | `floorMap.test.ts`, `roomGuide.test.ts`, shifted-room benchmark |
 | 04 | A frozen image, old worker reply, lost anchor or moving camera continues to offer an actionable guide. | Invalidate old frames, require fresh stable tracking, reject disagreeing references and recheck at the tap. Expire live browser frames after 500 ms. Withdraw WebXR guidance on pose or time failure and request exit after a stalled callback stream. Native placement has its own tracking and drift checks. | `fieldFrames.test.ts`, `roomXR.test.ts`, browser and native suites |
@@ -40,7 +40,7 @@ A common offset can preserve every relative distance. In the seeded 250-room tes
 | Wall tape edge | Exact tag position, 60 poses | Survey error, 60 poses |
 | --- | ---: | ---: |
 | Inner | **98.3% · exceeds ceiling** | 96.6% |
-| Centre | 96.6% | 92.0% |
+| Center | 96.6% | 92.0% |
 | Outer | 97.4% | 94.5% |
 
 The failing bound was conservative in these images. It does not prove other cases are conservative. Preserve the failure until a calibrated change is supported by independent observations and the complete suite passes. The 6.35 mm physical stop applies regardless of the predicted radius.

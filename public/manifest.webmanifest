@@ -1,7 +1,8 @@
 {
   "name": "retwin",
   "short_name": "retwin",
-  "description": "Key a digital twin into a real space, then tape it out.",
+  "lang": "en-US",
+  "description": "Turn a 3D file into a full-scale tape plan. Review the layout, take it to the room and reopen saved plans offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -13,11 +14,17 @@
       "launch_type": "single-client"
     }
   ],
-  "background_color": "#ffffff",
+  "background_color": "#0059bd",
   "theme_color": "#0059bd",
+  "screenshots": [
+    { "src": "install/phone.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "Start a layout or import a saved session." },
+    { "src": "install/phone-room.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "Review the example room and its tape lines on a phone." },
+    { "src": "install/desktop.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Start a layout or import a saved session." },
+    { "src": "install/desktop-room.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Review and send the example room plan." }
+  ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

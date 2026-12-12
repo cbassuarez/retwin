@@ -51,7 +51,7 @@ export function wallCandidates(pos: Float32Array) {
       max = Math.max(max, pos[i])
     }
   }
-  if (max - min > 80 || max - min < 0.4) throw new Error('Check the scale and vertical axis. Export in metres with Y up.')
+  if (max - min > 80 || max - min < 0.4) throw new Error('Check the scale and vertical axis. Export in meters with Y up.')
   const floor = floorFromTriangles(pos, { below: min + Math.min(0.45, (max - min) * 0.28) })
   const y = floor?.y ?? min
   const section = sectionAtHeight(pos, y + 0.0508)
@@ -99,5 +99,5 @@ export function wallCandidates(pos: Float32Array) {
     const [a, b] = left > right ? [e[1], e[0]] : e
     return { start: [a[0], y, a[2]], end: [b[0], y, b[2]], span, features }
   })
-  return { walls, floorMeasured: !!floor }
+  return { walls, floorMeasured: !!floor, floorSpread: floor?.spread }
 }

@@ -48,11 +48,54 @@ final class ReportFile: Identifiable {
 
 @MainActor
 final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionDelegate {
+    enum Method { case grid, sight, marks, walls }
+    enum Phase { case place, tape, check, manual }
+    @Published private(set) var method: Method = .grid
+    @Published private(set) var phase: Phase = .place
+    @Published private(set) var caution = ""
+    @Published private(set) var suggestion: XZ?
+    @Published private(set) var cue: Cue?
+    @Published private(set) var canResume = false
+    @Published private(set) var recovering = false
+    @Published private(set) var arrowNote = ""
+    @Published private(set) var snapped = false
+    @Published private(set) var centerSupported = false
+
+    struct Cue: Equatable {
+        enum Target { case next, inspect, shift, obstacle }
+        let point: CGPoint
+        let angle: Double
+        let target: Target
+    }
+    private var pausedAt: TimeInterval?
+    private var route: TapeRoute?
+    private var trail = TapeHistory()
+    private var nextScan = 0.0
+    private var dragStart: XZ?
+    private var dragBase: XZ?
+    private var angleBase: Float?
+    private var snapBasis: FloorGridBasis?
+    private var cell: GridSnap.Choice?
+    private var raised = [XZ]()
+    private var sampledAt = -Double.infinity
+    private var obstacleMap = ObstacleMap()
+    private enum WorldCue {
+        case obstacle(XZ)
+        case course(XZ,XZ)
+        case inspect(XZ)
+        case shift(XZ,XZ)
+    }
+    private var worldCue: WorldCue?
+    private var lastWarning = ""
+    private var activeRun: Int?
+    private var direction: Float = 1
+    private var chosenStation: Float?
+    private var lastImpact = 0.0
     @Published private(set) var plan: Plan?
     @Published private(set) var view: ARView?
     @Published private(set) var opening = false
     @Published private(set) var importFailed = false
-    @Published private(set) var status = "Open a plan to begin."
+    @Published private(set) var status = fieldText("Open a plan to begin.")
     @Published private(set) var diagnostics = ""
     @Published private(set) var matchNote = ""
     @Published private(set) var span: Float?
@@ -81,6 +124,9 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     private var anchor: ARAnchor?
     private var basis = matrix_identity_float4x4
     private var aim = FloorAim()
+    private let grid = FloorGrid()
+    private var resumeAfterPermission = false
+    private var starting = false
     private var planeID: UUID?
     private var tip: ARAnchor?
     private var baseline: FloorBaseline?
@@ -103,40 +149,53 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guard !opening, !exporting, reportFile == nil, record?.id == replacing else { return }
         stop()
         opening = true
-        defer { opening = false }
         do {
             plan = try await solver.open(url)
             importFailed = false
             record = nil
-            status = "Check the plan dimensions before placing it."
+            route = nil
+            status = fieldText("Find a clear floor where you want this layout.")
         } catch {
             importFailed = true
-            status = "Import failed. The previous plan is shown for review only. Open a valid plan to restart."
+            status = fieldText("Import failed. The previous plan is shown for review only. Open a valid plan to restart.")
             self.error = error.localizedDescription
         }
+        opening = false
+        if !importFailed { await start() }
+    }
+
+    func becameActive() async {
+        if resumeAfterPermission { await start() }
     }
 
     private func refreshCheckpoints() {
-        checkpoints?.isEnabled = guidesReady && selection == nil
+        checkpoints?.isEnabled = guidesReady && selection == nil && phase == .manual
     }
 
     func start() async {
-        guard supported, let plan, !opening, !importFailed, view == nil else { return }
+        guard supported, let plan, !opening, !starting, !importFailed, view == nil else { return }
+        resumeAfterPermission = false
+        starting = true
+        defer { starting = false }
         let token = generation
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            error = "Allow camera access for Retwin Field in Settings."
+            error = fieldText("Allow camera access for Retwin Field in Settings.")
             return
         }
-        guard generation == token, view == nil, !opening, self.plan?.binding == plan.binding,
-              UIApplication.shared.applicationState == .active else { return }
+        guard generation == token, view == nil, !opening, self.plan?.binding == plan.binding else { return }
+        // The system camera prompt can return just before the scene becomes active.
+        guard UIApplication.shared.applicationState == .active else {
+            resumeAfterPermission = UIApplication.shared.applicationState == .inactive
+            return
+        }
         var mesh = MeshDescriptor(name: "Layout")
         mesh.positions = MeshBuffers.Positions(plan.vertices)
         mesh.primitives = .triangles(plan.triangles)
         mesh.materials = .perFace(plan.materials)
         do {
-            let tape = UnlitMaterial(color: .systemBlue)
-            let guide = UnlitMaterial(color: .white)
-            guides = ModelEntity(mesh: try MeshResource.generate(from: [mesh]), materials: [tape, guide])
+            let geometry = try MeshResource.generate(from: [mesh])
+            guides = ModelEntity(mesh: geometry, materials: materials(plan))
+            route = TapeRoute(plan)
             let spots = CheckpointMesh(plan.lanes.first?.baseline?.spots ?? [])
             if !spots.vertices.isEmpty {
                 var outline = MeshDescriptor(name: "Independent checks")
@@ -149,9 +208,11 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
                 checkpoints = entity
             }
         } catch {
-            self.error = "Unable to draw this plan. Reduce the number of points and export it again."
+            self.error = fieldText("Unable to draw this plan. Reduce the number of points and export it again.")
             return
         }
+        // Prepare the static tile before the first tracked frame arrives.
+        grid.prepare()
         let camera = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
@@ -159,21 +220,24 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         if depth { config.frameSemantics.insert(.sceneDepth) }
         camera.session.delegateQueue = .main
         camera.session.delegate = self
-        status = "Move slowly to find the floor."
+        status = fieldText("Move slowly to find the floor.")
         view = camera
         camera.session.run(config, options: [.resetTracking, .removeExistingAnchors])
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(75))
                 guard !Task.isCancelled, let self else { return }
-                if self.frames.expired(now: CACurrentMediaTime()) {
-                    self.withdraw("Camera stalled. Wait for fresh tracking.")
+                if let since = self.pausedAt, CACurrentMediaTime() - since > 12 {
+                    self.withdraw(fieldText("Could not recover the previous view."))
+                } else if self.frames.expired(now: CACurrentMediaTime()) {
+                    self.withdraw(fieldText("Camera stalled. Wait for fresh tracking."))
                 }
             }
         }
     }
 
     func stop() {
+        resumeAfterPermission = false
         watchdog?.cancel()
         watchdog = nil
         view?.session.delegate = nil
@@ -183,7 +247,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guides = nil
         view = nil
         diagnostics = ""
-        if !importFailed { status = "Camera stopped. Scan the room again to place this plan." }
+        if !importFailed { status = fieldText("Camera stopped. Scan the room again to place this plan.") }
     }
 
     func rescan() {
@@ -194,22 +258,38 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     }
 
     private func reset(keepRoomChoice: Bool = false) {
+        grid.clear()
         clearPlacement()
         tracking = false
         frames = FrameEvidence()
+        obstacleMap = ObstacleMap()
+        sampledAt = -.infinity
+        raised = []
         requiresRescan = false
         if !keepRoomChoice {
+            method = .grid
             separateRoom = true
             measured = nil
         }
         tracks.removeAll()
         lastFrame = 0
         lastSolve = 0
-        status = "Move slowly and point at the floor."
+        status = fieldText("Move slowly and point at the floor.")
     }
 
     private func clearPlacement() {
         generation += 1
+        recovering = false
+        canResume = false
+        pausedAt = nil
+        phase = .place
+        resetInteraction()
+        snapBasis = nil
+        cell = nil
+        centerSupported = false
+        snapped = false
+        caution = ""
+        suggestion = nil
         matching = false
         guides?.isEnabled = false
         guidesReady = false
@@ -238,25 +318,26 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         offset = .zero
     }
 
-    func changeRoomMode() {
-        guard !requiresRescan else { return }
+    func choose(_ mode: Method) {
+        guard !requiresRescan, !recovering, !approved,
+              mode != .marks || plan?.measuredMarks != nil else { return }
         clearPlacement()
-        measured = nil
-        separateRoom.toggle()
-        status = separateRoom ? "Aim at the center of your new layout." : "Move past wall corners, then look at the floor."
-    }
-
-    func toggleMarks() {
-        guard !requiresRescan, separateRoom, proposed == nil, let marks = plan?.measuredMarks else { return }
-        clearPlacement()
-        measured = measured == nil ? marks : nil
-        status = measured == nil ? "Aim at the center of your layout." : "Measure the two marks on the floor."
+        grid.clear()
+        method = mode
+        separateRoom = mode != .walls
+        measured = mode == .marks ? plan?.measuredMarks : nil
+        switch mode {
+        case .grid: status = fieldText("Look around, then pause over the floor.")
+        case .sight: status = fieldText("Aim at the center of your layout.")
+        case .marks: status = fieldText("Measure the two marks on the floor.")
+        case .walls: status = fieldText("Move past wall corners, then look at the floor.")
+        }
     }
 
     func restartCenter() {
         guard !requiresRescan else { return }
         clearPlacement()
-        status = measured == nil ? "Aim at the center of your new layout." : "Aim at mark A."
+        status = measured == nil ? fieldText("Aim at the center of your new layout.") : fieldText("Aim at mark A.")
     }
 
     private func origin(_ frame: ARFrame) -> simd_float4x4? {
@@ -278,7 +359,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guard let center = origin(frame), let tip,
               let end = frame.anchors.first(where: { $0.identifier == tip.identifier }) else {
             if guidesReady || CACurrentMediaTime() - anchorRequested > 1 {
-                withdraw("A placement anchor was lost.")
+                withdraw(fieldText("A placement anchor was lost."))
             }
             return false
         }
@@ -287,13 +368,13 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             guard captures.count >= 2,
                   simd_distance(center.columns.3.xyz,captures[0].position) <= min(plan.driftLimit,measured.limit),
                   simd_distance(end.transform.columns.3.xyz,captures[1].position) <= min(plan.driftLimit,measured.limit) else {
-                withdraw("One of the two marks moved.")
+                withdraw(fieldText("One of the two marks moved."))
                 return false
             }
             radius += simd_distance(plan.center,measured.a.xz)
         }
         guard baseline.holds(center: center, tip: end.transform, radius: radius) else {
-            withdraw("The direction or span changed.")
+            withdraw(fieldText("The direction or span changed."))
             return false
         }
         return true
@@ -304,14 +385,14 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
               let frame = currentFrame(), let floor = floorUnderCrosshair(view,frame),
               let hit = aim.confirmed(by: floor.hit, at: frame.timestamp) else {
             canSetPoint = false
-            status = "Hold the crosshair still and try again."
+            status = fieldText("Hold the crosshair still and try again.")
             return
         }
         aim = FloorAim()
         canSetPoint = false
         let source = ProposalEvidence(binding: plan.binding, floor: floor, walls: [:], requestedAt: CACurrentMediaTime())
         guard supports(source, frame, plan) else {
-            status = "Floor evidence changed. Aim at a clear area of floor."
+            status = fieldText("Floor evidence changed. Aim at a clear area of floor.")
             return
         }
         if let issue = measured?.issue(after: captures, adding: hit) {
@@ -337,11 +418,11 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             self.root = root
             planeID = hit.plane
             hasCenter = true
-            status = measured == nil ? "Move toward the right side of your plan." : "Aim at B."
+            status = measured == nil ? fieldText("Move toward the right side of your plan.") : fieldText("Aim at B.")
             return
         }
         guard let root, let planeID, let current = origin(frame), centerStillHeld(frame, plan) else {
-            withdraw("The first point moved.")
+            withdraw(fieldText("The first point moved."))
             return
         }
         let placement: Placement
@@ -351,19 +432,19 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             captures.append(hit)
             span = nil
             if captures.count == 3 {
-                status = "Return to B for the final check."
+                status = fieldText("Return to B for the final check.")
                 return
             }
             guard let fit = measured.fit(captures, planCenter: plan.center) else {
-                withdraw("The two measurements disagree.")
+                withdraw(fieldText("The two measurements disagree."))
                 return
             }
             placement = fit.placement
-            note = String(format: "A–B vs plan (max) %.1f mm · Return gap (max) %.1f mm · Scale 1:1",
+            note = fieldFormat("A–B vs plan (max) %.1f mm · Return gap (max) %.1f mm · Scale 1:1",
                           fit.worstSpanError * 1000, fit.closure * 1000)
         } else {
             guard let line = FloorBaseline(center: current, plane: planeID, direction: hit, measured: measured) else {
-                status = "Check the same floor and the distance between points."
+                status = fieldText("Check the same floor and the distance between points.")
                 return
             }
             clearPoint()
@@ -375,11 +456,11 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             if measured != nil {
                 captures.append(hit)
                 span = nil
-                status = "Return to A and aim at the physical mark again."
+                status = fieldText("Return to A and aim at the physical mark again.")
                 return
             }
             placement = line.placement
-            note = String(format: "Direction span %.2f m · Scale 1:1", line.span)
+            note = fieldFormat("Direction span %.2f m · Scale 1:1", line.span)
         }
         basis = current
         evidence = source
@@ -387,16 +468,17 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guides.transform = Transform(matrix: basis.inverse * placement.matrix(planCenter: plan.center))
         root.addChild(guides)
         proposed = placement
-        matchNote = floor.classified ? note : "Unclassified surface. Check this is the floor. " + note
-        status = "Check the direction and placement against independent marks."
+        appearance()
+        matchNote = floor.classified ? note : fieldFormat("Unclassified surface. Check this is the floor. %@", note)
+        status = method == .grid ? fieldText("Drag between grid points. Turn with two fingers.") : fieldText("Check the position before placing.")
     }
 
     private func preview(_ placement: Placement, source: ProposalEvidence, matches: Int = 0, note: String) {
         guard let view, let guides, let plan, let frame = currentFrame(),
               source.validResult(for: plan.binding, now: CACurrentMediaTime()),
               supports(source, frame, plan) else {
-            if proposed != nil { withdraw("The new location could not be confirmed.") }
-            else { matchNote = "The reference changed. Check the floor and scan the corners again." }
+            if proposed != nil { withdraw(fieldText("The new location could not be confirmed.")) }
+            else { matchNote = fieldText("The reference changed. Check the floor and scan the corners again.") }
             return
         }
         clearPlacement()
@@ -412,49 +494,66 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         self.root = root
         basis = pin.transform
         proposed = placement
+        appearance()
         matchCount = matches
-        matchNote = source.floor.classified ? note : "Unclassified surface. Check this is the floor. " + note
-        status = "Review the position against independent marks."
+        matchNote = source.floor.classified ? note : fieldFormat("Unclassified surface. Check this is the floor. %@", note)
+        status = method == .grid ? fieldText("Drag between grid points. Turn with two fingers.") : fieldText("Check the position before placing.")
     }
 
     func move(_ change: XZ) {
-        guard !approved else { return }
+        guard !approved, method != .grid else { return }
         offset += change
     }
 
     private var adjusted: Placement? {
         guard let proposed else { return nil }
+        if method == .grid { return cell?.pose ?? proposed }
         return Placement(center: proposed.center + Placement.rotate(offset, by: proposed.angle),
                          angle: proposed.angle + degrees * .pi / 180, floorY: proposed.floorY)
     }
 
     private func reposition() {
-        guard !approved, let pose = adjusted, let plan, anchor != nil else { return }
+        guard !approved, !recovering, let pose = adjusted, let plan, anchor != nil else { return }
         independentlyChecked = false
-        if matchCount > 0 || measured != nil { matchNote = "Adjusted manually. Check position and heading again." }
+        suggestion = nil
+        worldCue = nil
+        cue = nil
+        nextScan = 0
+        centerSupported = false
+        if matchCount > 0 || measured != nil { matchNote = fieldText("Adjusted manually. Check position and heading again.") }
         matchCount = 0
         guides?.transform = Transform(matrix: basis.inverse * pose.matrix(planCenter: plan.center))
     }
 
     func approve(replacing: UUID? = nil) {
         guard !approved, record?.id == replacing, !exporting, reportFile == nil,
-              independentlyChecked, guidesReady, let frame = currentFrame(),
+              !recovering, guidesReady, let frame = currentFrame(),
               checkPlacement(frame), let pose = adjusted, let plan else { return }
+        if method == .grid {
+            // Check the latest camera frame, not the last rendered button state.
+            observeDepth(frame, floorY: pose.floorY)
+            guard placementAllowed(pose, plan: plan, frame: frame) else {
+                centerSupported = false
+                updatePlacement(frame, plan: plan, pose: pose)
+                return
+            }
+        }
         record = FieldRecord(placement: pose, plan: plan, matches: matchCount)
         approved = true
         matchNote = ""
-        status = "Position held. Tap a floor corner to record a miss."
+        setPhase(.tape)
     }
 
     func clearPoint() {
         marker?.removeFromParent()
         marker = nil
         selection = nil
-        if approved { status = "Position held. Tap a floor corner to record a miss." }
+        if approved && phase == .manual { status = fieldText("Tap a corner to record an independent measurement.") }
     }
 
     func pick(_ screen: CGPoint) {
-        guard approved, let frame = currentFrame(), checkPlacement(frame), let view, let plan,
+        if phase == .tape { selectRun(screen); return }
+        guard phase == .manual, approved, !recovering, let frame = currentFrame(), checkPlacement(frame), let view, let plan,
               record?.belongs(to: plan) == true, let guides, let ray = view.ray(through: screen) else { return }
         clearPoint()
         let local = guides.transformMatrix(relativeTo: nil).inverse
@@ -462,7 +561,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guard direction.y < -0.01, camera.y > 0 else { return }
         let hit = camera.xz - direction.xz * (camera.y / direction.y)
         guard let point = plan.nearestPoint(to: hit, within: 0.3) else {
-            status = "Move closer and tap a corner or the end of a floor line."
+            status = fieldText("Move closer and tap a corner or the end of a floor line.")
             return
         }
         let center = XYZ(point.position.x, 0, point.position.y)
@@ -481,15 +580,16 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         guides.addChild(target)
         marker = target
         selection = point
-        status = "Measure from the marked point to an independent reference."
+        status = fieldText("Measure from the marked point to an independent reference.")
     }
 
     func recordMiss(_ text: String, at point: Plan.Point) {
-        guard approved, let frame = currentFrame(), checkPlacement(frame),
+        guard phase == .manual, approved, !recovering, independentlyChecked,
+              let frame = currentFrame(), checkPlacement(frame),
               let selection, point == selection, let plan, record?.belongs(to: plan) == true else { return }
         guard let miss = Double(text.replacingOccurrences(of: ",", with: ".")),
               miss.isFinite, (0...1_000_000).contains(miss) else {
-            error = "Enter a distance in millimetres, including zero."
+            error = fieldText("Enter a distance in millimeters, including zero.")
             return
         }
         do {
@@ -501,8 +601,8 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
                 return
             }
             clearPoint()
-            status = "Miss recorded. Tap another floor point or share the report."
-        } catch { self.error = "This report already contains 500 points. Share it before starting another." }
+            status = fieldText("Miss recorded. Tap another floor point or share the report.")
+        } catch { self.error = fieldText("This report already contains 500 points. Share it before starting another.") }
     }
 
     func share() async {
@@ -513,7 +613,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         do {
             let bytes = try await solver.report(plan, record)
             guard record.stillCurrent(self.record, plan: self.plan), selection == nil else {
-                error = "The record changed. Review it and share again."
+                error = fieldText("The record changed. Review it and share again.")
                 return
             }
             reportFile = try ReportFile(bytes)
@@ -526,15 +626,15 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         let hadPosition = proposed != nil || matching || hasCenter
         reset(keepRoomChoice: true)
         requiresRescan = hadPosition
-        status = hadPosition ? reason + " Tap Rescan to start over." : reason
-        diagnostics = "Guides hidden"
+        status = hadPosition ? fieldFormat("%@ Tap Rescan to start over.", reason) : reason
+        diagnostics = fieldText("Guides hidden")
     }
 
     private func currentFrame() -> ARFrame? {
-        guard tracking, let frame = view?.session.currentFrame,
+        guard !recovering, tracking, let frame = view?.session.currentFrame,
               case .normal = frame.camera.trackingState,
               frames.current(now: CACurrentMediaTime(), newest: frame.timestamp) else {
-            if tracking { withdraw("Camera tracking changed. Find the floor again.") }
+            if tracking { withdraw(fieldText("Camera tracking changed. Find the floor again.")) }
             return nil
         }
         return frame
@@ -584,23 +684,28 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     private func checkPlacement(_ frame: ARFrame) -> Bool {
         guard let source = evidence, let plan, let pose = adjusted, let guides,
               supports(source, frame, plan) else {
-            withdraw("Floor or wall evidence changed. Scan again.")
+            withdraw(fieldText("Floor or wall evidence changed. Scan again."))
             return false
         }
         guard root?.isAnchored == true, frame.anchors.contains(where: { $0.identifier == anchor?.identifier }) else {
             if guidesReady || CACurrentMediaTime() - anchorRequested > 1 {
-                withdraw("The placement anchor was lost. Scan again.")
+                withdraw(fieldText("The placement anchor was lost. Scan again."))
             }
             return false
         }
         guard pairHeld(frame, plan) else { return false }
-        guard plan.agrees(rendered: guides.transformMatrix(relativeTo: nil), with: pose) else {
-            withdraw("The displayed position moved. Establish a fresh placement.")
+        if approved && method == .grid && !placementAllowed(pose, plan: plan, frame: frame) {
+            withdraw(fieldText("The floor no longer supports the placement."))
             return false
         }
-        if !guidesReady {
+        guard plan.agrees(rendered: guides.transformMatrix(relativeTo: nil), with: pose) else {
+            withdraw(fieldText("The displayed position moved. Establish a fresh placement."))
+            return false
+        }
+        if !guidesReady && !recovering {
             guides.isEnabled = true
             guidesReady = true
+            feedback()
         }
         return true
     }
@@ -608,14 +713,15 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         guard session === view?.session else { return }
         if case .normal = camera.trackingState { return }
-        withdraw("Tracking interrupted. Find the floor and check placement again.")
+        pauseTracking(camera.trackingState)
     }
 
     nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { false }
 
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-        guard session === view?.session, tracking, proposed == nil,
+        guard session === view?.session, tracking, !approved, !recovering,
               let camera = currentFrame()?.camera.transform.columns.3 else { return }
+        grid.changed(anchors)
         for case let wall as ARPlaneAnchor in anchors where wall.alignment == .vertical {
             let id = wall.identifier
             guard wall.classification == .wall || wall.unclassified else {
@@ -636,16 +742,23 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             tracks[id, default: WallTrack()].add(.init(observer: camera.xz, a: middle.xz + low * direction,
                 b: middle.xz + high * direction, range: range, incidence: incidence))
         }
+        if matchCount > 0, evidence?.expanded(in: tracks) == true {
+            // Keep the room observations so the next solve can see competing bays.
+            clearPlacement()
+            lastSolve = 0
+            matchNote = fieldText("The reference changed. Check the floor and scan the corners again.")
+        }
     }
 
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
         guard session === view?.session else { return }
         for removed in anchors {
+            grid.clear(removing: removed.identifier)
             tracks[removed.identifier] = nil
             if removed.identifier == anchor?.identifier || removed.identifier == tip?.identifier ||
                 removed.identifier == evidence?.floor.id ||
                 evidence?.walls[removed.identifier] != nil {
-                withdraw("The placement was lost. Scan again.")
+                withdraw(fieldText("The placement was lost. Scan again."))
             }
         }
     }
@@ -653,23 +766,40 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !requiresRescan, let view, session === view.session else { return }
         let now = CACurrentMediaTime()
-        guard case .normal = frame.camera.trackingState, let current = session.currentFrame,
-              case .normal = current.camera.trackingState else {
-            if tracking || diagnostics != "Guides hidden" { withdraw("Tracking limited. Move slowly in good light.") }
+        guard let current = session.currentFrame else { return }
+        guard case .normal = frame.camera.trackingState, case .normal = current.camera.trackingState else {
+            pauseTracking(current.camera.trackingState)
             return
         }
         switch frames.receive(captured: frame.timestamp, newest: current.timestamp, now: now, normal: true) {
         case .settling: return
-        case .lost: withdraw("Camera timing changed. Find the floor again."); return
+        case .lost: withdraw(fieldText("Camera timing changed. Find the floor again.")); return
         case .ready: break
         }
         tracking = true
         if proposed != nil && !checkPlacement(current) { return }
+        if recovering {
+            if !canResume {
+                canResume = true
+                status = fieldText("Look at your starting point. Does the room still match?")
+            }
+            return
+        }
         guard !view.bounds.isEmpty else { return }
+        if let pose = adjusted, let plan {
+            if method == .grid && phase == .place {
+                grid.display(evidence?.floor.hit, frame: current, view: view, preserving: snapBasis)
+            }
+            if now >= nextScan {
+                nextScan = now + (phase == .place ? 0.3 : 0.10)
+                updateSpatial(current, view: view)
+            }
+            refreshCue(view: view, model: pose.matrix(planCenter: plan.center), level: pose.floorY)
+        }
         if separateRoom && proposed == nil {
             if hasCenter, let plan {
                 guard centerStillHeld(current,plan) else {
-                    withdraw("The first point moved.")
+                    withdraw(fieldText("The first point moved."))
                     return
                 }
                 guard pairHeld(current,plan) else { return }
@@ -691,10 +821,26 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             aim.add(hit, at: current.timestamp)
             var ready = false
             let instruction: String
-            if hit == nil {
-                instruction = "Point down at a clear floor and move closer."
+            if method == .grid {
+                grid.display(hit, frame: current, view: view)
+                if let hit { observeDepth(current, floorY: hit.position.y) }
+                if let stable = aim.confirmed(by: hit, at: current.timestamp),
+                   let floor = floorUnderCrosshair(view,current),
+                   floor.id == stable.plane, let plan {
+                    let samples = CameraSamples(current).floorSamples(floorY: stable.position.y)
+                    if samples.centerBlocked {
+                        instruction = fieldText("Move the circle away from the obstacle.")
+                    } else {
+                        proposeGrid(frame: current, floor: floor, point: stable, view: view, plan: plan)
+                        return
+                    }
+                } else {
+                    instruction = hit == nil ? fieldText("Look around and show the floor.") : fieldText("Pause over the spot you want.")
+                }
+            } else if hit == nil {
+                instruction = fieldText("Point down at a clear floor and move closer.")
             } else if let planeID, planeID != hit?.plane {
-                instruction = "Return to the same floor or start again."
+                instruction = fieldText("Return to the same floor or start again.")
             } else if let measured {
                 if let stable = aim.stable {
                     if let issue = measured.issue(after: captures, adding: stable) {
@@ -702,46 +848,47 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
                     } else if captures.count == 1 && origin(current).flatMap({
                         FloorBaseline(center: $0, plane: stable.plane, direction: stable, measured: measured)
                     }) == nil {
-                        instruction = "Check the distance from A to B."
+                        instruction = fieldText("Check the distance from A to B.")
                     } else {
                         ready = true
-                        instruction = "Hold on \(nextMark) and tap to record."
+                        instruction = fieldFormat("Hold on %@ and tap to record.", nextMark)
                     }
                 } else {
-                    instruction = captures.count < 2 ? "Aim at \(nextMark) and hold still." : "Return to \(nextMark) and hold still."
+                    instruction = captures.count < 2 ? fieldFormat("Aim at %@ and hold still.", nextMark) : fieldFormat("Return to %@ and hold still.", nextMark)
                 }
             } else if let stable = aim.stable {
                 if let planeID, let center = origin(current) {
                     let span = simd_distance(stable.xz,center.columns.3.xz)
                     ready = FloorBaseline(center: center, plane: planeID, direction: stable) != nil
-                    instruction = ready ? "Set the plan’s rightward direction." :
-                        (span < 0.5 ? "Move at least 0.5 m from the center." : "The floor level changed. Set the center again.")
+                    instruction = ready ? fieldText("Set the plan’s rightward direction.") :
+                        (span < 0.5 ? fieldText("Move at least 0.5 m from the center.") : fieldText("The floor level changed. Set the center again."))
                 } else {
                     ready = !hasCenter
-                    instruction = ready ? "Set the plan center on the floor." : "Finding the center again…"
+                    instruction = ready ? fieldText("Set the plan center on the floor.") : fieldText("Finding the center again…")
                 }
             } else {
-                instruction = hasCenter ? "Aim to the right of the center and pause." : "Aim at the plan center and hold still."
+                instruction = hasCenter ? fieldText("Aim to the right of the center and pause.") : fieldText("Aim at the plan center and hold still.")
             }
             if canSetPoint != ready { canSetPoint = ready }
             if status != instruction { status = instruction }
         }
         guard frame.timestamp - lastFrame > 0.20 else { return }
         lastFrame = frame.timestamp
-        let sensor = frame.sceneDepth.map(depthReading) ?? (depth ? "Depth pending" : "Camera + motion")
+        let sensor = frame.sceneDepth.map(depthReading) ?? (depth ? fieldText("Depth pending") : fieldText("Camera + motion"))
         if separateRoom {
             diagnostics = sensor
             return
         }
-        let walls = tracks.compactMapValues(\.measurement)
-        diagnostics = "\(sensor) · \(walls.count)/\(tracks.count) walls seen from 3+ positions"
+        let walls = tracks.compactMapValues(\.sharedWall)
+        diagnostics = fieldFormat("%@ · %ld/%ld walls seen from 3+ positions", sensor, walls.count, tracks.count)
         guard proposed == nil else { return }
         let floor = floorUnderCrosshair(view, current)
-        status = floor == nil ? "Aim the crosshair at the floor." : "Move past corners to match the plan."
+        status = floor == nil ? fieldText("Aim the crosshair at the floor.") : fieldText("Move past corners to match the plan.")
         guard let floor, let plan, walls.count >= 3, !matching, frame.timestamp - lastSolve >= 1.2 else { return }
         let ranked = walls.sorted { $0.value.range < $1.value.range }.prefix(40)
         let source = ProposalEvidence(binding: plan.binding, floor: floor, walls: Dictionary(uniqueKeysWithValues:
-            ranked.map { ($0.key, $0.value) }), requestedAt: now)
+            ranked.map { ($0.key, $0.value) }), requestedAt: now,
+            omittedWalls: Set(walls.keys).subtracting(ranked.map(\.key)))
         matching = true
         lastSolve = frame.timestamp
         let token = generation
@@ -749,12 +896,17 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             let candidate = try? await solver.recommend(plan, ranked.map(\.value))
             guard generation == token else { return }
             matching = false
-            guard let candidate else { matchNote = "The room match failed. Scan again or place manually."; return }
+            if source.expanded(in: tracks) {
+                lastSolve = 0
+                matchNote = fieldText("The reference changed. Check the floor and scan the corners again.")
+                return
+            }
+            guard let candidate else { matchNote = fieldText("The room match failed. Scan again or place manually."); return }
             guard let pose = candidate.proposedCenter(plan.center, floorY: floor.placement.floorY) else {
                 matchNote = candidate.reason
                 return
             }
-            preview(pose, source: source, matches: candidate.count, note: "\(candidate.count) corners matched. Check scale and direction on site.")
+            preview(pose, source: source, matches: candidate.count, note: fieldFormat("%ld corners matched. Check scale and direction on site.", candidate.count))
         }
     }
 
@@ -763,24 +915,602 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     private func depthReading(_ data: ARDepthData) -> String {
         let pixels = data.depthMap
         guard CVPixelBufferGetPixelFormatType(pixels) == kCVPixelFormatType_DepthFloat32,
-              CVPixelBufferLockBaseAddress(pixels, .readOnly) == kCVReturnSuccess else { return "Depth unavailable" }
+              CVPixelBufferLockBaseAddress(pixels, .readOnly) == kCVReturnSuccess else { return fieldText("Depth unavailable") }
         defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
         let x = CVPixelBufferGetWidth(pixels) / 2, y = CVPixelBufferGetHeight(pixels) / 2
-        guard let start = CVPixelBufferGetBaseAddress(pixels) else { return "Depth unavailable" }
+        guard let start = CVPixelBufferGetBaseAddress(pixels) else { return fieldText("Depth unavailable") }
         let row = start.advanced(by: y * CVPixelBufferGetBytesPerRow(pixels))
         let z = row.assumingMemoryBound(to: Float.self)[x]
-        return z.isFinite && z > 0 ? String(format: "Center depth %.2f m", z) : "No center depth"
+        return z.isFinite && z > 0 ? fieldFormat("Center depth %.2f m", z) : fieldText("No center depth")
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
         guard session === view?.session else { return }
         stop()
-        error = "The camera was interrupted. Start a fresh scan before continuing."
+        error = fieldText("The camera was interrupted. Start a fresh scan before continuing.")
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         guard session === view?.session else { return }
         stop()
         self.error = error.localizedDescription
+    }
+}
+
+// MARK: - Direct manipulation and local guidance
+
+extension FieldTracker {
+    private func feedback() {
+        let now = CACurrentMediaTime()
+        guard now - lastImpact > 0.35 else { return }
+        lastImpact = now
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func resetInteraction() {
+        endDrag()
+        endTurn()
+        activeRun = nil
+        chosenStation = nil
+        direction = 1
+        nextScan = 0
+        trail = TapeHistory()
+        cue = nil
+        arrowNote = ""
+        worldCue = nil
+        lastWarning = ""
+    }
+
+    private func materials(_ plan: Plan) -> [UnlitMaterial] {
+        let opacity: Float = phase == .check ? 0 : (phase == .place ? 0.58 : 0.91)
+        let colors = [UIColor.white] + plan.inks.map {
+            UIColor(red: CGFloat($0.x/255), green: CGFloat($0.y/255), blue: CGFloat($0.z/255), alpha: 1)
+        }
+        return colors.map { color in
+            var ink = UnlitMaterial(color: color)
+            ink.blending = .transparent(opacity: .init(floatLiteral: opacity))
+            return ink
+        }
+    }
+
+    private func appearance() {
+        // The field plan contains only real tape geometry. No synthetic walls
+        // or regenerated scan geometry. Hide every band during image inspection.
+        if let plan { guides?.model?.materials = materials(plan) }
+        refreshCheckpoints()
+    }
+
+    func setPhase(_ next: Phase) {
+        guard approved, next != .place, !recovering, guidesReady,
+              let current = currentFrame(), checkPlacement(current) else { return }
+        clearPoint()
+        resetInteraction()
+        grid.clear()
+        phase = next
+        caution = ""
+        suggestion = nil
+        independentlyChecked = false
+        switch next {
+        case .tape: status = fieldText("Follow the tape. Tap a strip to start there.")
+        case .check: status = fieldText("Point at the tape you laid.")
+        case .manual: status = fieldText("Tap a corner for an independent check.")
+        case .place: return
+        }
+        appearance()
+        feedback()
+    }
+
+    func moveAgain() {
+        guard !recovering, approved, record?.marks.isEmpty == true, !exporting, reportFile == nil,
+              let current = currentFrame(), checkPlacement(current) else { return }
+        approved = false
+        record = nil
+        phase = .place
+        clearPoint()
+        resetInteraction()
+        appearance()
+        status = method == .grid ? fieldText("Drag between grid points. Turn with two fingers.") : fieldText("Check the position before placing.")
+    }
+
+    private func pauseTracking(_ state: ARCamera.TrackingState) {
+        grid.clear()
+        guard !requiresRescan else { return }
+        let message: String
+        switch state {
+        case .limited(.excessiveMotion): message = fieldText("Slow down. Hold the phone steady.")
+        case .limited(.insufficientFeatures): message = fieldText("Show a textured part of the floor in better light.")
+        case .limited(.relocalizing): message = fieldText("Look back at the corner where you started.")
+        default: message = fieldText("Look around the room slowly.")
+        }
+        guard proposed != nil else {
+            if hasCenter || matching { withdraw(fieldText("Camera tracking changed.")); return }
+            aim = FloorAim()
+            frames = FrameEvidence()
+            canSetPoint = false
+            tracking = false
+            if status != message { status = message }
+            return
+        }
+        guard guidesReady || recovering else { withdraw(fieldText("The position was lost.")); return }
+        // Freeze the original anchor and require a return to exactly that
+        // support. Any change in height, extents, identity or time fails shut.
+        if !recovering {
+            pausedAt = CACurrentMediaTime()
+            recovering = true
+            independentlyChecked = false
+            guides?.isEnabled = false
+            guidesReady = false
+            clearPoint()
+            resetInteraction()
+            caution = ""
+            suggestion = nil
+        }
+        canResume = false
+        tracking = false
+        frames = FrameEvidence()
+        if status != message { status = message }
+    }
+
+    func resume() {
+        guard recovering, canResume, let since = pausedAt, CACurrentMediaTime() - since <= 12 else { return }
+        recovering = false
+        pausedAt = nil
+        canResume = false
+        guard let frame = currentFrame(), checkPlacement(frame) else {
+            withdraw(fieldText("The previous position could not be restored."))
+            return
+        }
+        if approved { setPhase(phase) } else { status = fieldText("Check the position before placing.") }
+    }
+
+    private func onFloor(_ screen: CGPoint, _ y: Float) -> XZ? {
+        guard let ray = view?.ray(through: screen) else { return nil }
+        return Surface.intersect(ray.origin,ray.direction,floorY: y)
+    }
+
+    // Any observed vertical partition can block a snap. Only stable walls
+    // observed from separated viewpoints can attract a keyed placement.
+    private func walls(_ frame: ARFrame) -> [Wall] {
+        frame.anchors.compactMap { a -> Wall? in
+            guard let wall = a as? ARPlaneAnchor, wall.alignment == .vertical else { return nil }
+            let m = wall.transform, c = (m * SIMD4(wall.center,1)).xz
+            let n = m.columns.1.xz
+            guard simd_length(n) > 0.99 else { return nil }
+            let axis = simd_normalize(XZ(-n.y,n.x))
+            let extents = wall.geometry.boundaryVertices.map { simd_dot((m * SIMD4($0,1)).xz - c,axis) }
+            guard let a = extents.min(), let b = extents.max(), b - a > 0.05 else { return nil }
+            if wall.classification == .wall || wall.unclassified,
+               let multi = tracks[wall.identifier]?.measurement, multi.scatter < 35,
+               abs(simd_dot(multi.a-c,n)) < 0.04, abs(simd_dot(multi.b-c,n)) < 0.04 {
+                return Wall(a: c + a * axis, b: c + b * axis, range: multi.range,
+                            incidence: multi.incidence, scatter: multi.scatter, views: multi.views)
+            }
+            return Wall(a: c + a * axis, b: c + b * axis, range: 0, incidence: 0, scatter: 0, views: 1)
+        }
+    }
+
+    private func proposeGrid(frame: ARFrame, floor: FloorObservation, point: FloorAim.Hit, view: ARView, plan: Plan) {
+        let a = CGPoint(x: view.bounds.midX - 12, y: view.bounds.midY)
+        let b = CGPoint(x: view.bounds.midX + 12, y: view.bounds.midY)
+        let level = point.position.y
+        guard let left = onFloor(a,level), let right = onFloor(b,level), simd_distance(left,right) > 0.001 else {
+            status = fieldText("Point further down at the floor.")
+            return
+        }
+        let heading = atan2(right.y - left.y,right.x - left.x)
+        let target = Placement(center: point.xz, angle: heading, floorY: level)
+        guard let axes = grid.basis,
+              let room = roomModel(frame, plan: plan, floor: floor.id, grid: axes),
+              let choice = room.resolve(target, preview: true) else {
+            status = fieldText("No clear position here. Scan more floor.")
+            return
+        }
+        let source = ProposalEvidence(binding: plan.binding, floor: floor, walls: [:], requestedAt: CACurrentMediaTime())
+        preview(choice.pose, source: source, note: choice.keyed ? fieldText("Aligned with a wall") : fieldText("On the floor grid"))
+        guard proposed != nil else { return }
+        snapBasis = axes
+        cell = choice
+        snapped = choice.keyed
+    }
+
+    private func observeDepth(_ frame: ARFrame, floorY: Float) {
+        guard frame.timestamp - sampledAt >= 0.12 else { return }
+        sampledAt = frame.timestamp
+        raised = obstacleMap.add(CameraSamples(frame).floorSamples(floorY: floorY).raised, time: frame.timestamp)
+    }
+
+    private func roomModel(_ frame: ARFrame, plan: Plan, floor id: UUID? = nil, grid axes: FloorGridBasis? = nil) -> GridSnap? {
+        guard let axes = axes ?? snapBasis, let id = id ?? evidence?.floor.id,
+              let plane = frame.anchors.first(where: { $0.identifier == id }) as? ARPlaneAnchor else { return nil }
+        let boundary = plane.geometry.boundaryVertices.map { (plane.transform * SIMD4($0,1)).xz }
+        let level = (plane.transform * SIMD4(plane.center,1)).y
+        let raisedPlanes = frame.anchors.compactMap { anchor -> [XZ]? in
+            guard let other = anchor as? ARPlaneAnchor, other.alignment == .horizontal,
+                  other.identifier != id, other.classification != .ceiling,
+                  (0.09...2.2).contains((other.transform * SIMD4(other.center,1)).y - level) else { return nil }
+            return other.geometry.boundaryVertices.map { (other.transform * SIMD4($0,1)).xz }
+        }
+        return GridSnap(grid: axes, size: plan.occupiedSize, floor: boundary, walls: walls(frame),
+                        raised: raised, observer: frame.camera.transform.columns.3.xz, elevated: raisedPlanes)
+    }
+
+    // Drag and rotation supply intent only. No continuous touch transform ever
+    // reaches the guide. If no admissible snap exists the old pose stays put.
+    private func requestSnap(_ target: Placement, frame: ARFrame) {
+        guard !approved, method == .grid, let plan, let current = cell else { return }
+        observeDepth(frame, floorY: target.floorY)
+        guard let room = roomModel(frame, plan: plan), let choice = room.resolve(target, keeping: current) else {
+            status = fieldText("No clear position here. Scan more floor.")
+            return
+        }
+        status = fieldText("Drag between grid points. Turn with two fingers.")
+        guard current != choice else { return }
+        cell = choice
+        snapped = choice.keyed
+        matchNote = choice.keyed ? fieldText("Aligned with a wall") : fieldText("On the floor grid")
+        reposition()
+        feedback()
+    }
+
+    func drag(_ from: CGPoint, to current: CGPoint) {
+        guard phase == .place, method == .grid, angleBase == nil, !recovering, guidesReady,
+              let pose = adjusted, let frame = currentFrame(),
+              checkPlacement(frame), let p = onFloor(current,pose.floorY) else { return }
+        if dragStart == nil {
+            dragStart = onFloor(from,pose.floorY)
+            dragBase = pose.center
+        }
+        guard let dragStart, let base = dragBase else { return }
+        let center = base + p - dragStart
+        guard simd_distance(center,frame.camera.transform.columns.3.xz) < 6 else { return }
+        requestSnap(Placement(center: center, angle: pose.angle, floorY: pose.floorY), frame: frame)
+    }
+
+    func endDrag() { dragStart = nil; dragBase = nil }
+
+    func turn(_ radians: Float) {
+        guard phase == .place, method == .grid, !recovering, guidesReady, let pose = adjusted,
+              let frame = currentFrame(), checkPlacement(frame) else { return }
+        if angleBase == nil { endDrag(); angleBase = pose.angle }
+        let target = Placement(center: pose.center, angle: (angleBase ?? pose.angle) + radians, floorY: pose.floorY)
+        requestSnap(target, frame: frame)
+    }
+
+    func endTurn() { angleBase = nil }
+
+    func useSuggestion() {
+        guard phase == .place, method == .grid, !recovering, guidesReady, let pose = adjusted, let delta = suggestion,
+              let current = currentFrame(), checkPlacement(current) else { return }
+        requestSnap(Placement(center: pose.center + delta, angle: pose.angle, floorY: pose.floorY), frame: current)
+    }
+
+    private func placementAllowed(_ pose: Placement, plan: Plan, frame: ARFrame) -> Bool {
+        guard let room = roomModel(frame, plan: plan), let cell, room.supported(pose), room.keyHeld(cell),
+              room.blocker(pose) == nil else { return false }
+        return confirmedSupport(pose, plan, corners: !approved || recovering)
+    }
+
+    // Geometric coverage alone cannot rule out a table above the floor.
+    // Recheck the nearest physical hit at the proposed center.
+    private func confirmedSupport(_ pose: Placement, _ plan: Plan, corners: Bool = false) -> Bool {
+        guard let view, let floor = evidence?.floor.id else { return false }
+        func hitFloor(_ p: XZ) -> Bool {
+            let query = ARRaycastQuery(origin: XYZ(p.x,pose.floorY+0.5,p.y), direction: XYZ(0,-1,0),
+                                       allowing: .existingPlaneGeometry, alignment: .horizontal)
+            guard let hit = view.session.raycast(query).first else { return false }
+            return hit.anchor?.identifier == floor && abs(hit.worldTransform.columns.3.y - pose.floorY) <= plan.driftLimit
+        }
+        guard hitFloor(pose.center) else { return false }
+        if corners {
+            let r = plan.occupiedSize / 2
+            for v in [r,-r,XZ(-r.x,r.y),XZ(r.x,-r.y)] {
+                if !hitFloor(pose.center + Placement.rotate(v, by: pose.angle)) { return false }
+            }
+        }
+        return true
+    }
+
+    private func updatePlacement(_ frame: ARFrame, plan: Plan, pose: Placement) {
+        guard method == .grid else {
+            // A deliberate wall match or measured baseline may enclose unseen
+            // space. Never move it onto the automatic placement grid.
+            centerSupported = true
+            return
+        }
+        guard let room = roomModel(frame, plan: plan), let cell else {
+            centerSupported = false
+            guides?.isEnabled = false
+            return
+        }
+        let blocked = room.blocker(pose)
+        let keyed = room.keyHeld(cell)
+        let supported = room.supported(pose) && confirmedSupport(pose, plan, corners: true)
+        let ready = blocked == nil && supported && keyed
+        if centerSupported != ready { centerSupported = ready }
+        guides?.isEnabled = blocked == nil && keyed
+        if let blocked {
+            caution = fieldText("Placement blocked. Move away from the obstacle.")
+            worldCue = .obstacle(blocked)
+        } else {
+            worldCue = nil
+            caution = !keyed ? fieldText("The wall reference changed. Choose another position.") :
+                supported ? "" : fieldText("Show the floor under the whole outline.")
+        }
+        if !ready, let nearby = room.resolve(pose, keeping: cell), nearby != cell {
+            suggestion = nearby.pose.center - pose.center
+        } else { suggestion = nil }
+    }
+
+    private func updateSpatial(_ frame: ARFrame, view: ARView) {
+        guard let plan, let pose = adjusted, guidesReady else { return }
+        observeDepth(frame, floorY: pose.floorY)
+        if phase == .place {
+            updatePlacement(frame, plan: plan, pose: pose)
+            return
+        }
+        if method == .grid && !placementAllowed(pose, plan: plan, frame: frame) {
+            withdraw(fieldText("The floor no longer supports the placement."))
+            return
+        }
+        let camera = CameraSamples(frame)
+        guard phase == .tape || phase == .check, let route, !route.runs.isEmpty else { return }
+        let reticle = CGPoint(x: view.bounds.midX,y: view.bounds.midY)
+        worldCue = nil
+        if !arrowNote.isEmpty { arrowNote = "" }
+        var observedTape = false
+        defer {
+            if phase == .check && !observedTape { trail.reset(); lastWarning = "" }
+        }
+        guard let world = onFloor(reticle,pose.floorY) else {
+            status = fieldText("Tilt down toward the floor.")
+            return
+        }
+        let local = plan.center + Placement.rotate(world-pose.center, by: -pose.angle)
+        guard let target = route.nearest(local, run: phase == .tape ? activeRun : nil) else { return }
+        let run = route.runs[target.run]
+        let model = pose.matrix(planCenter: plan.center)
+        if phase == .tape {
+            if activeRun == nil { chooseRun(target, route: route) }
+            let along = chosenStation ?? target.station
+            if target.gap < 0.35 { chosenStation = nil }
+            let p = run.at(along)
+            let next = run.at(along + direction * 0.20)
+            let close = simd_distance(local,p) < 0.4
+            worldCue = .course(p,next)
+            status = close ? fieldText("Follow the strip. Tap another to switch.") : fieldText("Move toward the highlighted strip.")
+            return
+        }
+        let station = target.station
+        guard target.gap < 0.15 else { status = fieldText("Aim along a strip of tape."); return }
+        guard let line = run.profile(at: station) else {
+            if let next = run.nearbyProfile(station) {
+                worldCue = .inspect(next.center)
+                status = fieldText("Aim at the ring to see both edges.")
+            } else { status = fieldText("Choose a straighter stretch away from a corner.") }
+            return
+        }
+        worldCue = .inspect(line.center)
+        guard !camera.floorSamples(floorY: pose.floorY).centerBlocked,
+              let offset = camera.offset(line, model: model) else {
+            status = fieldText("Show both tape edges up close in even light.")
+            return
+        }
+        let sample = TapeHistory.Sample(line: line, offset: offset, time: frame.timestamp, camera: frame.camera.transform.columns.3.xz)
+        observedTape = true
+        guard let miss = trail.add(sample) else {
+            status = fieldText("Move sideways, keeping the same spot in view.")
+            return
+        }
+        // The arrow points from observed tape to intended center. No correction
+        // of the camera pose and no grade, even after repeated agreement.
+        let warn = abs(miss) > plan.driftLimit
+        if warn {
+            worldCue = .shift(line.center, line.center + miss * line.normal)
+            status = fieldText("Possible offset. Compare the tape with the ring.")
+            arrowNote = fieldText("Arrow points toward the plan. Check this spot independently.")
+            if lastWarning != line.id { feedback(); lastWarning = line.id }
+        } else {
+            status = fieldText("Tape seen here. Continue along the strip.")
+            arrowNote = fieldText("Camera comparison only. Verify important marks independently.")
+            lastWarning = ""
+        }
+    }
+
+    /// Reproject against every advancing pose, independently of detection
+    /// cadence. Never interpolate measurements or pin arrows to stale pixels.
+    private func refreshCue(view: ARView, model: simd_float4x4, level: Float) {
+        func project(_ p: XZ) -> CGPoint? {
+            view.project((model * SIMD4(p.x,0,p.y,1)).xyz)
+        }
+        var next: Cue?
+        switch worldCue {
+        case let .obstacle(hit):
+            if let screen = view.project(XYZ(hit.x,level,hit.y)) {
+                next = Cue(point: screen, angle: 0, target: .obstacle)
+            }
+        case let .course(p, end):
+            if let point = project(p), let aim = project(end), view.bounds.insetBy(dx: 12, dy: 12).contains(point) {
+                next = Cue(point: point, angle: atan2(aim.y-point.y,aim.x-point.x),
+                           target: simd_distance(end,p) > 0.02 ? .next : .inspect)
+            } else {
+                next = edgeCue(model: model, target: p, view: view)
+            }
+        case let .inspect(p):
+            if let point = project(p) { next = Cue(point: point,angle: 0,target: .inspect) }
+        case let .shift(p,observed):
+            if let point = project(p), let seen = project(observed) {
+                next = Cue(point: point, angle: atan2(point.y-seen.y,point.x-seen.x), target: .shift)
+            }
+        case nil: break
+        }
+        if cue != next { cue = next }
+    }
+
+    /// Place the off-screen pointer on the viewport edge. Use screen rays,
+    /// so turning the device never swaps left and right.
+    private func edgeCue(model: simd_float4x4, target: XZ, view: ARView) -> Cue? {
+        let bounds = view.bounds
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        guard let y = adjusted?.floorY, let o = onFloor(center,y),
+              let x = onFloor(CGPoint(x: center.x+5,y: center.y),y),
+              let z = onFloor(CGPoint(x: center.x,y: center.y+5),y) else { return nil }
+        let m = simd_float2x2(columns: (x-o,z-o))
+        guard abs(m.determinant) > 1e-8 else { return nil }
+        let v = m.inverse * ((model * SIMD4(target.x,0,target.y,1)).xz - o)
+        let scale = max(abs(v.x)/Float(max(1,bounds.midX - 32)),abs(v.y)/Float(max(1,bounds.midY - 62)))
+        guard scale > 0 else { return nil }
+        let point = CGPoint(x: center.x+CGFloat(v.x/scale),y: center.y+CGFloat(v.y/scale))
+        return Cue(point: point, angle: Double(atan2(v.y,v.x)), target: .next)
+    }
+
+    private func chooseRun(_ target: TapeRoute.Target, route: TapeRoute) {
+        activeRun = target.run
+        chosenStation = target.station
+        direction = target.station > route.runs[target.run].length/2 ? -1 : 1
+    }
+
+    private func selectRun(_ screen: CGPoint) {
+        guard !recovering, let plan, let route, let pose = adjusted,
+              let current = currentFrame(), checkPlacement(current),
+              let world = onFloor(screen, pose.floorY) else { return }
+        let local = plan.center + Placement.rotate(world-pose.center, by: -pose.angle)
+        guard let point = route.nearest(local), point.gap <= 0.20 else { return }
+        chooseRun(point, route: route)
+        feedback()
+    }
+
+    var multipleRuns: Bool { (route?.runs.count ?? 0) > 1 }
+    func nextRun() {
+        guard phase == .tape, let route, !route.runs.isEmpty, !recovering else { return }
+        activeRun = ((activeRun ?? -1) + 1) % route.runs.count
+        chosenStation = 0
+        direction = 1
+        feedback()
+    }
+    func reverse() { direction *= -1; feedback() }
+}
+
+// The grid follows ARKit's actual floor polygon. Using the rectangular extent
+// instead would paint an apparent floor across missing corners and furniture.
+// This visual is deliberately independent of the tape, aim and approval state.
+@MainActor
+private final class FloorGrid {
+    private var anchor: AnchorEntity?
+    private var model: ModelEntity?
+    private(set) var basis: FloorGridBasis?
+    private var started = 0.0
+    private var planeID: UUID?
+    private var dirty = true
+    private var opacity: Float = -1
+    private lazy var texture = Self.drawTexture()
+
+    func prepare() { _ = texture }
+
+    // Distinct frame snapshots may contain copies of the same plane. Limit
+    // mesh uploads to actual changes signaled by the ARKit anchor delegate.
+    func changed(_ anchors: [ARAnchor]) {
+        if let planeID, anchors.contains(where: { $0.identifier == planeID }) { dirty = true }
+    }
+
+    private static func drawTexture() -> MaterialParameters.Texture? {
+        let side: CGFloat = 512
+        let size = CGSize(width: side, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let tile = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let c = renderer.cgContext
+            // A quiet blueprint wash keeps the paper lines legible on light floors.
+            c.setFillColor(UIColor(red: 0, green: 89/255, blue: 189/255, alpha: 0.11).cgColor)
+            c.fill(CGRect(origin: .zero, size: size))
+            let paper = UIColor(red: 248/255, green: 247/255, blue: 241/255, alpha: 1)
+            let n = FloorGridBasis.divisions
+            for i in 0...n {
+                let p = CGFloat(i) * side / CGFloat(n)
+                let major = i == 0 || i == n
+                c.setStrokeColor(paper.withAlphaComponent(major ? 0.68 : 0.34).cgColor)
+                c.setLineWidth(major ? 4 : 2)
+                c.move(to: CGPoint(x:p, y:0)); c.addLine(to: CGPoint(x:p, y:side))
+                c.move(to: CGPoint(x:0, y:p)); c.addLine(to: CGPoint(x:side, y:p))
+                c.strokePath()
+            }
+            c.setStrokeColor(UIColor(red: 190/255, green: 242/255, blue: 26/255, alpha: 0.88).cgColor)
+            c.setLineWidth(5)
+            for x in [CGFloat.zero, side] {
+                for y in [CGFloat.zero, side] {
+                    c.move(to: CGPoint(x:x-12, y:y)); c.addLine(to: CGPoint(x:x+12, y:y))
+                    c.move(to: CGPoint(x:x, y:y-12)); c.addLine(to: CGPoint(x:x, y:y+12))
+                    c.strokePath()
+                }
+            }
+        }
+        guard let image = tile.cgImage,
+              let resource = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
+        var sampler = MaterialParameters.Texture.Sampler()
+        sampler.modify {
+            $0.sAddressMode = .repeat
+            $0.tAddressMode = .repeat
+            $0.minFilter = .linear
+            $0.magFilter = .linear
+            $0.mipFilter = .linear
+            $0.maxAnisotropy = 4
+        }
+        return .init(resource, sampler: sampler)
+    }
+
+    func clear(removing id: UUID? = nil) {
+        guard id == nil || id == planeID else { return }
+        model?.isEnabled = false
+        if let anchor { anchor.scene?.removeAnchor(anchor) }
+        anchor = nil
+        model = nil
+        dirty = true
+        planeID = nil
+        basis = nil
+        opacity = -1
+    }
+
+    func display(_ observation: FloorAim.Hit?, frame: ARFrame, view: ARView, preserving fixed: FloorGridBasis? = nil) {
+        guard let observation,
+              let plane = frame.anchors.first(where: { $0.identifier == observation.plane }) as? ARPlaneAnchor,
+              plane.alignment == .horizontal else { clear(); return }
+        if plane.identifier != planeID {
+            clear()
+            let axis = plane.transform.columns.0
+            basis = fixed ?? FloorGridBasis(origin: observation.xz, heading: atan2(axis.z, axis.x))
+            started = frame.timestamp
+        }
+        guard let basis, let texture else { return }
+        if dirty {
+            let g = plane.geometry
+            let points = Array(g.vertices)
+            guard let indices = FloorGridBasis.faces(points, Array(g.triangleIndices)) else { clear(); return }
+            var patch = MeshDescriptor(name: "Observed floor grid")
+            patch.positions = MeshBuffers.Positions(points)
+            patch.textureCoordinates = MeshBuffers.TextureCoordinates(points.map { basis.textureCoordinates($0, on: plane.transform) })
+            patch.primitives = .triangles(indices)
+            guard let mesh = try? MeshResource.generate(from: [patch]) else { clear(); return }
+            if let model {
+                model.model?.mesh = mesh
+            } else {
+                let root = AnchorEntity(anchor: plane)
+                let layer = ModelEntity(mesh: mesh)
+                layer.position.y = -0.002
+                root.addChild(layer)
+                view.scene.addAnchor(root)
+                anchor = root
+                model = layer
+            }
+            planeID = plane.identifier
+            dirty = false
+        }
+        let fade = FloorGridBasis.opacity(elapsed: frame.timestamp - started, reducedMotion: UIAccessibility.isReduceMotionEnabled)
+        if fade != opacity {
+            opacity = fade
+            var ink = UnlitMaterial()
+            ink.color = .init(tint: .white, texture: texture)
+            ink.blending = .transparent(opacity: .init(floatLiteral: fade))
+            model?.model?.materials = [ink]
+        }
     }
 }

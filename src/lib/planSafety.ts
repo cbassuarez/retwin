@@ -1,4 +1,6 @@
 import { mapIssue } from './floorMap'
+import { sourceWarning, validSourceDimensions } from './sourceDimensions'
+import { scaleNotice, validSourceScale } from './sourceScale'
 import { v3, type Vec3 } from './linalg'
 import { validPlacement } from './nativePlacement'
 import { profileById } from './profiles'
@@ -121,7 +123,7 @@ function validCamera(c: Camera) {
 }
 
 /** Orthonormal rows and the right-handed cross product rule out shear,
- * mirroring and hidden scale. Only a documented face correction may scale. */
+ * mirroring and hidden scale. A scale change requires a face or A–B record. */
 function rotation(r: number[], scale = 1) {
   if (!vector(r, 9)) return false
   const row = (i: number): Vec3 => [r[i] / scale, r[i + 1] / scale, r[i + 2] / scale]
@@ -136,7 +138,11 @@ function validScan(scan: ScanMeta) {
       !Number.isSafeInteger(scan.triangles) || scan.triangles < 0 ||
       !Array.isArray(scan.blobs) || scan.blobs.some(b => !b || typeof b.name !== 'string' || typeof b.type !== 'string' ||
         !Number.isSafeInteger(b.size) || b.size < 0)) return false
+  if (scan.reviewNote!==undefined && (typeof scan.reviewNote!=='string'||scan.reviewNote.length>200))return false
+  if (scan.sourceDimensions !== undefined && (!validSourceDimensions(scan.sourceDimensions) ||
+      sourceWarning(scan.sourceDimensions, scan.reviewNote) !== scan.reviewNote)) return false
   if (section !== undefined && (!section || !nonnegative(section.cut) ||
+      (section.contact!==undefined&&typeof section.contact!=='boolean') ||
       (section.sourceHeight !== undefined && !positive(section.sourceHeight)))) return false
   if (wall !== undefined && (!wall || fit !== undefined || !vector(wall.start, 3) || !vector(wall.end, 3) ||
       !positive(wall.span) || wall.span < .5 || Math.abs(wall.end[1] - wall.start[1]) > .00635 ||
@@ -154,8 +160,12 @@ function validScan(scan: ScanMeta) {
         Math.abs(c.scale - 1) > .05 || Math.abs(c.scale * c.rawDiameter - c.diameter) >= 1e-8 ||
         fit.radius !== c.diameter / 2)) return false
   }
+  const correction = scan.sourceScale
+  if (correction !== undefined && (!m || !section || (!wall && !fit) || fit?.calibration ||
+      scan.sourceDimensions !== undefined || !validSourceScale(correction) ||
+      scan.reviewNote !== scaleNotice && scan.reviewNote !== 'The original floor or edges need a separate check. Preview only.')) return false
   if (m === undefined) return true // Unaligned scans and older fit records have no matrix.
-  const scale = fit?.calibration?.scale ?? 1
+  const scale = fit?.calibration?.scale ?? correction?.factor ?? 1
   return vector(m, 16) && m[12] === 0 && m[13] === 0 && m[14] === 0 && m[15] === 1 &&
     close(m[4], 0) && close(m[5], scale) && close(m[6], 0) &&
     rotation([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]], scale)

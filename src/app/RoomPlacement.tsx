@@ -1,3 +1,4 @@
+import { t as msg, displayMeasure } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { checkNextView, combineViews, defaultPlacement, farCheck, floorView, longest, mapIssue, surveyModel, type FloorMap, type FloorMark, type FloorView } from '../lib/floorMap'
 import { MAX_FRAME_AGE_MS } from '../lib/fieldFrames'
@@ -13,9 +14,14 @@ import { Close, Printer } from './icons'
 import type { AppCtx } from './ctx'
 import '../styles/placement.css'
 
+function placementError(error:string) {
+  const gap = /^The gap between tags (\d+) and (\d+) changed\. Check both prints\. Start over if either moved\.$/.exec(error)
+  return gap ? msg('The gap between tags {a} and {b} changed. Check both prints. Start over if either moved.', { a: gap[1], b: gap[2] }) : msg(error)
+}
+
 const deg=180/Math.PI
-const offset=(m:number,units:Units,positive:string,negative:string)=>measure(Math.abs(m),units)+
-  (unitValue(m,units)===0 ? '' : ' '+(m>0?positive:negative))
+const offset=(m:number,units:Units,positive:string,negative:string)=>displayMeasure(measure(Math.abs(m),units))+
+  (unitValue(m,units)===0 ? '' : ' '+msg(m>0?positive:negative))
 
 // Keep the original survey in metres and radians. Only a user edit converts a
 // displayed number back, and a partially typed decimal is never rounded away.
@@ -44,7 +50,7 @@ function Preview({lines,marks,placement,check}:{lines:LayoutLine[];marks:FloorMa
   const z0=Math.min(...pts.map(p=>p.z)), z1=Math.max(...pts.map(p=>p.z))
   const k=Math.min(420/Math.max(.1,x1-x0),216/Math.max(.1,z1-z0))
   const X=(x:number)=>240+k*(x-(x0+x1)/2), Z=(z:number)=>134+k*(z-(z0+z1)/2)
-  return <svg className="room-plot" viewBox="0 0 480 268" role="img" aria-label="Full-scale plan in blue, numbered floor tags in black">
+  return <svg className="room-plot" viewBox="0 0 480 268" role="img" aria-label={msg("Full-scale plan in blue, numbered floor tags in black")}>
     <defs><pattern id="room-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e0e8" /></pattern></defs>
     <path fill="url(#room-grid)" d="M0 0H480V268H0Z" />
     <g fill="none" stroke="#1555ad" strokeWidth="3" strokeLinejoin="round" transform={`translate(${X(t.x)} ${Z(t.z)}) rotate(${t.angle*deg})`}>
@@ -57,7 +63,7 @@ function Preview({lines,marks,placement,check}:{lines:LayoutLine[];marks:FloorMa
         <text textAnchor="middle" y="5" fontSize="13" fill="#fff">{Number.isInteger(m.id)?m.id:'?'}</text>
     </g>)}
       {check && <path transform={`translate(${X(check.x)} ${Z(check.z)})`} d="M0 -8L8 0 0 8 -8 0Z" fill="#fff" stroke="#c53609" strokeWidth="3">
-        <title>Independent check · {check.label}, point {check.index+1}</title>
+        <title>{msg('Independent check')} · {check.label}, {msg('point')} {check.index+1}</title>
       </path>}
   </svg>
 }
@@ -182,74 +188,73 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
     }
   }
   return <Dialog labelledBy="place-title" className="room-dialog" onClose={close}>
-    <header><h2 id="place-title">Printed floor tags</h2><button aria-label="Close" onClick={close}><Close/></button></header>
+    <header><h2 id="place-title">{msg("Printed floor tags")}</h2><button aria-label={msg("Close")} onClick={close}><Close/></button></header>
     <div className="room-scroll">
       {!rows.length ? <>
         {live ? <>
-          <video ref={video} muted playsInline autoPlay aria-label="Floor camera"/>
+          <video ref={video} muted playsInline autoPlay aria-label={msg("Floor camera")}/>
           <p role="status">{views.length
-            ? <>Tags {views[0].marks.map(m=>m.id).join(', ')} · Step about {measure(.3,units,0)} sideways and hold still. Keep all of them in view.</>
-            : <>Start on one side. Fit all the tags in the frame and hold still. Only measurements are kept.</>}</p>
+            ? <>{msg('Tags {tags} · Step about {distance} sideways and hold still. Keep all of them in view.',{tags:views[0].marks.map(m=>m.id).join(', '),distance:displayMeasure(measure(.3,units,0))})}</>
+            : <>{msg("Start on one side. Fit all the tags in the frame and hold still. Only measurements are kept.")}</>}</p>
           <div className="room-buttons">
-            <button onClick={startOver}>Start over</button>
-            <button className="room-primary" onClick={snap}>Take view {views.length+1} of 3</button>
+            <button onClick={startOver}>{msg("Start over")}</button>
+            <button className="room-primary" onClick={snap}>{msg('Take view {index} of 3',{index:views.length+1})}</button>
           </div>
-          {views.length>0&&<button className="room-alt" onClick={()=>{record(views.slice(0,-1));warn('')}}>Retake view {views.length}</button>}
+          {views.length>0&&<button className="room-alt" onClick={()=>{record(views.slice(0,-1));warn('')}}>{msg('Retake view {index}',{index:views.length})}</button>}
         </> : <>
-          <p>Lay four to eight different tags flat on a level floor around the work area. Print them at the same size. The lowest number sets the origin and its arrow points up on the plan.</p>
-          <label>Measured black square · {units}
+          <p>{msg("Lay four to eight different tags flat on a level floor around the work area. Print them at the same size. The lowest number sets the origin and its arrow points up on the plan.")}</p>
+          <label>{msg('Measured black square')} · {units}
             <PlacementInput className="field-input num" inputMode="decimal" unit={units} value={size} onChange={resize} />
           </label>
-          {!validSize&&<p role="alert">Measure a print between {measure(.05,units)} and {measure(.3,units)}.</p>}
-          <p>Measure the black edge, excluding the white border. You’ll need a tape measure to check one span after three views.</p>
-          <div className="room-buttons"><button onClick={print}><Printer size={16}/> Print tags</button>
-            <button className="room-primary" disabled={!validSize} onClick={()=>{record([]);warn('');camera(true)}}>Scan floor</button>
+          {!validSize&&<p role="alert">{msg('Measure a print between {min} and {max}.',{min:displayMeasure(measure(.05,units)),max:displayMeasure(measure(.3,units))})}</p>}
+          <p>{msg("Measure the black edge, excluding the white border. You’ll need a tape measure to check one span after three views.")}</p>
+          <div className="room-buttons"><button onClick={print}><Printer size={16}/> {msg("Print tags")}</button>
+            <button className="room-primary" disabled={!validSize} onClick={()=>{record([]);warn('');camera(true)}}>{msg("Scan floor")}</button>
           </div>
-          <button className="room-alt" disabled={!validSize} onClick={measured}>Enter measured positions</button>
+          <button className="room-alt" disabled={!validSize} onClick={measured}>{msg("Enter measured positions")}</button>
         </>}
-        {error&&<p role="alert">{error}</p>}
+        {error&&<p role="alert">{placementError(error)}</p>}
       </> : <>
         <Preview lines={lines} marks={rows} placement={map.placement} check={check}/>
-        <p>Blue lines show the plan at file scale. Move its red origin from {Number.isInteger(rows[0].id)?'tag '+rows[0].id:'the first tag'}. Positive depth runs down the drawing, opposite the printed arrow.</p>
+        <p>{msg('Blue lines show the plan at file scale. Move its red origin from {tag}. Positive depth runs down the drawing, opposite the printed arrow.',{tag:Number.isInteger(rows[0].id)?msg('tag {id}',{id:rows[0].id}):msg('the first tag')})}</p>
         <div className="room-row">
-          <label>Right · {units}<PlacementInput unit={units} value={x} onChange={v=>{right(v);confirm(false)}}/></label>
-          <label>Depth · {units}<PlacementInput unit={units} value={z} onChange={v=>{out(v);confirm(false)}}/></label>
-          <label>Clockwise · °<PlacementInput unit="°" value={angle} onChange={v=>{turn(v);confirm(false)}}/></label>
+          <label>{msg('Right')} · {units}<PlacementInput unit={units} value={x} onChange={v=>{right(v);confirm(false)}}/></label>
+          <label>{msg('Depth')} · {units}<PlacementInput unit={units} value={z} onChange={v=>{out(v);confirm(false)}}/></label>
+          <label>{msg('Clockwise')} · °<PlacementInput unit="°" value={angle} onChange={v=>{turn(v);confirm(false)}}/></label>
         </div>
         <button className="room-alt" disabled={rows.some(p=>!Number.isFinite(p.x+p.z))} onClick={()=>{
           const t=defaultPlacement(rows,move(centre,{x:0,z:0,angle:map.placement.angle}))
           right(t.x);out(t.z);confirm(false)
-        }}>Centre on tags</button>
+        }}>{msg("Center on tags")}</button>
         <details open={mode==='measured'||undefined}>
-          <summary>{rows.length} floor tags · {measure(size,units)}</summary>
-          <p>Match the numbers on your prints. Measure to each centre from the first tag. Set the angle clockwise from its arrow.</p>
+          <summary>{msg('{count} floor tags',{count:rows.length})} · {displayMeasure(measure(size,units))}</summary>
+          <p>{msg("Match the numbers on your prints. Measure to each center from the first tag. Set the angle clockwise from its arrow.")}</p>
           {rows.map((r,i)=><div key={i} className="room-row">
-            <label className="room-id">Tag<input type="number" min="0" max="249" inputMode="numeric"
-              aria-label={'Tag number '+(i+1)} value={Number.isFinite(r.id)?r.id:''} onChange={e=>{
+            <label className="room-id">{msg("Tag")}<input type="number" min="0" max="249" inputMode="numeric"
+              aria-label={msg('Tag number {index}',{index:i+1})} value={Number.isFinite(r.id)?r.id:''} onChange={e=>{
                 const id=e.target.valueAsNumber
                 setRows(rows.map((p,idx)=>idx===i?{...p,id}:p))
                 setMode('measured');setSpan(NaN);confirm(false)
               }}/></label>
-            {(['x','z','angle'] as const).map((k,j)=><label key={k}>{['Right','Depth','Angle'][j]} · {k==='angle'?'°':units}
+            {(['x','z','angle'] as const).map((k,j)=><label key={k}>{[msg("Right"),msg("Depth"),msg("Angle")][j]} · {k==='angle'?'°':units}
               <PlacementInput unit={k==='angle'?'°':units} value={r[k]} disabled={!i} onChange={val=>{
                 setRows(rows.map((p,idx)=>idx===i?{...r,[k]:val}:p))
                 setMode('measured');setSpan(NaN);confirm(false)
               }}/></label>)}
           </div>)}
         </details>
-        {pair && <label>Measured centre span{Number.isInteger(pair.a.id)&&Number.isInteger(pair.b.id)?', tags '+pair.a.id+' to '+pair.b.id:''} · {units}
-          <PlacementInput unit={units} inputMode="decimal" value={span} placeholder="Measure independently" onChange={v=>{setSpan(v);confirm(false)}}/></label>}
-        {issue && (Number.isFinite(span)||!issue.includes('longest')) && <p role="alert">{issue}</p>}
-        {check && <p><strong>Check the diamond</strong> · {check.label}, point {check.index+1}. From tag {rows[0].id},
-          the plan calls for {offset(check.x,units,'right','left')} and {offset(check.z,units,'down','up')} on the drawing. Compare with an independent mark.</p>}
-        {!issue && <label className="room-accept"><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> I checked the origin, direction and a separate mark at the far end.</label>}
-        {f.checks.properties.entries.length>0&&<p>Confirming starts a new check record. Earlier measurements stay in history.</p>}
-        {error&&<p role="alert">{error}</p>}
-        <div className="room-buttons"><button onClick={startOver}>Start over</button>
-          <button className="room-primary" disabled={saving||!!issue||!checked} onClick={()=>apply(map)}>{saving?'Saving…':'Confirm placement'}</button>
+        {pair && <label>{msg("Measured center span")}{Number.isInteger(pair.a.id)&&Number.isInteger(pair.b.id)?', '+msg('tags {first} to {second}',{first:pair.a.id,second:pair.b.id}):''} · {units}
+          <PlacementInput unit={units} inputMode="decimal" value={span} placeholder={msg("Measure independently")} onChange={v=>{setSpan(v);confirm(false)}}/></label>}
+        {issue && (Number.isFinite(span)||!issue.includes('longest')) && <p role="alert">{msg(issue)}</p>}
+        {check && <p><strong>{msg("Check the diamond")}</strong> · {msg('{label}, point {index}. From tag {tag}, the plan calls for {x} and {z} on the drawing. Compare with an independent mark.',{label:check.label,index:check.index+1,tag:rows[0].id,x:offset(check.x,units,'right','left'),z:offset(check.z,units,'down','up')})}</p>}
+        {!issue && <label className="room-accept"><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> {msg("I checked the origin, direction and a separate mark at the far end.")}</label>}
+        {f.checks.properties.entries.length>0&&<p>{msg("Confirming starts a new check record. Earlier measurements stay in history.")}</p>}
+        {error&&<p role="alert">{placementError(error)}</p>}
+        <div className="room-buttons"><button onClick={startOver}>{msg("Start over")}</button>
+          <button className="room-primary" disabled={saving||!!issue||!checked} onClick={()=>apply(map)}>{saving?msg("Saving…"):msg("Confirm placement")}</button>
         </div>
       </>}
-      {old&&<button className="room-alt" disabled={saving} onClick={()=>apply()}>Use wall reference instead</button>}
+      {old&&<button className="room-alt" disabled={saving} onClick={()=>apply()}>{msg("Use wall reference instead")}</button>}
     </div>
   </Dialog>
 }

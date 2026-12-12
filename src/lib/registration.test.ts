@@ -10,6 +10,17 @@ const transform={x:2.7,z:-.98,angle:1.5}
 const points=[{x:0,z:0},{x:4,z:0},{x:4,z:1.2},{x:2.21,z:1.2},{x:2.21,z:3.7},{x:0,z:3.7}]
 const lines: LayoutLine[]=[{id:'L',plane:'floor',label:'Alcove',source:'manual',pts:points.map(p=>[p.x,-1,p.z])}]
 const obs=points.map(p=>({...move(p,transform),...quality}))
+
+// Stop one wall half a meter short to hide one corner from wallCorners.
+function bay(x:number, angle:number, cropped=false):WallSegment[] {
+  const pose={x,z:0,angle}
+  return points.map((p,i)=>{
+    const a=move(cropped && i===0 ? {...p,x:.5} : p,pose)
+    const b=move(points[(i+1)%points.length],pose)
+    return {...quality,a:[a.x,a.z],b:[b.x,b.z]}
+  })
+}
+
 describe('shared registration',()=>{
   it('infers metric correspondence without matching IDs, rejecting extra clutter',()=>{
     const fit=register(lines,[...obs.slice(0,5).reverse(),{...obs[3],x:19}])
@@ -27,6 +38,53 @@ describe('shared registration',()=>{
     expect(register(lines,obs.map(p=>({...p,x:-p.x}))).state).not.toBe('match')
     expect(register(lines,obs.slice(0,2)).state).toBe('no-match')
     expect(register(lines,obs.map(p=>({...p,views:1}))).state).toBe('no-match')
+  })
+  it.each([0,1.1])('abstains for a competing bay rotated by %f with one hidden corner in either order',angle=>{
+    const partial=bay(0,angle,true), complete=bay(7,0)
+    const walls=[...partial,...complete]
+    const reversed=walls.slice().reverse().map(w=>({...w,a:w.b,b:w.a}))
+    for(const input of [walls,reversed]) {
+      const corners=wallCorners(input)
+      expect(corners).toHaveLength(11)
+      expect(register(lines,corners).state).toBe('ambiguous')
+    }
+  })
+  it('recognizes a second viable bay when one entire wall and both its corners are missing',()=>{
+    const partial=wallCorners(bay(0,1.1).slice(1)), complete=wallCorners(bay(7,0))
+    const single=register(lines,partial)
+    expect(single).toMatchObject({state:'match',count:4})
+    expect(single.angle).toBeCloseTo(1.1,8)
+    expect(register(lines,[...complete,...partial]).state).toBe('ambiguous')
+    expect(register(lines,[...partial,...complete]).state).toBe('ambiguous')
+  })
+  it.each([4,6])('keeps a disjoint %i-corner fit with more scatter than a perfect alternative',count=>{
+    // A radial displacement about the centroid leaves the optimal rigid
+    // pose unchanged. Set reduced chi-square to 6, within the limit of 8.
+    const visible=points.slice(-count)
+    const cx=visible.reduce((s,p)=>s+p.x,0)/count, cz=visible.reduce((s,p)=>s+p.z,0)/count
+    const spread=visible.reduce((s,p)=>s+(p.x-cx)**2+(p.z-cz)**2,0)
+    const delta=.001*Math.sqrt(6*(2*count-3)*(varianceMm(quality)+1)/spread)
+    const noisy=visible.map(({x,z})=>({...quality,x:x+delta*(x-cx),z:z+delta*(z-cz)}))
+    expect(register(lines,noisy)).toMatchObject({state:'match',count})
+    expect(register(lines,[...noisy,...wallCorners(bay(7,0))]).state).toBe('ambiguous')
+  })
+  it('retains the unique partial bay with unrelated walls and no second fit',()=>{
+    const turns=wallCorners([...bay(0,1.1,true),...bay(7,0).slice(0,3)])
+    expect(turns).toHaveLength(7)
+    const fit=register(lines,turns)
+    expect(fit).toMatchObject({state:'match',count:5})
+    expect(fit.angle).toBeCloseTo(1.1,8)
+    expect(fit.x).toBeCloseTo(0,8)
+  })
+  it('does not turn a symmetric subset of the same observed corners into a second bay',()=>{
+    // A half turn fits the four rectangle corners. Only the actual heading
+    // also explains the distinctive fifth point on the left.
+    const shape=[[0,0],[4,0],[4,2],[0,2],[-.7,.9]]
+    const plan:LayoutLine={...lines[0],pts:shape.map(([x,z])=>[x,-1,z])}
+    const hits=shape.map(([x,z])=>({...move({x,z},transform),...quality}))
+    const fit=register([plan],hits)
+    expect(fit).toMatchObject({state:'match',count:5})
+    expect(fit.angle).toBeCloseTo(transform.angle,8)
   })
   it('weights quality, including uncertainty at the end of long runs',()=>{
     expect(varianceMm({...quality,range:4,incidence:.3})).toBeGreaterThan(varianceMm(quality))

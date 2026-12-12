@@ -1,3 +1,4 @@
+import { displayMeasure, t as tr } from '../i18n'
 // UI primitives. Design intent (ISA-101 high-performance HMI): neutral structure, colour only for
 // status, sentence case, mono only for measured values. See src/styles/index.css.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
@@ -231,7 +232,7 @@ export function StatusCard({
         {aside && <span className="ml-auto text-[12px] text-[var(--stage-text-2)]">{aside}</span>}
         {onToggle && (
           <button type="button" className="status-toggle" aria-expanded={!!expanded} aria-controls="status-details" onClick={onToggle}>
-            {expanded ? 'Less' : 'Details'}
+            {expanded ? tr("Less") : tr("Details")}
             <ChevronDown size={14} style={{ transform: expanded ? 'rotate(180deg)' : undefined }} />
           </button>
         )}
@@ -272,6 +273,5 @@ export function Disclosure({ title, aside, children, defaultOpen }: { title: str
 /** Inches/mm formatting for display; geometry stays in metres internally. */
 export function fmtLen(m: number, units: 'in' | 'mm', digits?: number) {
   if (!Number.isFinite(m)) return '—'
-  if (units === 'mm') return `${(m * 1000).toFixed(digits ?? 1)}`
-  return `${(m / 0.0254).toFixed(digits ?? 2)}`
+  return displayMeasure(units === 'mm' ? (m * 1000).toFixed(digits ?? 1) : (m / 0.0254).toFixed(digits ?? 2))
 }

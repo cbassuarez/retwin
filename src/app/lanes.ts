@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 // Tape lanes: the band of real tape the user lays down, drawn at its true width on the chosen side
 // of the layout line. The reference edge (the one that sits on the line, and the one the user
 // aligns to) is solid and heat-coloured by its 95% error; the far edge is dashed and neutral,
@@ -51,6 +52,8 @@ export interface TapeLaneOptions {
   moving?: boolean
   /** An ungraded frame can still support a diagnostic reading while stationary. */
   preview?: boolean
+  /** Keep diagnostic guides and check targets, hide only the full-width tape. */
+  alignmentPreview?: boolean
   /** Draw the label plate. Default true. */
   label?: boolean
   checkable?: boolean
@@ -124,7 +127,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   const pb = bandB.map((X) => project(K, pose, X))
   // Grade for band segment i: nearest guide sample by arc fraction.
   const gradeAt = (i: number, N: number) => grades[Math.min(grades.length - 1, Math.round((i / Math.max(1, N - 1)) * (grades.length - 1)))]
-  for (const [g, a] of [['ok', 0.34], ['warn', 0.26], ['bad', 0.14]] as const) {
+  if (!opts.alignmentPreview) for (const [g, a] of [['ok', 0.34], ['warn', 0.26], ['bad', 0.14]] as const) {
     ctx.beginPath()
     let any = false
     for (let i = 0; i + 1 < bandA.length; i++) {
@@ -158,7 +161,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   ctx.setLineDash([5 * css, 4 * css])
   ctx.lineWidth = 1.25 * css
   ctx.strokeStyle = FAR_EDGE
-  for (const far of geo.farEdges) {
+  if (!opts.alignmentPreview) for (const far of geo.farEdges) {
     const fp = resample(far, spacing).map((X) => project(K, pose, X))
     ctx.beginPath()
     let pen = false
@@ -192,7 +195,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   ctx.setLineDash([])
 
   // 5. End ticks across the band (open lines): where the tape starts and stops.
-  if (!geo.closed) {
+  if (!geo.closed && !opts.alignmentPreview) {
     ctx.strokeStyle = TEXT_1
     ctx.lineWidth = 1.5 * css
     ctx.lineCap = 'butt'
@@ -244,7 +247,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
       moving
         ? [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },
-            { text: opts.moving ? '  hold the phone still' : '  preview only', font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
+            { text: opts.moving ? tr("  hold the phone still") : tr("  preview only"), font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
           ]
         : [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },
@@ -253,7 +256,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
             { text: ` ${opts.units}`, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
           ],
       [
-        { text: `${capitalise(opts.side === 'center' ? 'tape centred on the line' : `tape ${laneSideWords(opts.side)}`)} · `, font: `400 ${10.5 * css}px ${SANS}`, color: TEXT_2 },
+        { text: `${capitalise(opts.side === 'center' ? tr("tape centered on the line") : tr('tape {side}', { side: tr(laneSideWords(opts.side)) }))} · `, font: `400 ${10.5 * css}px ${SANS}`, color: TEXT_2 },
         ...numberRuns(opts.stock.label, 10.5 * css, TEXT_2),
       ],
     ], moving ? FAR_EDGE : heat(displayed, tol))

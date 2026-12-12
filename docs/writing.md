@@ -1,6 +1,10 @@
 # Writing the interface
 
-All text that a user reads in retwin follows ASD-STE100 Simplified Technical English (STE).
+Write shared English copy in US English (`en-US`). Use **center**, **centered**, **centerline**, **color**, **gray**, **meter**, **millimeter**, **practice**, **analyze** and **canceled**. Apply the same terms to spoken labels, drawings, error messages, camera instructions and printed sheets.
+
+Choose words independently of the plan's units. Keep imported names, notes, IDs and manufacturer records intact. See the [language priorities and field checks](localization.md).
+
+Use ASD-STE100 Simplified Technical English (STE) as a guide for the English source. Translate each action and warning into natural local phrasing. Check the [field terminology](localization.md) before translating instructions about tape or printed markers.
 Most users read it on a phone, in a shop, with tape in one hand, and some read English as a second language.
 
 The word choices here are checked against the STE writing rules. They are not yet checked against the official STE dictionary. Words that the dictionary does not approve are listed below as technical names or technical verbs for this project.
@@ -43,11 +47,11 @@ In all text:
 | **error scale** | The factor, learned from tape checks, that multiplies every 95% error. | trust factor |
 | **tape check** | One measurement from a drawn line to the true mark. | |
 | **design size** | The size on the drawing. | nominal size |
-| **focal length**, **camera centre** | The camera values that the app calibrates. | focal (alone), principal point |
-| **camera calibration** | The app measures the focal length and camera centre while you move. | self-calibration |
-| **key axes** | x to the right of the key centre, z out from the wall. | key frame |
+| **focal length**, **camera center** | The camera values that the app calibrates. | focal (alone), principal point |
+| **camera calibration** | The app measures the focal length and camera center while you move. | self-calibration |
+| **key axes** | x to the right of the key center, z out from the wall. | key frame |
 | **motion sensors** | The phone gyroscope and accelerometer. | IMU |
-| **tolerance colours** | Green, yellow, red. Always with a word or a shape, never colour alone. | grades |
+| **tolerance colors** | Green, yellow, red. Always with a word or a shape, never color alone. | grades |
 
 ## Technical verbs for this project
 

@@ -31,7 +31,8 @@ function readPlan(text: string) {
       if (path.length !== pts.length || path.some(p => !p.every(v => Number.isFinite(v) && Math.abs(v) < 1000) ||
           (plane === 'floor' && Math.abs(p[1] + site.floorToCenter) > 1e-6))) throw Error()
     }
-    return { id, label, plane, pts, band, width, side }
+    const color = (lane?.stockId ? stockById(lane.stockId, site.customStock) : stock).color
+    return { id, label, plane, pts, band, width, side, color }
   })
   // Capture this once at import. Identical geometry can belong to different jobs.
   const binding = JSON.stringify([h.planId, h.revision, thingId])
@@ -48,7 +49,9 @@ export function validPlan(text: string) {
 
 export function nativeLanes(text: string) {
   try {
-    const { lanes } = readPlan(text)
+    const { lanes, session } = readPlan(text)
+    const reviewNote = session.features.twin.properties.scans.find(scan => scan.reviewNote)?.reviewNote
+    if (reviewNote) Object.assign(lanes[0], { reviewNote })
     const points = lanes.filter(l=>l.plane==='floor').flatMap(l=>{
       const start = l.pts[0], end = l.pts[l.pts.length-1]
       const closed = l.pts.length > 3 && Math.hypot(start[0]-end[0],start[1]-end[1],start[2]-end[2]) < .001

@@ -1,4 +1,5 @@
-import { memo, useState } from 'react'
+import { displayMeasure, locale, subscribeLanguage, t } from '../i18n'
+import { memo, useState, useSyncExternalStore } from 'react'
 import { animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import * as m from 'framer-motion/m'
 import { tagBits } from '../lib/tags'
@@ -28,16 +29,16 @@ function Surface({ side, frame, home }: { side: 'left' | 'right'; frame: Frame; 
   const scan = useTransform(frame, (f) => f.scan)
   const ink = home ? citron : '#165dc7'
   return (
-    <g stroke={home ? paper : '#334b62'}>
-      <m.g opacity={guides}>
-        <path strokeWidth={home ? 1.3 : 1} strokeDasharray={home ? '3 4' : '3 3'} d={wall.guides} />
-        {!home && <path d={wall.offset} stroke={ink} strokeDasharray="4 3" />}
+    <g data-ink="mesh" stroke={home ? paper : '#334b62'}>
+      <m.g data-ink="guides" opacity={guides}>
+        <path data-ink="plumb" strokeWidth={home ? 1.3 : 1} strokeDasharray={home ? '3 4' : '3 3'} d={wall.guides} />
+        {!home && <path className="room-detail" d={wall.offset} stroke={ink} strokeDasharray="4 3" />}
       </m.g>
-      <m.path d={wall.floor} stroke={ink} strokeWidth={width} opacity={contact} />
-      <m.g opacity={strength}>
-        <path d={wall.mesh.outline} fill={home ? blueprint : '#f4f6f8'} fillOpacity={home ? 1 : .72} strokeWidth={home ? 2 : 1} />
-        <path strokeWidth={home ? 1.1 : .65} strokeOpacity={home ? 1 : .74} d={wall.mesh.rows} />
-        <path strokeWidth={home ? 1.1 : .55} strokeOpacity={home ? 1 : .56} d={wall.mesh.ribs} />
+      <m.path data-ink="tape" d={wall.floor} stroke={ink} strokeWidth={width} opacity={contact} />
+      <m.g data-ink="strength" opacity={strength}>
+        <path data-ink="wall" d={wall.mesh.outline} fill={home ? blueprint : '#f4f6f8'} fillOpacity={home ? 1 : .72} strokeWidth={home ? 2 : 1} />
+        <path data-ink="rows" strokeWidth={home ? 1.1 : .65} strokeOpacity={home ? 1 : .74} d={wall.mesh.rows} />
+        <path data-ink="ribs" strokeWidth={home ? 1.1 : .55} strokeOpacity={home ? 1 : .56} d={wall.mesh.ribs} />
         {home && <>
           <clipPath id={'mesh-' + side}><path d={wall.mesh.outline} /></clipPath>
           <g clipPath={'url(#mesh-' + side + ')'} stroke="none">
@@ -88,25 +89,18 @@ function Board({ home }: { home: boolean }) {
   const panel = `M${at(-2, 0, 0)}L${at(-2, 0, 2.83)}L${at(2, 0, 2.83)}L${at(2, 0, 0)}Z`
   const span = home ? 2 : 1.4
   const axes = `M${at(-span, 0, 1.55)}L${at(span, 0, 1.55)} M${at(0, 0, 2.83)}L${at(0, 0, 0)}L${at(0, 3.9, 0)}`
-  if (home) return (
-    <>
-      <path d={panel} fill={blueprint} stroke={paper} strokeWidth="1.4" />
-      <path d={ring(1.11)} fill={paper} />
-      <path d={ring(1.047)} fill={blueprint} />
-      <path d={axes} stroke={paper} strokeWidth="1.2" strokeDasharray="7 4 2 4" />
-      <circle cx="410" cy="138" r="4" fill={paper} />
-    </>
-  )
   return (
     <>
-      <path d={panel} fill="#e8edf2" stroke="#657383" />
-      <path d={ring(1.11)} stroke="#263241" strokeWidth="2" fill="#c6d0db" />
-      <path d={ring(1.067)} stroke="#263241" fill="#f8fafc" />
-      <path d={ring(1.067, -0.09)} stroke="#657383" />
-      <path d={axes} stroke="#566675" strokeDasharray="10 4 2 4" />
-      <circle cx="410" cy="138" r="4" stroke="#17202a" />
-      <Tag id={0} x={-0.105} y={2.94} />
-      <Tag id={1} x={1.18} y={1.65} />
+      <path data-ink="panel" d={panel} fill={home ? blueprint : '#e8edf2'} stroke={home ? paper : '#657383'} strokeWidth={home ? 1.4 : 1} />
+      <path data-ink="rim" d={ring(1.11)} stroke={home ? 'none' : '#263241'} strokeWidth="2" fill={home ? paper : '#c6d0db'} />
+      <path data-ink="key" d={ring(home ? 1.047 : 1.067)} stroke={home ? 'none' : '#263241'} fill={home ? blueprint : '#f8fafc'} />
+      {!home && <path className="room-detail" d={ring(1.067, -0.09)} stroke="#657383" />}
+      <path data-ink="axes" d={axes} stroke={home ? paper : '#566675'} strokeWidth={home ? 1.2 : 1} strokeDasharray={home ? '7 4 2 4' : '10 4 2 4'} />
+      <circle data-ink="center" cx="410" cy="138" r="4" fill={home ? paper : 'none'} stroke={home ? 'none' : '#17202a'} />
+      {!home && <g className="room-detail">
+        <Tag id={0} x={-0.105} y={2.94} />
+        <Tag id={1} x={1.18} y={1.65} />
+      </g>}
     </>
   )
 }
@@ -120,8 +114,8 @@ const Room = memo(function Room({ home = false }: { home?: boolean }) {
   const clock = useMotionValue(1)
   const frame = useTransform(clock, projectionAt)
   useBrowserLayoutEffect(() => {
-    if (!home) return
     opened = true
+    if (!home) return
     if (!projecting || still) {
       clock.set(1)
       // During hydration the server snapshot is still, even for motion users.
@@ -138,14 +132,13 @@ const Room = memo(function Room({ home = false }: { home?: boolean }) {
   return (
     <>
       {home ? <>
-        <Floor />
         <defs>
           <linearGradient id="raking-light">
             {[[0, 0], [.24, .06], [.43, .18], [.51, .32], [.65, .13], [1, 0]].map(([offset, opacity]) =>
               <stop key={offset} offset={offset} stopColor={paper} stopOpacity={opacity} />)}
           </linearGradient>
         </defs>
-      </> : <g stroke="#b5c0cb" strokeWidth=".75">
+      </> : <g className="room-grid" stroke="#b5c0cb" strokeWidth=".75">
         {grid.map((x) => <path key={x} d={`M${at(x, -0.35, 0)}L${at(x, 3.8, 0)} M${at(-2.55, x + 1, 0)}L${at(2.55, x + 1, 0)}`} />)}
       </g>}
       <Board home={home} />
@@ -159,21 +152,23 @@ const Room = memo(function Room({ home = false }: { home?: boolean }) {
 })
 
 export const SectionDrawing = memo(function SectionDrawing() {
-  const diameter = measure(84 * .0254, regionalUnits())
+  useSyncExternalStore(subscribeLanguage, locale, locale)
+  const diameter = displayMeasure(measure(84 * .0254, regionalUnits()))
   return (
-    <svg viewBox="0 -65 680 610" fill="none" className="section-drawing" role="img" aria-label={`Example. A circular key measuring ${diameter} on a wall. Two curved scan walls project onto blue tape lines on the floor.`}>
+    <svg viewBox="0 -65 680 610" fill="none" className="section-drawing" role="img" aria-label={t('Example. A circular key measuring {diameter} on a wall. Two curved scan walls project onto blue tape lines on the floor.', {diameter})}>
       <Room />
-      <g stroke="#202e3d" strokeWidth="1.2">
-        <path d="M322 61 280 -30H94M184 187l-54 -41H35" />
+      <g className="room-leaders" stroke="#202e3d" strokeWidth="1.2">
+        <path pathLength="1" d="M322 61 286 -9H35" />
+        <path pathLength="1" d="M184 187l-54 -41H35" />
         <circle cx="322" cy="61" r="3" fill="#202e3d" />
         <circle cx="184" cy="187" r="3" fill="#202e3d" />
+        <path pathLength="1" d="M369 442 424 505H542" stroke="#165dc7" strokeWidth="1.5" />
+        <circle cx="369" cy="442" r="3.5" fill="#165dc7" stroke="none" />
       </g>
-      <path d="M369 442 424 505H542" stroke="#165dc7" strokeWidth="1.5" />
-      <circle cx="369" cy="442" r="3.5" fill="#165dc7" />
-      <g fill="#1d2733" fontSize="16" fontWeight="500">
-        <text x="94" y="-38">Key · <tspan className="num">Ø {diameter}</tspan></text>
-        <text x="35" y="138">Scan</text>
-        <text x="447" y="496" fill="#165dc7">Tape line</text>
+      <g className="room-labels" fill="#1d2733" fontSize="16" fontWeight="500">
+        <text x="35" y="-38">{t('Key')}<tspan x="35" y="-16" className="num">Ø {diameter}</tspan></text>
+        <text x="35" y="138">{t('Scan')}</text>
+        <text x="447" y="496" fill="#165dc7">{t('Tape line')}</text>
       </g>
     </svg>
   )
@@ -182,7 +177,8 @@ export const SectionDrawing = memo(function SectionDrawing() {
 export function HomeDrawing() {
   return (
     <div className="home-art">
-      <svg viewBox="63 -64 554 548" overflow="visible" fill="none" role="img" aria-label="Two curved scan walls project down to bright yellow-green tape lines on a floor grid.">
+      <svg className="projected-grid" viewBox="63 -64 554 548" overflow="visible" fill="none" aria-hidden="true"><Floor /></svg>
+      <svg className="projected-room" viewBox="63 -64 554 548" overflow="visible" fill="none" role="img" aria-label={t('Two curved scan walls project down to bright yellow-green tape lines on a floor grid.')}>
         <Room home />
       </svg>
     </div>

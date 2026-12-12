@@ -1,3 +1,4 @@
+import { t, decimalInput, displayMeasure, locale } from '../../i18n'
 import { useState } from 'react'
 import type { TagPlacement } from '../../lib/scene'
 import { MAX_CENTER_SHIFT, MIN_CENTER_SIGMA, measuredCenter, unsignedDistance } from '../../lib/tagCenter'
@@ -11,14 +12,14 @@ export function TagCenterEditor({ ctx }: { ctx: AppCtx }) {
   const site = ctx.session.features.site.properties
   if (!tag || site.floorMap) return null
   // Discard the entire draft on a unit, survey, tag or project change.
-  const key = JSON.stringify([ctx.session.thingId, ctx.units, site.floorToCenter, tag])
+  const key = JSON.stringify([ctx.session.thingId, ctx.units, locale(), site.floorToCenter, tag])
   return (
     <div className="-mx-4 mt-2">
-      <Disclosure title="Enter a measured tag centre" aside="Optional">
+      <Disclosure title={t('Enter a measured tag center')} aside={t('Optional')}>
         <div className="space-y-3">
-          <Field label="Surveyed tag">
+          <Field label={t('Surveyed tag')}>
             <select className="field-input" value={tag.id} onChange={e => choose(Number(e.target.value))}>
-              {tags.map(t => <option key={t.id} value={t.id}>Tag {t.id} · {t.plane === 'wall' ? 'Wall' : 'Floor'} · {t.centerSource === 'manual' ? 'Manual' : 'Camera'}</option>)}
+              {tags.map(item => <option key={item.id} value={item.id}>{t('Tag {id}', { id: item.id })} · {item.plane === 'wall' ? t('Wall') : t('Floor')} · {item.centerSource === 'manual' ? t('Manual') : t('Camera')}</option>)}
             </select>
           </Field>
           <CenterForm key={key} ctx={ctx} tag={tag} />
@@ -39,22 +40,22 @@ function CenterForm({ ctx, tag }: { ctx: AppCtx; tag: TagPlacement }) {
     setDraft({ ...draft, ...values })
     confirm(false)
   }
-  const meters = (text: string) => toM(unsignedDistance(text), units)
+  const meters = (text: string) => toM(unsignedDistance(decimalInput(text)), units)
   const length = (m: number) => fmtLen(Math.abs(m), units, units === 'in' ? 3 : 1) + ' ' + units
   // Round limits inward so entering the displayed value always works.
-  const min = units === 'in' ? (Math.ceil(fromM(MIN_CENTER_SIGMA, units) * 1000) / 1000).toFixed(3) + ' in' : length(MIN_CENTER_SIGMA)
-  const max = units === 'in' ? (Math.floor(fromM(MAX_CENTER_SHIFT, units) * 1000) / 1000).toFixed(3) + ' in' : length(MAX_CENTER_SHIFT)
+  const min = units === 'in' ? displayMeasure((Math.ceil(fromM(MIN_CENTER_SIGMA, units) * 1000) / 1000).toFixed(3)) + ' in' : length(MIN_CENTER_SIGMA)
+  const max = units === 'in' ? displayMeasure((Math.floor(fromM(MAX_CENTER_SHIFT, units) * 1000) / 1000).toFixed(3)) + ' in' : length(MAX_CENTER_SHIFT)
   const result = measuredCenter(tag, height, {
     horizontal: meters(draft.x), left: draft.left,
     verticalOrDepth: meters(draft.other), below: draft.below,
     sigma: meters(draft.sigma),
   })
   const issues = {
-    survey: 'Survey this tag again before entering its centre.',
-    value: 'Use a decimal point for fractions and set the direction separately.',
-    sigma: 'Enter uncertainty between ' + min + ' and ' + max + '.',
-    surface: 'The square would cross the wall or floor. Check the tag and units.',
-    shift: 'The change exceeds ' + max + '. Check the tag, direction and units. If the tag moved, survey it again.',
+    survey: t('Survey this tag again before entering its center.'),
+    value: displayMeasure('1.2') === '1,2' ? t('Use a decimal comma for fractions and set the direction separately.') : t('Use a decimal point for fractions and set the direction separately.'),
+    sigma: t('Enter uncertainty between {min} and {max}.', { min, max }),
+    surface: t('The square would cross the wall or floor. Check the tag and units.'),
+    shift: t('The change exceeds {max}. Check the tag, direction and units. If the tag moved, survey it again.', { max }),
   }
   const input = (field: 'x' | 'other' | 'sigma', label: string) => (
     <Field label={label} unit={units}>
@@ -81,37 +82,39 @@ function CenterForm({ ctx, tag }: { ctx: AppCtx; tag: TagPlacement }) {
     <>
       <div className="hint" aria-live="polite">
         <div className="font-medium text-[var(--text)]">
-          {tag.centerSource === 'manual' ? 'Manual centre' : 'Camera centre'} · {length(x)} {x < 0 ? 'left' : 'right'} · {length(wall ? y : z)} {wall ? y < 0 ? 'below' : 'above' : 'out'}
+          {tag.centerSource === 'manual' ? t('Manual center') : t('Camera center')} · {length(x)} {t(x < 0 ? 'left' : 'right')} · {length(wall ? y : z)} {t(wall ? y < 0 ? 'below' : 'above' : 'out')}
         </div>
-        {wall ? 'Face the key. Measure from its centre to the centre of the black square, first across and then vertically.' :
-          'Face the key. Start on the floor directly below its centre. Measure along the wall, then straight out to the centre of the black square.'}
+        {wall ? t('Face the key. Measure from its center to the center of the black square, first across and then vertically.') :
+          t('Face the key. Start on the floor directly below its center. Measure along the wall, then straight out to the center of the black square.')}
       </div>
       <div className="space-y-1.5">
-        {input('x', 'Across · X')}
-        <Segmented block ariaLabel="Across direction" value={draft.left ? 'left' : 'right'}
+        {input('x', t('Across · X'))}
+        <Segmented block ariaLabel={t('Across direction')} value={draft.left ? 'left' : 'right'}
           onChange={v => edit({ left: v === 'left' })}
-          options={[{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
+          options={[{ value: 'left', label: t('Left') }, { value: 'right', label: t('Right') }]} />
       </div>
       <div className="space-y-1.5">
-        {input('other', wall ? 'Vertical · Y' : 'Out from wall · Z')}
-        {wall && <Segmented block ariaLabel="Vertical direction" value={draft.below ? 'below' : 'above'}
+        {input('other', wall ? t('Vertical · Y') : t('Out from wall · Z'))}
+        {wall && <Segmented block ariaLabel={t('Vertical direction')} value={draft.below ? 'below' : 'above'}
           onChange={v => edit({ below: v === 'below' })}
-          options={[{ value: 'below', label: 'Below' }, { value: 'above', label: 'Above' }]} />}
+          options={[{ value: 'below', label: t('Below') }, { value: 'above', label: t('Above') }]} />}
       </div>
       <div>
-        {input('sigma', 'Uncertainty per axis · 1σ')}
-        <p className="hint mt-1">Use the larger uncertainty of your two measurements. Minimum {min}. If unsure, keep the camera estimate.</p>
+        {input('sigma', t('Uncertainty per axis · 1σ'))}
+        <p className="hint mt-1">{t('Use the larger uncertainty of your two measurements. Minimum {min}. If unsure, keep the camera estimate.', { min })}</p>
       </div>
-      {result.ok && <div className="hint" role="status">This moves the centre by {length(result.shift)}. The tag angle stays the same.</div>}
+      {result.ok && <div className="hint" role="status">{t('This moves the center by {distance}. The tag angle stays the same.', { distance: length(result.shift) })}</div>}
       {!result.ok && draft.x && draft.other && (result.issue !== 'sigma' || draft.sigma) &&
         <p role="alert" className="callout">{issues[result.issue]}</p>}
       <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={confirmed}
           disabled={!result.ok} onChange={e => confirm(e.target.checked)} />
-        I measured tag {tag.id} independently in {units === 'in' ? 'inches' : 'millimetres'} and checked both distances.
+        {t('I measured tag {id} independently in {units} and checked both distances.', {
+          id: tag.id, units: t(units === 'in' ? 'inches' : 'millimeters'),
+        })}
       </label>
-      <Button block variant="primary" disabled={!confirmed || !result.ok} onClick={apply}>Use measured centre</Button>
-      {tag.centerSource === 'manual' && <Button block onClick={() => ctx.resurveyTag(tag.id)}>Clear centre and survey tag {tag.id} again</Button>}
+      <Button block variant="primary" disabled={!confirmed || !result.ok} onClick={apply}>{t('Use measured center')}</Button>
+      {tag.centerSource === 'manual' && <Button block onClick={() => ctx.resurveyTag(tag.id)}>{t('Clear center and survey tag {id} again', { id: tag.id })}</Button>}
     </>
   )
 }

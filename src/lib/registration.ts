@@ -131,7 +131,7 @@ export function register(lines:LayoutLine[], observations:Landmark[], tolerance=
   const {source,targets}=planCorners(lines)
   const dest=unique(observations.filter(p=>finite(p) && reasonable(p)).sort((a,b)=>varianceMm(a)-varianceMm(b)),32)
   if(source.length<3 || dest.length<3) return decline('Show more of two intersecting walls and a third corner, or place a new layout.')
-  const hypotheses: (Transform & {count:number;errorMm:number;chi:number})[]=[]
+  const hypotheses: (Transform & {count:number;errorMm:number;chi:number;observed:Landmark[]})[]=[]
   const data=dest.map(b=>({b,variance:varianceMm(b)+1}))
   function matches(t:Transform) {
     const pairs:(Pair & {cost:number})[]=[]
@@ -163,14 +163,25 @@ export function register(lines:LayoutLine[], observations:Landmark[], tolerance=
       if(pairs.length<3 || !pairs.some(r=>Math.abs(cross(diff(pairs[1].a,pairs[0].a),diff(r.a,pairs[0].a)))>.04)) continue
       const fit=rigid(pairs,targets)
       if(!fit || fit.chi>8) continue
-      hypotheses.push({...fit,count:pairs.length})
+      hypotheses.push({...fit,count:pairs.length,observed:pairs.map(p=>p.b)})
     }
   }
   const best=hypotheses.sort((a,b)=>b.count-a.count || a.errorMm-b.errorMm || a.chi-b.chi)[0]
-  if(!best || best.count<Math.min(source.length,dest.length)*.55)
+  const minimum=Math.min(source.length,dest.length)*.55
+  if(!best || best.count<minimum)
     return decline('No shared layout found. Check scale or choose a new position.')
-  if(hypotheses.some(h=> h.count===best.count && h.chi<=best.chi+4 &&
-      targets.some(p=>distance(move(p,h),move(p,best))>tolerance)))
+  // Occlusion can hide several corners in the intended bay. Keep the
+  // existing tied-fit check, then consider every independently viable
+  // destination. Three new observations distinguish a separate bay from
+  // a symmetric subset of the winning corners. A cleaner fit in another
+  // bay says nothing about which bay the operator intended.
+  if(hypotheses.some(h=>{
+    if(h.count<minimum) return false
+    const tied=h.count===best.count && h.chi<=best.chi+4
+    if(!tied && (h.errorMm>50 ||
+        h.observed.filter(p=>!best.observed.includes(p)).length<3)) return false
+    return targets.some(p=>distance(move(p,h),move(p,best))>tolerance)
+  }))
     return decline('Several placements fit. Show the end of the room or confirm an independent position.','ambiguous')
   if(best.errorMm>50) return decline('The far end is uncertain. Walk closer to a distant corner.')
   return {state:'match',reason:'Check the proposed position against independent marks.',x:best.x,z:best.z,

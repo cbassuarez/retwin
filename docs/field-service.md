@@ -1,6 +1,6 @@
 # Retwin field service
 
-The browser preview is open. No sales, accounts or payment links are active in this build. The commercial terms below are a proposal.
+The default browser preview is open. Only an explicitly configured test build connects to the sandbox. The commercial terms below are a proposal.
 
 ## Where the work happens
 
@@ -15,7 +15,7 @@ Use the browser as the desktop companion. The [desktop shell proposal](desktop-p
 
 ## One field license
 
-**Preview today.** All jobs remain free. Opening Field, using a camera or finishing the preview never consumes the proposed first job. There is no checkout, production verification key or activation screen.
+**Preview today.** All jobs remain free. Opening Field, using a camera or finishing the preview never consumes the proposed first job. The default build has no checkout, production verification key or activation screen.
 
 **Proposed direct offer.** US$99 once per named field operator across their devices for unlimited personal and commercial jobs. Perpetual Field v1 use includes v1 fixes and model updates. Future paid upgrades would be optional. Retain a working v1 or continue honoring its features when the web app updates. Offer a full refund on direct purchases within 30 days. A refund ends the right to start new paid work and disables reissue. An offline copy cannot be remotely revoked. Publish the seller, support contact, recovery, refund process and applicable checkout terms before selling.
 
@@ -27,13 +27,17 @@ An office planner and a field operator need one license between them. Two operat
 
 The [offline policy](../src/lib/fieldAccess.ts) and [tests](../src/lib/fieldAccess.test.ts) use a local first-plan record and reverify the signed activation on load. The code format is unpadded base64url of UTF-8 JSON, a dot and unpadded base64url of the Ed25519 signature over those exact JSON bytes. The claims are `scope` (`retwin.field.v1`), `environment` (`test` or `live`), `operatorId` and `licenseId`. The last two are opaque identifiers. The app must supply its own trusted verification key. See [Web Crypto signature verification](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/verify).
 
-The local first-job record is a convenience. A cleared browser or another device can start fresh. The preview does not write this record. Before enabling commercial use, provide recovery for unavailable storage or unsupported verification, serialize concurrent first-job confirmations, and test interrupted sessions, updates and reinstalls with real devices. Review each native store's distribution rules separately.
+The local first-job record is a convenience. A cleared browser or another device can start fresh. The preview does not write this record. The opt-in browser build uses Web Locks for first-job confirmation, verifies signed codes locally and supports recovery by email. Check interrupted sessions, restricted storage, updates and reinstalls on real devices before enabling commercial use. Review each native store's distribution rules separately.
 
-## Shared Stripe account
+## Retwin Stripe sandbox
+
+The separate **Retwin** sandbox has a one-time US$99 Field v1 price and a test Payment Link for one operator. It started blank with no inherited event destinations. The public preview has no buy button. Use `npm run stripe:preview` to test the [hosted sandbox](../fulfillment/hosted/README.md) with Resend’s simulator. The [local checkout listener](../fulfillment/README.md) is a separate development tool.
+
+## Shared Stripe account before launch
 
 First confirm dmosh and Retwin operate as products of one business. [Stripe requires separate accounts for independently operated projects](https://docs.stripe.com/get-started/account/multiple-accounts). [Payment Link terms and privacy links](https://docs.stripe.com/payment-links/customize) use the account's public details. Confirm that customers of both products see the correct seller, policies, support details and statement description.
 
-**Release blocker.** The inspected dmosh source at `ed5631a`, `fulfillment/src/worker.mjs`, accepts any completed Checkout Session with an email. A second webhook will not stop that handler from receiving Retwin purchases. Verify the deployed configuration. Restrict dmosh to its own link, price and product and validate payment before enabling Retwin sales. Do this in a separate dmosh change. No dmosh code or account settings changed here.
+**Release blocker.** The inspected dmosh source at `ed5631a`, `fulfillment/src/worker.mjs`, accepts any completed Checkout Session with an email. A second webhook will not stop that handler from receiving Retwin purchases. A separate local change in the dmosh checkout now validates its own link, price, product, quantity and payment and deduplicates deliveries. Configure, deploy and verify that change on every receiving route before sharing live events. No production dmosh or Stripe routes changed during sandbox testing.
 
 1. On the same Stripe account, create separate Retwin test and live products, prices and one-time Payment Links. Keep test and live identifiers separate. Do not reuse dmosh's license seed, product, link or webhook signing secret.
 2. Use a separate server endpoint. Verify the [Stripe signature on the raw request](https://docs.stripe.com/webhooks) before any fulfillment. Handle completed and asynchronous success events. Retrieve the session with expanded line items from Stripe. Normalize expanded product and payment link objects to IDs.
@@ -41,4 +45,4 @@ First confirm dmosh and Retwin operate as products of one business. [Stripe requ
 4. Follow [Stripe's fulfillment guidance](https://docs.stripe.com/checkout/fulfillment). In one transaction persist the license and delivery job under the unique order ID. Retry delivery of that same license. Keep secrets on the server. No scans, images, session notes, or measurements enter Stripe or the email service.
 5. Before launch, run one test purchase for each product through both endpoints. Replay each event twice, then concurrently. Verify exactly one matching email, no cross-product email, no license for unpaid or cancelled sessions, offline activation and recovery. Test that a dmosh key fails in Retwin and vice versa. Record refund handling and confirm purchase descriptors with the owner.
 
-The checkout tests cover only the decision and stable order ID with local fixtures. The offline tests sign their own synthetic claims in memory. Endpoint verification, durable order storage, key issuance, delivery, recovery, deployment and Stripe test transactions are still open.
+The hosted sandbox covered one paid test order, operator assignment, confirmation, activation, recovery of the same code and full refund. The two local handlers passed cross-product tests with simulated providers. Hosted cross-product verification, real-inbox delivery, device acceptance and production setup remain open. Review tax and currency behavior before reusing the exact US$99 sandbox check.

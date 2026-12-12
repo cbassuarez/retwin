@@ -14,9 +14,11 @@ const {newSession,phonePlan,parseSession,checkResult} = await import('data:text/
 const vm = {}
 runInNewContext(readFileSync(new URL('../native/shared/generated/registration.js',import.meta.url),'utf8'),vm)
 const {recommend,planBinding,nativeReport}=vm.RetwinRegistration
-let seed=38902
-const u=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)+.5)/4294967296
-const g=()=>Math.sqrt(-2*Math.log(u()))*Math.cos(2*Math.PI*u())
+function noise(seed) {
+  const u=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)+.5)/4294967296
+  return {u,g:()=>Math.sqrt(-2*Math.log(u()))*Math.cos(2*Math.PI*u())}
+}
+const {u,g}=noise(38902), other=noise(38903)
 const q={range:2,incidence:.7,views:6,scatter:2}
 const transform=([x,z],{x:dx,z:dz,angle:t})=>[dx+x*Math.cos(t)-z*Math.sin(t),dz+x*Math.sin(t)+z*Math.cos(t)]
 const n=250, rows={}, errors=[]
@@ -60,12 +62,22 @@ for(let i=0;i<n;i++){
   }
   test('partial',[...obs.slice(0,5),{x:-20,z:20,...q}])
   test('repeated',obs.concat(obs.map(p=>({...p,x:p.x+9}))))
+  // An adjacent copy can be easier to see than the intended bay. Vary
+  // its yaw and measurement noise independently of the existing trials.
+  const second={x:truth.x+18,z:truth.z,angle:Math.PI*(2*other.u()-1)}
+  const complete=pts.map(p=>transform(p,second)).map(([x,z])=>({...q,x:x+.001*other.g(),z:z+.001*other.g()}))
+  for(const missing of [1,2]){
+    const intended=obs.slice(0,-missing)
+    test('repeatedMissing'+missing,i%2 ? intended.concat(complete) : complete.concat(intended))
+  }
   test('unrelated',obs.map(p=>({...p,x:u()*8,z:u()*8})))
   test('uniformBias',obs.map(p=>({...p,x:p.x+.01})))
   test('oneObservation',obs.map(p=>({...p,views:1})))
 }
 const p95=errors.sort((a,b)=>a-b)[Math.ceil(.95*errors.length)-1]
-console.log(JSON.stringify({seed:38902,roomsPerCondition:n,partialP95mm:p95,rows},null,2))
+console.log(JSON.stringify({seed:38902,secondBaySeed:38903,roomsPerCondition:n,partialP95mm:p95,rows},null,2))
 assert.ok(rows.partial.matched>=n*.95 && p95<=6.35)
 assert.ok(!rows.repeated.matched && !rows.unrelated.matched && !rows.oneObservation.matched)
+assert.equal(rows.repeatedMissing1.ambiguous,n)
+assert.equal(rows.repeatedMissing2.ambiguous,n)
 assert.equal(rows.uniformBias.matched + rows.uniformBias.ambiguous + rows.uniformBias.declined, n)

@@ -1,6 +1,7 @@
 // Run against a local Vite production preview. Playwright is an optional QA
 // dependency. Browser profiles, downloads and screenshots stay in a temp dir.
 import { build } from 'esbuild'
+import { checkGrid } from './grid-browser.mjs'
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -22,8 +23,9 @@ const bridge = runInNewContext(readFileSync('native/shared/generated/registratio
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE, args: ['--enable-unsafe-swiftshader'] })
 const errors = []
 let page
-async function open(width, height) {
+async function open(width, height, locale = 'en-US') {
   const p = await browser.newPage({
+    locale,
     viewport: { width, height }, isMobile: width < 500, hasTouch: width < 500, reducedMotion: 'reduce'
   })
   p.on('pageerror', err => errors.push(err.message))
@@ -45,25 +47,112 @@ async function download(button, prefix = '') {
 }
 
 try {
+  await checkGrid(browser)
+  // Camera handoff without drawing or intermediate placement dialogs.
+  // Only the OS capability check is simulated. No camera access is needed.
+  for(const platform of ['webxr','quicklook']){
+    page=await open(390,844)
+    await page.addInitScript(platform=>{
+      if(platform==='quicklook'){
+        const supported=DOMTokenList.prototype.supports
+        DOMTokenList.prototype.supports=function(token){return token==='ar'||supported.call(this,token)}
+      }else Object.defineProperty(navigator,'xr',{value:{
+        isSessionSupported:async()=>true,
+        requestSession:async()=>{
+          document.body.dataset.userGesture=String(navigator.userActivation.isActive)
+          throw new DOMException('Denied','NotAllowedError')
+        }
+      }})
+    },platform)
+    await page.goto(url+'#start')
+    await click('Try an example')
+    const launch=page.getByRole('button',{name:platform==='webxr'?'Open camera':'Use Retwin Field',exact:true})
+    await launch.waitFor()
+    assert.equal(await page.locator('.desk,dialog.rg,.sp-choices,input[type=number]:visible').count(),0)
+    assert.equal(await page.getByRole('button',{name:'Place in room'}).count(),0)
+    await screen('camera-'+platform)
+    if(platform==='webxr'){
+      await launch.click()
+      await page.getByText(/AR could not start/).waitFor()
+      assert.equal(await page.locator('body').getAttribute('data-user-gesture'),'true')
+      const fallback=await download(page.getByRole('button',{name:'Use Retwin Field',exact:true}),'denied-')
+      assert.equal(JSON.parse(readFileSync(fallback,'utf8')).attributes.handoff.kind,'plan')
+      assert.equal(await page.locator('a[rel=ar], dialog, .desk').count(),0)
+      await click('Open workspace')
+      await page.locator('.sp-work').waitFor()
+      assert.equal(await page.locator('dialog.rg,.desk').count(),0)
+    }else{
+      assert.equal(await page.locator('a[rel=ar]').count(),0)
+      const fieldFile=await download(launch,'field-')
+      assert.equal(JSON.parse(readFileSync(fieldFile,'utf8')).attributes.handoff.kind,'plan')
+      assert.equal(await page.locator('dialog, .desk').count(),0)
+      await text('Advanced · Unlocked preview').click()
+      const quick=page.getByRole('link',{name:'Quick Look preview',exact:true})
+      await quick.waitFor()
+      assert.match(await quick.getAttribute('href'),/^blob:.*#allowsContentScaling=0$/)
+      const size=()=>quick.evaluate(async a=>(await (await fetch(a.href)).blob()).size)
+      const model=await size()
+      const previous=await quick.getAttribute('href')
+      await click('Tape only')
+      await page.getByRole('button',{name:'Include grid',exact:true}).waitFor()
+      assert.notEqual(await quick.getAttribute('href'),previous)
+      assert.ok(await size()<model)
+      await text('Advanced · Unlocked preview').click()
+      await quick.waitFor({state:'detached'})
+    }
+    await page.close()
+  }
+  console.log('Passed direct camera entry, permission denial, saved workspace and Quick Look export')
   const desk = page = await open(1350, 850)
   await page.goto(url + '#start')
+  await page.getByText(/GLB, glTF, OBJ/).waitFor()
   await click('Try an example')
-  await click('Review plan')
-  const consent = page.locator('.setup-warning input')
-  if (await consent.count()) await consent.check()
-  await click('Save and open')
+  await page.locator('.sp-model').waitFor()
+  assert.equal(await page.locator('.sp-choices').count(),0)
+  assert.equal(await page.locator('input[type=number]:visible').count(),0)
+  // The normal desktop action sends directly, without opening a dialog or plan.
+  const directPlan=await download(page.getByRole('button',{name:'Send plan',exact:true}), 'direct-')
+  assert.equal(await page.locator('dialog, .desk').count(),0)
+  const direct=JSON.parse(readFileSync(directPlan,'utf8'))
+  assert.equal(direct.attributes.handoff.kind,'plan')
+  assert.ok(direct.features.twin.properties.scans.every(s=>s.blobs.length===0))
+  await click('Open workspace')
+  await page.waitForSelector('.sp-work')
+  await click('Open drawing')
   await page.waitForSelector('.desk')
+  // Changing measurement units must never switch the language of a printed plan.
+  const drawingUnits = page.getByRole('group', {name: 'Drawing units'})
+  assert.equal(await drawingUnits.getByText('in', {exact:true}).getAttribute('aria-pressed'), 'true')
+  for (const [unit, name] of [['mm', 'millimeters'], ['in', 'inches']]) {
+    await drawingUnits.getByText(unit, {exact:true}).click()
+    await click('Field sheet')
+    const sheet = await page.locator('.field-sheet').innerText()
+    assert.match(sheet, /\bcenter\b/i)
+    assert.ok(sheet.toLowerCase().includes(name))
+    assert.doesNotMatch(sheet, /\b(?:centre\w*|millimetres|colours?|grey)\b/i)
+    await click('Close')
+  }
   await screen('desk')
   await click('Send plan')
   const plan = await download(page.getByRole('dialog').getByRole('button', { name: 'Send plan', exact: true }))
 
   const units = JSON.parse(readFileSync(plan, 'utf8')).attributes.units
+  assert.equal(units, 'in')
+  assert.equal(JSON.parse(readFileSync(plan,'utf8')).attributes.handoff.planId, direct.attributes.handoff.planId)
   const fromMm = mm => String(units === 'in' ? mm / 25.4 : mm)
-  page = await open(390, 844)
+  // The imported inch plan keeps its units on a phone with metric defaults.
+  page = await open(390, 844, 'en-GB')
   await page.goto(url.href)
   await read(plan)
-  await click('Place in room')
+  await page.locator('.sp-work .sp-direct').waitFor()
+  assert.equal(await page.locator('dialog.rg, .desk, input[type=number]:visible').count(),0)
+  await click('Placement tools')
+  await page.locator('dialog.rg').waitFor()
+  assert.equal(await page.locator('.rg-plan:visible').count(),0)
+  await text('Advanced · Measure by hand').click()
   await text('Mark the floor').waitFor()
+  await click('Switch to millimetres')
+  await click('Switch to inches')
   assert.equal(await page.getByRole('button', {name:'Print tags'}).count(), 0)
   assert.equal(await page.locator('.rg-reach dd').count(), 2)
   await click('Next point')
@@ -124,7 +213,7 @@ try {
   await text('Open local plan').waitFor()
   await screen('return')
   await click('Open local plan')
-  await page.waitForSelector('.desk')
+  await page.waitForSelector('.sp-work')
   await page.goto(url + '#about')
   await page.getByText('Proposed Field terms').click()
   await screen('about')
@@ -157,9 +246,23 @@ try {
     await page.pdf({ path: join(output, platform + '-sheet.pdf'), preferCSSPageSize: true })
     await click('Close')
     await click('Open local plan')
-    await page.waitForSelector('.desk')
+    await page.waitForSelector('.sp-work')
   }
   console.log('Passed both native report formats and ungraded print sheets')
+
+  // Give the camera trial a corrected source. The room survey can align
+  // the tape, but it cannot verify the original room or clear this notice.
+  page = desk
+  await page.goto(url + '#start')
+  await click('Try an example')
+  await page.locator('.source-check summary').click()
+  for (const [i, length] of [4000, 2400, Math.hypot(4000, 2400)].entries()) {
+    await page.locator('.source-check input').nth(i).fill(fromMm(length*1.02))
+  }
+  await click('Adjust scale using A–B')
+  const caution = 'Scale adjusted from A–B. Preview only.'
+  await text(caution).waitFor()
+  const cameraPlan = await download(page.getByRole('button',{name:'Send plan',exact:true}), 'corrected-')
 
   // The real detector and media pipeline see successive image frames only.
   page = await open(390, 844)
@@ -183,8 +286,12 @@ try {
     await page.evaluate(data => window.setImage(data), Buffer.from(pixels(x)).toString('base64'))
     await page.waitForTimeout(300)
   }
-  await read(plan)
-  await click('Place in room')
+  await read(cameraPlan)
+  await page.locator('.sp-panel').getByText(caution).waitFor()
+  await page.locator('.sp-work .sp-direct').waitFor()
+  assert.equal(await page.locator('dialog.rg, .desk, input[type=number]:visible').count(),0)
+  await click('Placement tools')
+  await page.locator('dialog.rg').waitFor()
   await text('Advanced · Printed tags').click()
   await click('Survey with floor tags')
   await render(-.35)
@@ -205,6 +312,7 @@ try {
   await click('Confirm placement')
   await click('Start camera')
   await text('Tracking · Uncalibrated').waitFor()
+  assert.ok((await page.locator('.status-hint').innerText()).includes(caution))
   await screen('live')
   await page.evaluate(() => clearInterval(window.loop))
   await text('Alignment lost').waitFor()
@@ -213,6 +321,7 @@ try {
   await checkPanel.click()
   const capture = page.getByRole('button', {name: 'Capture point', exact: true})
   await capture.waitFor()
+  await page.getByRole('dialog').getByText(caution).waitFor()
   assert(await capture.isDisabled())
   await page.keyboard.press('Escape')
   await page.evaluate(() => window.resume())
@@ -241,6 +350,8 @@ try {
   await page.locator('.app-session').click()
   const checked = await download(page.getByRole('button', {name: 'Return field report'}), 'Simulated_camera_')
   const recorded = JSON.parse(readFileSync(checked, 'utf8')).features
+  assert.equal(recorded.twin.properties.scans[0].reviewNote, caution)
+  assert.ok(Math.abs(recorded.twin.properties.scans[0].sourceScale.factor - 1.02) < 1e-6)
   assert.equal(recorded.checks.properties.entries.length, 1)
   assert(Math.abs(recorded.checks.properties.entries[0].measured - .003175) < 1e-9)
   assert.equal(recorded.site.properties.floorMap.survey.views, 3)
@@ -278,6 +389,7 @@ try {
   await page.goto(url + '#home')
   await read(checked)
   await text('3 views · Registration model v1').waitFor()
+  await text(caution).waitFor()
   await text('Incomplete').waitFor()
   await screen('checked-report')
   await page.goto(url + '#home')

@@ -3,15 +3,39 @@ import { createHash } from 'node:crypto'
 import { createServer, defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { screenAssets } from './src/app/screenAssets'
+import { pages, publicFiles } from './src/app/reading/paths'
 
-// Both pages share one HTML template and the same relative assets. Use
-// Vite's module loader so the renderer can import the actual TSX and CSS.
+function labelReader(): Plugin {
+  // Serve the same local assets in development and in self-contained builds.
+  const files:Record<string,string> = {
+    'worker.min.js':'tesseract.js/dist/worker.min.js',
+    'core.js':'tesseract.js-core/tesseract-core-lstm.wasm.js',
+    'eng.traineddata.gz':'@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  }
+  return {
+    name:'retwin-label-reader',
+    configureServer(server) {
+      server.middlewares.use('/roll-reader',(req,res,next)=>{
+        const name=req.url?.slice(1)??''
+        if(!Object.hasOwn(files,name))return next()
+        res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':'application/octet-stream')
+        res.end(readFileSync('node_modules/'+files[name]))
+      })
+    },
+    generateBundle() {
+      for (const [name,path] of Object.entries(files))
+        this.emitFile({type:'asset',fileName:'roll-reader/'+name,source:readFileSync('node_modules/'+path)})
+    }
+  }
+}
+
 function publicPages(): Plugin {
+  const pageFor = (url?: string) => pages.find(id => '/' + publicFiles[id] === url?.split('?')[0])
   return {
     name: 'retwin-public-pages',
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
-        if (req.url?.split('?')[0] === '/about.html') req.url = '/index.html'
+        if (pageFor(req.url)) req.url = req.url?.replace(/^[^?]+/, '/index.html')
         next()
       })
     },
@@ -20,8 +44,7 @@ function publicPages(): Plugin {
       async handler(template, ctx) {
         if (!ctx.server || ctx.path !== '/index.html') return
         const { render } = await ctx.server.ssrLoadModule('/src/prerender.tsx')
-        const about = ctx.originalUrl?.split('?')[0] === '/about.html'
-        return render(template, about ? 'about' : 'home')
+        return render(template, pageFor(ctx.originalUrl) ?? 'home')
       },
     },
     generateBundle: {
@@ -53,7 +76,9 @@ function publicPages(): Plugin {
           const template = entry.source.toString().replace('</head>',
             '<script type="application/json" id="screen-assets">' + data + '</script></head>')
           entry.source = render(template, 'home')
-          this.emitFile({ type: 'asset', fileName: 'about.html', source: render(template, 'about') })
+          for (const page of pages) if (page !== 'home') {
+            this.emitFile({ type: 'asset', fileName: publicFiles[page], source: render(template, page) })
+          }
         } finally {
           await server.close()
         }
@@ -90,13 +115,13 @@ function shell(): Plugin {
     generateBundle: {
       order: 'post',
       handler(_opts, bundle) {
-        const files = Object.keys(bundle).filter((f) => /\.(js|css|webp)$/.test(f) || /-latin-\d+-normal-[^/]*\.woff2$/.test(f))
+        const files = Object.keys(bundle).filter((f) => f.startsWith('roll-reader/') || /\.(js|css|webp)$/.test(f) || /-latin-\d+-normal-[^/]*\.woff2$/.test(f))
         const pub = readdirSync('public').filter(f => /\.(svg|png|webmanifest|glb)$/.test(f))
-        const pages = ['index.html', 'about.html']
-        const list = [...pages, ...pub, ...files.sort()].map(f => `./${f}`)
+        const documents = Object.values(publicFiles)
+        const list = [...documents, ...pub, ...files.sort()].map(f => `./${f}`)
         // HTML and public files do not have content hashes in their names.
         const hash = createHash('sha256').update(list.join('\n'))
-        for (const name of pages) {
+        for (const name of [...documents,...files.filter(f=>f.startsWith('roll-reader/'))]) {
           const doc = bundle[name]
           if (doc?.type !== 'asset') throw Error('Missing page ' + name)
           hash.update(doc.source)
@@ -113,6 +138,7 @@ function swSource(version: string, list: string[]) {
   return `// Generated at build (vite.config.ts). App shell precache: the app opens with no network.
 const CACHE = 'retwin-${version}'
 const SHELL = ${JSON.stringify(list)}
+const DOCUMENTS = ${JSON.stringify(Object.values(publicFiles))}
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
 })
@@ -131,7 +157,7 @@ self.addEventListener('fetch', (e) => {
   const scope = new URL(self.registration.scope).pathname
   if (req.mode === 'navigate' && target.pathname.startsWith(scope)) {
     const page = target.pathname.slice(scope.length) || 'index.html'
-    if (page !== 'index.html' && page !== 'about.html') return
+    if (!DOCUMENTS.includes(page)) return
     e.respondWith(caches.open(CACHE).then((c) => c.match('./' + page)).then((r) => r || fetch(req)))
     return
   }
@@ -148,7 +174,7 @@ self.addEventListener('fetch', (e) => {
 // Relative base so the same build works on a GitHub Pages project site
 // (user.github.io/retwin/) or a custom domain without changes.
 export default defineConfig({
-  plugins: [react(), publicPages(), shell()],
+  plugins: [labelReader(), react(), publicPages(), shell()],
   appType: 'mpa',
   base: './',
   server: { host: true },

@@ -1,7 +1,9 @@
+import { t, displayMeasure, locale } from '../i18n'
 // The tape roll preview in 3D. Its own module, loaded on demand: three.js is not on the first screen.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { tapeName, type TapeStock } from '../lib/tape'
+import type { TapeStock } from '../lib/tape'
+import { rollColor, finishName } from './TapeStock'
 import { rollFrame, rollTrack, stripLength, stripLift } from '../lib/tapeRoll'
 import { formatTape, regionalUnits } from '../lib/units'
 import { tapeMaterial, tapeTileSize } from './tapeMaterial'
@@ -187,7 +189,8 @@ function buildRoll(stock: TapeStock, hero: boolean, units: 'in' | 'mm') {
       const copies = 4
       const mark = new Path2D(returnMark)
       const size = Math.min(n / 14, h * 0.39)
-      const stamp = formatTape(stock.width, units) + '  /  ' + stock.finish.toUpperCase()
+      const finish = locale().startsWith('en-') ? stock.finish : t(finishName[stock.finish])
+      const stamp = displayMeasure(formatTape(stock.width, units)) + '  /  ' + finish.toLocaleUpperCase(locale())
       g.fillStyle = '#000'
       g.font = Math.min(n / 46, h * 0.19) + 'px monospace'
       g.textBaseline = 'middle'
@@ -362,6 +365,7 @@ export default function TapeRoll3D({
 
   // Only thumbnails remount their one-shot scene when their stock changes.
   const thumbnail = interactive ? null : stock
+  const language = locale()
   const thumbnailUnits = interactive ? null : units
   useEffect(() => {
     const cv = ref.current,
@@ -563,8 +567,13 @@ export default function TapeRoll3D({
       clean?.()
       releaseRenderer()
     }
-  }, [thumbnail, thumbnailUnits, width, height, interactive])
-  const label = 'Roll of ' + tapeName(stock, units).toLowerCase()
+  }, [thumbnail, thumbnailUnits, width, height, interactive, language])
+  const english = language.startsWith('en-')
+  const label = t('Roll of {color} {family} tape, {width}', {
+    color: english && stock.modelId ? rollColor(stock).toLowerCase() : rollColor(stock),
+    family: english ? stock.family.toLowerCase() : t(stock.family),
+    width: displayMeasure(formatTape(stock.width, units)),
+  })
   if (fallback) return <RollProfile stock={stock} label={label} width={width} still={still || !interactive} />
   return (
     <canvas
@@ -573,7 +582,7 @@ export default function TapeRoll3D({
       style={{ width, maxWidth: '100%', height: 'auto' }}
       tabIndex={interactive ? 0 : undefined}
       role="img"
-      aria-label={label + (interactive ? '. Drag or use the arrow keys to rotate.' : '')}
+      aria-label={label + (interactive ? '. ' + t('Drag or use the arrow keys to rotate.') : '')}
     />
   )
 }

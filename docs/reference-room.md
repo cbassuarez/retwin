@@ -1,12 +1,12 @@
 # Test a full-size layout against a drawing
 
-On **Scan**, open **Advanced settings → Check a reference model**. The app opens [the reference GLB](../public/reference-room.glb) through the normal file loader, worker and section tool. On **Review**, compare the dimensions. The file uses metres with Y up. It is rotated, translated and modelled in inches inside a scaled node. Regenerate it with `node training/reference.mjs`.
+On **Import**, open **Advanced settings → Check a reference model**. The app opens [the reference GLB](../public/reference-room.glb) through the normal file loader, worker and section tool. Open the optional drawing to compare dimensions. The file uses meters with Y up. It is rotated, translated and modeled in inches inside a scaled node. Regenerate it with `node training/reference.mjs`.
 
 ## Drawing
 
-The disk face is 84 inches across. The source centre is 60 inches above the floor. Leave the destination height at 61 inches to test that the shop height can change independently of the section. The footprint is 120 by 96 inches. At a 2 inch cut the small tapered block is 16 inches square. At 4 inches it is 12 inches square. The known face diameter is the only input to the scale correction. The expected floor height and corners are used only to score the output.
+The disk face is 84 inches across. The source center is 60 inches above the floor. Leave the destination height at 61 inches to test that the shop height can change independently of the section. The footprint is 120 by 96 inches. At a 2 inch cut the small tapered block is 16 inches square. At 4 inches it is 12 inches square. The known face diameter is the only input to the scale correction. The expected floor height and corners are used only to score the output.
 
-Face the wall. The origin is the spot on the floor directly under the circle centre. Positive X is right and positive Z is out into the room. Each row gives a corner of the drawing in inches. Close the second run back to G.
+Face the wall. The origin is the spot on the floor directly under the circle center. Positive X is right and positive Z is out into the room. Each row gives a corner of the drawing in inches. Close the second run back to G.
 
 | Corner | X | Z |
 |---|---:|---:|
@@ -27,7 +27,7 @@ Measure these independently in the shop. Space the marks across both axes. Keep 
 
 Run `npx vitest run src/lib/reference.test.ts`. The ideal GLB and copies scaled uniformly by +2% and −1.5% must come within 0.1 mm at ten corners and the source height after correction. The larger file starts 60.96 mm too wide. The test also stretches only the depth by 2%. This leaves a 48.77 mm depth error even with a matching diameter. One length cannot correct nonuniform distortion.
 
-For other scans the default preserves the file scale. **Review → Scale, floor and cut → Known face diameter** is available only when a separate fit finds an adequately supported face perimeter. A trusted dimension must describe this exact edge. A visible ring, a surround and the face perimeter can differ. Entering a value switches to the face centre and orientation, applies a uniform scale around that centre and sets the taped circle. The app records the original diameter and scale. The 5% correction limit avoids silently accepting unit mistakes. Clear the value and update to restore native scale. The floor spread is an area-weighted 10th–90th percentile range on nearly horizontal surfaces within 100 mm of the estimated floor. A wide range can mean slope, clutter or distortion.
+For other scans the default preserves the file scale. **Review → Scale, floor and cut → Known face diameter** is available only when a separate fit finds an adequately supported face perimeter. A trusted dimension must describe this exact edge. A visible ring, a surround and the face perimeter can differ. Entering a value switches to the face center and orientation, applies a uniform scale around that center and sets the taped circle. The app records the original diameter and scale. The 5% correction limit avoids silently accepting unit mistakes. Clear the value and update to restore native scale. The floor spread is an area-weighted 10th–90th percentile range on nearly horizontal surfaces within 100 mm of the estimated floor. A wide range can mean slope, clutter or distortion.
 
 ## Camera experiment
 
@@ -45,7 +45,7 @@ node node_modules/.cache/retwin-field.cjs 20 '^(spread|tight-close)$' landscape 
 node node_modules/.cache/retwin-field.cjs 20 '^(spread|tight-close)$' portrait 19073
 ```
 
-The initial camera has 2% focal and 3.84 px optical-centre uncertainty. The calibrated cases assume 0.3% and 0.48 px. All cases use radial coefficient uncertainty 0.005. Each 150 mm floor tag has an independent 0.8 mm per-axis map error standard deviation, raised to 3 mm in coarse runs. The close arrangement uses X ±0.30 m at Z 1.70 and 2.22 m. The spread arrangement uses X ±0.85 m at Z 0.50 m and X ±0.65 m at Z 2.10 m. These are test layouts for this room. Landscape and portrait use different distances and aim points. The comparison cannot isolate the effect of orientation.
+The initial camera has 2% focal and 3.84 px optical-center uncertainty. The calibrated cases assume 0.3% and 0.48 px. All cases use radial coefficient uncertainty 0.005. Each 150 mm floor tag has an independent 0.8 mm per-axis map error standard deviation, raised to 3 mm in coarse runs. The close arrangement uses X ±0.30 m at Z 1.70 and 2.22 m. The spread arrangement uses X ±0.85 m at Z 0.50 m and X ±0.65 m at Z 2.10 m. These are test layouts for this room. Landscape and portrait use different distances and aim points. The comparison cannot isolate the effect of orientation.
 
 | Seed and setup | Settled views | Visible corners | Median mm | P95 mm | Green misses / green |
 |---|---:|---:|---:|---:|---:|
@@ -74,7 +74,7 @@ node node_modules/.cache/retwin-field.cjs 20 '^spread$' portrait 19073 reference
 
 ### Current placement study
 
-The two orientations are pooled by corner observation below. Every view uses the same unmodified phone plan. No corner of the drawing is used as a camera control. The paired column includes only the same camera and corner in both versions. The test uses the same pixel-centre convention in both simulated cameras. A separate display test checks the half-pixel conversion to the video element. These numbers exclude any improvement from that conversion.
+The two orientations are pooled by corner observation below. Every view uses the same unmodified phone plan. No corner of the drawing is used as a camera control. The paired column includes only the same camera and corner in both versions. The test uses the same pixel-center convention in both simulated cameras. A separate display test checks the half-pixel conversion to the video element. These numbers exclude any improvement from that conversion.
 
 | Condition | Stable views | Visible marks | Median mm | P95 mm | Matched P95 mm | Over 6.35 mm | Green marks |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -99,15 +99,15 @@ done
 
 ### What changed
 
-- Floor tags appear compressed when viewed across the room. The detector fits black-square edges on the original greyscale image. A recovered tag needs an exact 36-cell code, contrast against its paper and a dark border.
+- Floor tags appear compressed when viewed across the room. The detector fits black-square edges on the original grayscale image. A recovered tag needs an exact 36-cell code, contrast against its paper and a dark border.
 - For a single circle, approximate start tags provide the initial pose. Once the motion sensor is available, gravity determines the upright direction until measured controls are present. The first five provisional observations cannot rotate the final survey.
 - The camera fit uses both surveyed floor and wall controls to correct small optical errors for a still view. The drawing, hit test and 3D overlay share the projection. The fit keeps the prior uncertainty and does not modify saved camera calibration. Free tracking uses its own camera map.
-- The floor map gives each printed centre a shared placement error. The green threshold stays the same. Changing the map clears previous tracking evidence. Historical checks from an earlier projection are kept for reference and must be repeated for a new pass.
+- The floor map gives each printed center a shared placement error. The green threshold stays the same. Changing the map clears previous tracking evidence. Historical checks from an earlier projection are kept for reference and must be repeated for a new pass.
 
 ### Automatic survey and an independent check
 
-Run `npx vitest run src/lib/circularSurvey.test.ts`. In two simulated walks the start tags were displaced in opposite directions by up to 22 mm. Camera optics and destination height were exact. The six check locations in this experiment are separate from the ten drawing corners above. The automatic survey recovered all eight floor centres across both walks within 2.21 mm. The 34 visible check marks landed within 2.91 mm. None earned green at this camera uncertainty. Replacing the learned centres with independent readings (1 mm per-axis noise, declared 1.5 mm uncertainty) put all 34 within 2.07 mm, with six green. The two passes retained identical viewing angles, image noise and tag rotations.
+Run `npx vitest run src/lib/circularSurvey.test.ts`. In two simulated walks the start tags were displaced in opposite directions by up to 22 mm. Camera optics and destination height were exact. The six check locations in this experiment are separate from the ten drawing corners above. The automatic survey recovered all eight floor centers across both walks within 2.21 mm. The 34 visible check marks landed within 2.91 mm. None earned green at this camera uncertainty. Replacing the learned centers with independent readings (1 mm per-axis noise, declared 1.5 mm uncertainty) put all 34 within 2.07 mm, with six green. The two passes retained identical viewing angles, image noise and tag rotations.
 
-For this wall-and-floor setup, open **Advanced → Tag map → Enter a measured tag centre** after the camera surveys a print. Keep the measurements separate from any check marks. Use the black square centre. Measure from the wall key centre for a wall tag, or from the floor point directly below the key for a floor tag. Select the direction separately and use the larger uncertainty of the two axes. Re-survey moved tags. This correction retains the camera's rotation, requires a change of at most 50 mm, and has a minimum uncertainty of 1.5 mm. A full reset removes manual corrections.
+For this wall-and-floor setup, open **Advanced → Tag map → Enter a measured tag center** after the camera surveys a print. Keep the measurements separate from any check marks. Use the black square center. Measure from the wall key center for a wall tag, or from the floor point directly below the key for a floor tag. Select the direction separately and use the larger uncertainty of the two axes. Re-survey moved tags. This correction retains the camera's rotation, requires a change of at most 50 mm, and has a minimum uncertainty of 1.5 mm. A full reset removes manual corrections.
 
 Print the scale bar at actual size and measure it. Verify the destination height and the independent check points before trusting tape. An exact model cannot reveal the original cave's absolute scan error, an IMU bias, printer scaling, floor slope or marking technique.

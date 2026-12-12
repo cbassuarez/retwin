@@ -30,10 +30,15 @@ export function floorContours(pos: Float32Array, scanY: number, shopY: number, h
     .map((p) => p.map(([x, , z]): Vec3 => [x, shopY, z]))
 }
 
-/** The wall datum moves with the shop floor. For a rim the original room
- * and shop are independent. Keep the raw estimate for auditing and reset. */
-export function sourceLevel(meta: Pick<ScanMeta, 'wallFit' | 'keyFit' | 'section'>, shopY: number) {
-  if (meta.wallFit) return shopY
+/** The wall midpoint is the floor in this particular transform. A raw file
+ * frame may predate a change to the destination's reference height. */
+export function sourceLevel(meta: Pick<ScanMeta, 'wallFit' | 'keyFit' | 'section' | 'toKey'>, shopY: number) {
+  const { wallFit, toKey } = meta
+  if (wallFit) {
+    if (!toKey) return shopY
+    const foot = v3.lerp(wallFit.start, wallFit.end, .5)
+    return v3.dot(foot, [toKey[4], toKey[5], toKey[6]]) + toKey[7]
+  }
   if (meta.section?.sourceHeight != null) return -meta.section.sourceHeight
   return meta.keyFit?.floorY ?? null
 }

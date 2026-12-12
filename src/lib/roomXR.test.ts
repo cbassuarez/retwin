@@ -1,6 +1,6 @@
 /// <reference types="webxr" />
 import { afterEach, expect, it, vi } from 'vitest'
-import { Vector3, type Scene, type Group } from 'three'
+import { PerspectiveCamera, Vector3, type Scene, type Group } from 'three'
 import { roomGuide } from './roomGuide'
 import { placeXR, type XRControls } from './roomXR'
 import { newSession } from './session'
@@ -128,4 +128,124 @@ it('hides the guide until both returns, rejects a transverse slip and allows a f
   expect(controls.accept.textContent).toBe('Set A')
   controller.abort()
   await run
+})
+
+it.each(['plane','hit only'])('takes the spatial path from stable floor to tape, local check and tracking loss without typing or marks (%s)',async mode=>{
+  const plan=newSession('wall')
+  plan.features.layout.properties.lines=[
+    {id:'a',label:'a',plane:'floor',source:'manual',pts:[[0,0,0],[2,0,0]]},
+    {id:'b',label:'b',plane:'floor',source:'manual',pts:[[2,0,0],[2,0,1]]},
+  ]
+  const session=Object.assign(new EventTarget(),{
+    domOverlayState:{type:'screen'},visibilityState:'visible',
+    requestReferenceSpace:async()=>({}),requestHitTestSource:async()=>({cancel:vi.fn()}),
+    end:async()=>session.dispatchEvent(new Event('end'))
+  })
+  vi.stubGlobal('navigator',{xr:{requestSession:async()=>session}})
+  const controls={root:Object.assign(new EventTarget(),{classList:{add:vi.fn(),remove:vi.fn()},dataset:{}}),
+    reset:{},accept:{},hint:{},exit:{},spatial:{back:{},next:{},turn:{},isolate:{},floorY:0}} as unknown as XRControls
+  const controller=new AbortController()
+  const run=placeXR(roomGuide(plan)!,controls,controller.signal)
+  await vi.waitFor(()=>expect(gpu.loop).toBeTruthy())
+  const pose=(x:number,y:number,z:number)=>({views:[],transform:{position:{x,y,z},matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]}})
+  let lost=false,time=0, hit=true
+  const view=new PerspectiveCamera(62,.55,.02,30)
+  view.position.set(0,1.6,0)
+  view.lookAt(0,0,-1)
+  view.updateMatrixWorld()
+  const camera={...pose(0,1.6,0),views:[{transform:{matrix:view.matrixWorld.elements},projectionMatrix:view.projectionMatrix.elements}]}
+  Object.assign(controls.root,{setPointerCapture:vi.fn(),getBoundingClientRect:()=>({left:0,top:0,width:440,height:800})})
+  const drag=(type:string,x:number,z:number)=>{
+    const p=new Vector3(x,0,z).project(view)
+    controls.root.dispatchEvent(Object.assign(new Event(type),{pointerId:1,clientX:(1+p.x)*220,clientY:(1-p.y)*400}))
+  }
+  const frame={session,getViewerPose:()=>lost?null:camera,getHitTestResults:()=>hit?[{getPose:()=>pose(0,0,-1)}]:[]} as unknown as XRFrame
+  const tick=(n=1)=>{for(let i=0;i<n;i++)gpu.loop!(time+=33,frame)}
+  const tap=(b:HTMLButtonElement)=>b.onclick!({} as PointerEvent)
+  tick(14)
+  expect(gpu.mesh!.visible).toBe(true)
+  expect(controls.accept.textContent).toBe('Place here')
+  const grid=gpu.mesh!.parent!.getObjectByName('Floor grid')!
+  expect(grid.visible).toBe(true)
+  const gridRotation=grid.rotation.y
+  drag('pointerdown',0,-1)
+  for(const [x,cell] of [[.098,0],[.19,.25],[.123,.25],[.085,0]]){
+    drag('pointermove',x,-.97)
+    tick(6)
+    expect(gpu.mesh!.position.x).toBeCloseTo(cell,7)
+    expect(gpu.mesh!.position.z).toBeCloseTo(-1,7)
+    expect(gpu.mesh!.scale.toArray()).toEqual([1,1,1])
+    expect(controls.accept.disabled).toBe(true)
+    expect(grid.position.x).toBe(0)
+  }
+  drag('pointerup',.085,-.97);tick(6)
+  expect(controls.accept.disabled).toBe(false)
+  hit=false;tick(22)
+  expect(controls.accept.disabled).toBe(true)
+  expect(grid.visible).toBe(false)
+  tap(controls.accept);tick(2)
+  expect(controls.root.dataset.step).toBe('place')
+  hit=true;tick(14)
+  expect(grid.visible).toBe(true)
+  expect(controls.root.dataset.snap).toBe('grid')
+  tap(controls.spatial!.turn);tick()
+  expect(controls.accept.disabled).toBe(true)
+  tick(5)
+  expect(grid.rotation.y).toBe(gridRotation)
+  expect(gpu.mesh!.rotation.y).toBeCloseTo(-Math.PI/2)
+  tap(controls.accept);tick(2)
+  expect(controls.root.dataset.step).toBe('tape')
+  expect(grid.visible).toBe(false)
+  tap(controls.spatial!.next);tick()
+  expect(controls.spatial!.next.disabled).toBe(true)
+  tap(controls.accept);tick()
+  expect(controls.root.dataset.step).toBe('check')
+  expect(controls.hint.textContent).toContain('by eye')
+  lost=true;tick()
+  expect(gpu.mesh!.visible).toBe(false)
+  expect(controls.accept.disabled).toBe(true)
+  expect(controls.root.dataset.step).toBe('place')
+  lost=false;tick(19)
+  expect(controls.accept.textContent).toBe('Place here')
+  tap(controls.accept);tick(2)
+  expect(controls.root.dataset.step).toBe('tape')
+  if(mode==='hit only'){
+    // A high return inside the lock persists after the user looks away.
+    const level=frame.getHitTestResults
+    Object.assign(frame,{getHitTestResults:()=>[{getPose:()=>pose(0,.7,-1)}]})
+    tick(4)
+    expect(controls.root.dataset.step).toBe('place')
+    expect(gpu.mesh!.visible).toBe(false)
+    tick(22)
+    expect(controls.accept.disabled).toBe(true)
+    expect(grid.position.y).toBe(0)
+    Object.assign(frame,{getHitTestResults:level})
+    tick(19)
+    expect(controls.root.dataset.step).toBe('place')
+    expect(grid.position.z).toBe(-1)
+    expect(gpu.mesh!.visible).toBe(true)
+    // The two runs form an L. Moving back one cell separates its diagonal
+    // hull edge from the observed area. The center of the grid stays put.
+    const {x,z}=gpu.mesh!.position
+    expect(x).toBeCloseTo(0)
+    expect(z).toBeCloseTo(-1.25)
+    const job=roomGuide(plan)!
+    const signed=job.runs.flatMap(r=>r.band.flatMap(side=>side.map(([u,,v])=>
+      z+1+v-job.center.z-.5*(x+u-job.center.x))))
+    expect(Math.max(...signed)).toBeLessThan(-.08*1.5)
+    controller.abort()
+    await run
+    return
+  }
+  // A newly detected wall cuts across an already locked run. The guide
+  // must disappear, never move to a different snap behind the user.
+  const boundary={planeSpace:{},polygon:[[-2,-1],[2,-1],[2,1],[-2,1]].map(([x,z])=>({x,y:0,z}))}
+  const area={planeSpace:{},polygon:[[-4,-4],[4,-4],[4,4],[-4,4]].map(([x,z])=>({x,y:0,z}))}
+  Object.assign(frame,{detectedPlanes:new Set([boundary,area]),getPose:(key:object)=>key===area.planeSpace?pose(0,0,0):
+      {transform:{matrix:[1,0,0,0,0,0,1,0,0,-1,0,0,0,1,-1,1]}}})
+  tick()
+  expect(controls.root.dataset.step).toBe('place')
+  expect(gpu.mesh!.visible).toBe(false)
+  expect(controls.accept.disabled).toBe(true)
+  controller.abort();await run
 })

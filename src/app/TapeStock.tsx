@@ -1,3 +1,7 @@
+import { t, displayMeasure, formatNumber, locale } from '../i18n'
+import { Ruler } from 'lucide-react'
+import { RollLabel } from './RollLabel'
+import { TapeSample } from './TapeSample'
 // Tape stock picker, lane side picker, key advice and edge verdict, and a 3D product shot of the
 // chosen roll. Neutral structure; colour appears only for status and for the tape itself.
 import { lazy, Suspense, useId, useState } from 'react'
@@ -7,6 +11,7 @@ import type { EdgeRef } from '../lib/scene'
 import {
   EDGE_CHOICES,
   measureRoll,
+  tapeColorName,
   type KeyRecommendation,
   type LaneSide,
   type TapeStock,
@@ -34,7 +39,7 @@ export function TapePreview({ stock, hero = false, units = regionalUnits() }: { 
 
 type Choice = { stock: TapeStock; units: Units; onChange: (s: TapeStock) => void }
 
-const finishName = { crepe: 'Crepe paper', cloth: 'Woven cloth', scrim: 'Film over cloth', vinyl: 'Vinyl', film: 'Film' }
+export const finishName = { crepe: 'Crepe paper', cloth: 'Woven cloth', scrim: 'Film over cloth', vinyl: 'Vinyl', film: 'Film' }
 
 function ModelPicker({ stock, units, onChange }: Choice) {
   const [open, show] = useState(false)
@@ -43,15 +48,15 @@ function ModelPicker({ stock, units, onChange }: Choice) {
   return <>
     <button type="button" className="model-open" aria-haspopup="dialog" aria-expanded={open} onClick={() => show(true)}>
       <span className="model-info">
-        <strong>{model ? model.brand + ' ' + model.name : 'Measured roll'}</strong>
-        <span>{model?.family ?? finishName[stock.finish]} tape</span>
+        <strong>{model ? model.id === 'masking' ? t('Unbranded General purpose') : model.brand + ' ' + model.name : t('Measured roll')}</strong>
+        <span>{t('{family} tape', {family: t(model?.family ?? finishName[stock.finish])})}</span>
       </span>
-      <span className="model-change">Change <ChevronDown size={18} /></span>
+      <span className="model-change">{t('Change')} <ChevronDown size={18} /></span>
     </button>
     {open && <Dialog className="roll-library" labelledBy={label} onClose={() => show(false)}>
       <header>
-        <h2 id={label}>Choose a tape model</h2>
-        <button type="button" aria-label="Close" onClick={() => show(false)}><Close /></button>
+        <h2 id={label}>{t('Choose a tape model')}</h2>
+        <button type="button" aria-label={t('Close')} onClick={() => show(false)}><Close /></button>
       </header>
       <div className="tape-list">
         {tapeModels.map(row => {
@@ -59,14 +64,14 @@ function ModelPicker({ stock, units, onChange }: Choice) {
           const sample = selectModel(row, stock)
           const count = row.colors.length
           return <button type="button" key={row.id} className="tape-row" aria-pressed={selected}
-            title={sample.note} data-autofocus={selected || undefined}
+            title={sample.note && t(sample.note)} data-autofocus={selected || undefined}
             onClick={() => { show(false); if (!selected) onChange(sample) }}>
             <span aria-hidden="true"><TapePreview stock={sample} units={units} /></span>
             <span className="model-info">
-              <strong>{row.brand} {row.name}</strong>
-              <span>{row.family} tape · {row.widths.length} {row.widths.length === 1 ? 'width' : 'widths'}</span>
+              <strong>{row.id === 'masking' ? t('Unbranded') + ' ' + t('General purpose') : row.brand + ' ' + row.name}</strong>
+              <span>{t('{family} tape', {family: t(row.family)})} · {row.widths.length} {t(row.widths.length === 1 ? 'width' : 'widths')}</span>
             </span>
-            <span className="model-count">{count} {count === 1 ? 'color' : 'colors'}</span>
+            <span className="model-count">{count} {t(count === 1 ? 'color' : 'colors')}</span>
             {selected && <Checkmark size={20} />}
           </button>
         })}
@@ -77,30 +82,58 @@ function ModelPicker({ stock, units, onChange }: Choice) {
 
 // Model and width determine the physical roll. Caliper readings are kept
 // separately so comparing colours can never change the measured dimension.
-export function TapeControls({ stock, custom, units, onChange }: Choice & { custom?: TapeStock }) {
+export function TapeControls({ stock, custom, units, onChange, scan }: Choice & { custom?: TapeStock; scan?: boolean }) {
   const model = modelFor(stock)
   const [editing, edit] = useState(false)
   const measured = stock.family === 'Measured'
-  const remembered = custom?.modelId === stock.modelId ? custom : undefined
+  const remembered = measured ? stock : custom?.modelId === stock.modelId ? custom : undefined
   const choose = (s: TapeStock) => { edit(false); onChange(s) }
-  return <div className="tape-controls">
-    <span className="tape-label">Tape model</span>
+  const alternate = units === 'mm' ? 'in' : 'mm'
+  // Keep a common scale across everyday rolls. Fit extra-wide floor tape
+  // and enlarge fine chart tape as a set so each cut remains legible.
+  const scaleMm = Math.max(model?.family === 'Chart' ? 0 : 72, ...(model?.widths ?? []))
+  return <div className="tape-stock-picker">
+    <div className="stock-heading">
+      <span className="tape-label">{t('Tape model')}</span>
+      {scan && <RollLabel select={choose} />}
+    </div>
     <ModelPicker stock={stock} units={units} onChange={choose} />
-    <div className="width-label">
-      <span className="tape-label">Width · {units}</span>
+    <div className="stock-heading width-label">
+      <span className="tape-label">{t('Width')} · {units}</span>
       <button type="button" aria-expanded={editing} onClick={() => edit(!editing)}>
-        {editing ? 'Cancel' : measured ? 'Edit measurement' : 'Enter measured width'}
+        {editing ? <Close size={18} /> : <Ruler size={18} aria-hidden />}
+        {editing ? t('Cancel') : measured ? t('Edit measurement') : t('Enter measured width')}
       </button>
     </div>
-    <div className="width-picks" role="group" aria-label={'Tape width in ' + (units === 'mm' ? 'millimetres' : 'inches')}>
-      {model?.widths.map(mm => <button type="button" className="num" key={mm}
-        aria-pressed={!measured && stock.width === mm / 1000}
-        onClick={() => choose(selectModel(model, stock, mm / 1000))}>{unitValue(mm / 1000, units)}</button>)}
-      {remembered && <button type="button" className="num" aria-pressed={measured}
-        onClick={() => choose(remembered)}>Measured · {unitValue(remembered.width, units)}</button>}
+    <div className="width-picks" role="group" data-count={model?.widths.length}
+      aria-label={t(units === 'mm' ? 'Tape width in millimeters' : 'Tape width in inches')}
+      style={{gridTemplateColumns: 'repeat(' + (model?.widths.length || 1) + ', minmax(0, 1fr))'}}>
+      {model?.widths.map(mm => {
+        const option = selectModel(model, stock, mm / 1000)
+        const other = displayMeasure(formatTape(option.width, alternate))
+        return <button type="button" className="width-sample num" key={mm}
+          aria-label={displayMeasure(formatTape(option.width, units)) + ', ' + other}
+          aria-pressed={!measured && stock.width === option.width} onClick={() => choose(option)}>
+          <TapeSample stock={option} fraction={mm / scaleMm} />
+          <strong>{formatNumber(unitValue(option.width, units))}</strong>
+          <small>{other}</small>
+        </button>
+      })}
+      {remembered && <button type="button" className="width-saved" aria-pressed={measured}
+        onClick={() => choose(remembered)}>
+        <span>{t('Measured')}</span>
+        <span className="num">{displayMeasure(formatTape(remembered.width, units))}</span>
+        {measured && <Checkmark size={18} />}
+      </button>}
     </div>
     {editing && <MeasuredTapeInput key={stock.width + units} base={stock} units={units} onUse={choose} />}
   </div>
+}
+
+// Custom swatch text belongs to the author, even if it matches a translated term.
+export function rollColor(stock: TapeStock) {
+  const name = tapeColorName(stock)
+  return nominalStock(stock)?.colorName === stock.colorName && stock.modelId ? t(name) : name
 }
 
 function darkInk([r, g, b]: TapeStock['color']) {
@@ -124,19 +157,19 @@ export function TapeDisplay({ stock, units, onChange }: Choice) {
   return <>
     <TapePreview stock={shown} units={units} hero />
     <figcaption>
-      <strong>{shown.colorName}</strong>
-      <span className="num">{formatTape(stock.width, units)}</span>
+      <strong>{rollColor(shown)}</strong>
+      <span className="num">{displayMeasure(formatTape(stock.width, units))}</span>
     </figcaption>
     <p className="roll-spec">
-      {finishName[stock.finish]} · {measure(stock.thickness, units, units === 'in' ? 4 : 2)} thick
-      <span>Drag to rotate</span>
+      {t(finishName[stock.finish])} · {t('{depth} thick', {depth: displayMeasure(measure(stock.thickness, units, units === 'in' ? 4 : 2))})}
+      <span>{t('Drag to rotate')}</span>
     </p>
     {colors.length > 1 ?
-      <div className="tape-inks" role="radiogroup" aria-label="Tape color" data-count={colors.length}
+      <div className="tape-inks" role="radiogroup" aria-label={t('Tape color')} data-count={colors.length}
         onPointerLeave={() => preview(undefined)} onKeyDown={() => preview(undefined)}>
         {colors.map(color => {
           const available = color.width === active.width
-          const name = color.colorName + (available ? '' : ' · ' + formatTape(color.width, units) + ' only')
+          const name = rollColor(color) + (available ? '' : ' · ' + t('{width} only', {width: displayMeasure(formatTape(color.width, units))}))
           return <label key={color.id} title={name} onPointerEnter={e => {
             if (e.pointerType === 'mouse') preview(available ? color : undefined)
           }}>
@@ -147,9 +180,9 @@ export function TapeDisplay({ stock, units, onChange }: Choice) {
             </span>
           </label>
         })}
-        {otherWidth && <small>Slashed colors come in {formatTape(otherWidth.width, units)} only.</small>}
+        {otherWidth && <small>{t('Slashed colors come in {width} only.', {width: displayMeasure(formatTape(otherWidth.width, units))})}</small>}
       </div> :
-      <div className="tape-single"><span style={chip(stock)} />{colors.length === 1 ? 'Only color for this model' : 'Measured roll'}</div>}
+      <div className="tape-single"><span style={chip(stock)} />{colors.length === 1 ? t('Only color for this model') : t('Measured roll')}</div>}
   </>
 }
 
@@ -162,13 +195,13 @@ function MeasuredTapeInput({ base, units, onUse }: { base: TapeStock; units: 'in
   const w = draft === undefined ? base.width : metres(Number(draft), units)
   return (
     <div className="tape-measured">
-      <Field label="Measured width" unit={units} hint="Measure a strip of tape at three places with a caliper. Enter the mean.">
+      <Field label={t('Measured width')} unit={units} hint={t('Measure a strip of tape at three places with a caliper. Enter the mean.')}>
         <input
           className="field-input num" type="number" inputMode="decimal"
           value={draft ?? unitValue(base.width, units)}
           step={units === 'mm' ? 0.1 : 0.005}
           min={0}
-          aria-label="Measured tape width"
+          aria-label={t('Measured tape width')}
           onChange={e => setDraft(e.currentTarget.value)}
         />
       </Field>
@@ -177,7 +210,7 @@ function MeasuredTapeInput({ base, units, onUse }: { base: TapeStock; units: 'in
         onClick={() => onUse(measureRoll(base, w))}
         disabled={!(w > 0.001 && w < 0.3)}
       >
-        Use measured width
+        {t('Use measured width')}
       </Button>
     </div>
   )
@@ -201,26 +234,26 @@ export function LaneSidePicker({
   const options: { value: LaneSide; label: string; title: string }[] =
     closed || hasTowards
       ? [
-          { value: 'outside', label: 'Outside', title: 'Tape edge on the line, tape outside it' },
-          { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye, least accurate)' },
-          { value: 'inside', label: 'Inside', title: 'Tape edge on the line, tape inside it' },
+          { value: 'outside', label: t('Outside'), title: t('Tape edge on the line, tape outside it') },
+          { value: 'center', label: t('Centered'), title: t('Tape centered on the line (by eye, least accurate)') },
+          { value: 'inside', label: t('Inside'), title: t('Tape edge on the line, tape inside it') },
         ]
       : [
-          { value: 'left', label: 'Left', title: 'Tape edge on the line, tape to its left' },
-          { value: 'center', label: 'Centred', title: 'Tape centred on the line (by eye, least accurate)' },
-          { value: 'right', label: 'Right', title: 'Tape edge on the line, tape to its right' },
+          { value: 'left', label: t('Left'), title: t('Tape edge on the line, tape to its left') },
+          { value: 'center', label: t('Centered'), title: t('Tape centered on the line (by eye, least accurate)') },
+          { value: 'right', label: t('Right'), title: t('Tape edge on the line, tape to its right') },
         ]
-  return <Segmented options={options} value={value} onChange={onChange} block ariaLabel="Tape side" />
+  return <Segmented options={options} value={value} onChange={onChange} block ariaLabel={t('Tape side')} />
 }
 
 export function KeyEdgePicker({ value, onChange }: { value: EdgeRef; onChange: (e: EdgeRef) => void }) {
   return (
     <Segmented
-      options={EDGE_CHOICES.map((c) => ({ value: c.value, label: c.label, title: c.detail }))}
+      options={EDGE_CHOICES.map((c) => ({ value: c.value, label: t(c.label), title: t(c.detail) }))}
       value={value}
       onChange={onChange}
       block
-      ariaLabel="Which tape edge is on the mark"
+      ariaLabel={t('Which tape edge is on the mark')}
     />
   )
 }
@@ -230,7 +263,7 @@ export function KeyAdvice({ rec, onApply, applied }: { rec: KeyRecommendation; o
   return (
     <div className="tape-advice">
       <div className="tape-advice-head">
-        <Badge tone="info">{rec.style === 'exact' ? 'Exact key' : 'Taped key'}</Badge>
+        <Badge tone="info">{rec.style === 'exact' ? t('Exact key') : t('Taped key')}</Badge>
         <span className="tape-advice-title">{rec.headline}</span>
       </div>
       {rec.reasons.length > 0 && (
@@ -249,39 +282,40 @@ export function KeyAdvice({ rec, onApply, applied }: { rec: KeyRecommendation; o
       )}
       {onApply && (
         <Button size="sm" variant={applied ? 'default' : 'primary'} onClick={onApply} disabled={applied}>
-          {applied ? 'Applied' : 'Use this'}
+          {applied ? t('Applied') : t('Use this')}
         </Button>
       )}
     </div>
   )
 }
 
-const EDGE_LABEL: Record<EdgeRef, string> = { inner: 'Tape outside', center: 'Centred', outer: 'Tape inside' }
 
 /**
  * What the engine sees on the key: which tape edge is on the mark (declared vs measured), how wide
  * the tape really is, and, on a mismatch, the one-tap fix.
  */
 export function EdgeVerdict({ band, units, onFix }: { band: BandReport; units: 'in' | 'mm'; onFix?: (e: EdgeRef) => void }) {
-  const fmtW = (m: number) => (!Number.isFinite(m) ? '—' : units === 'mm' ? (m * 1000).toFixed(1) : (m / 0.0254).toFixed(3))
+  const EDGE_LABEL: Record<EdgeRef, string> = { inner: t('Tape outside'), center: t('Centered'), outer: t('Tape inside') }
+  const describe = (edge: EdgeRef) => locale().startsWith('en-') ? EDGE_LABEL[edge].toLowerCase() : EDGE_LABEL[edge]
+  const fmtW = (m: number) => units === 'mm' ? formatNumber(m * 1000, 1) : formatNumber(m / 0.0254, 3)
   if (band.style === 'exact') {
     const tone = band.sizeCheck === 'ok' ? 'ok' : band.sizeCheck === 'no-scale' || !band.sizeCheck ? 'neutral' : 'bad'
     return (
       <div className="tape-verdict">
         <div className="tape-verdict-row">
-          <span className="lbl">Exact key size</span>
+          <span className="lbl">{t('Exact key size')}</span>
           <Badge tone={tone}>
             {band.sizeCheck === 'ok'
-              ? 'Agrees'
+              ? t('Agrees')
               : band.sizeCheck === 'off-twin'
-                ? 'Not the twin size'
+                ? t('Not the twin size')
                 : band.sizeCheck === 'off-nominal'
-                  ? 'Not the design size'
-                  : 'No scale'}
+                  ? t('Not the design size')
+                  : t('No scale')}
           </Badge>
         </div>
         <div className="tape-verdict-row">
-          <span className="lbl">Measured</span>
+          <span className="lbl">{t('Measured')}</span>
           <span className="num">
             {fmtW(band.measuredSize ?? NaN)} {units}
           </span>
@@ -296,39 +330,39 @@ export function EdgeVerdict({ band, units, onFix }: { band: BandReport; units: '
   return (
     <div className="tape-verdict" data-mismatch={band.mismatch || undefined}>
       <div className="tape-verdict-row">
-        <span className="lbl">Edge on the mark</span>
+        <span className="lbl">{t('Edge on the mark')}</span>
         <Badge tone={tone}>
-          {!settled ? 'In progress' : band.mismatch ? 'Does not agree' : band.best === band.declared ? 'As set' : 'Not certain'}
+          {!settled ? t('In progress') : band.mismatch ? t('Does not agree') : band.best === band.declared ? t('As set') : t('Not certain')}
         </Badge>
       </div>
       <div className="tape-verdict-grid">
-        <span className="lbl">Setting</span>
+        <span className="lbl">{t('Setting')}</span>
         <span>{EDGE_LABEL[band.declared]}</span>
-        <span className="lbl">Camera sees</span>
+        <span className="lbl">{t('Camera sees')}</span>
         <span>
           {EDGE_LABEL[band.best]} <span className="num tape-dim">{Number.isFinite(conf) ? `${Math.round(conf * 100)}%` : ''}</span>
         </span>
-        <span className="lbl">Tape width</span>
+        <span className="lbl">{t('Tape width')}</span>
         <span className="num">
           {fmtW(band.widthEst)}{' '}
           <span className="tape-dim">
             ± {fmtW(2 * band.widthEstSigma)} {units}
           </span>
         </span>
-        <span className="lbl">Contrast</span>
+        <span className="lbl">{t('Contrast')}</span>
         <span>
-          {band.contrastSeen === 'unknown' ? '—' : band.contrastSeen === 'darker' ? 'Tape darker than wall' : 'Tape lighter than wall'}
+          {band.contrastSeen === 'unknown' ? '—' : band.contrastSeen === 'darker' ? t('Tape darker than wall') : t('Tape lighter than wall')}
         </span>
       </div>
       {band.mismatch && (
         <div className="tape-verdict-fix">
           <p className="hint">
-            The camera sees {EDGE_LABEL[band.best].toLowerCase()} the mark, not {EDGE_LABEL[band.declared].toLowerCase()}. Until you
-            correct this, the alignment can be incorrect by up to one tape width.
+            {t('The camera sees {seen} the mark, not {set}. Until you correct this, the alignment can be incorrect by up to one tape width.',
+              { seen: describe(band.best), set: describe(band.declared) })}
           </p>
           {onFix && (
             <Button size="sm" variant="primary" onClick={() => onFix(band.best)}>
-              Change to {EDGE_LABEL[band.best].toLowerCase()}
+              {t('Change to {side}', {side: describe(band.best)})}
             </Button>
           )}
         </div>

@@ -1,9 +1,11 @@
+import { PageTurn } from './PageTurn'
+import { t, formatNumber, displayMeasure } from '../i18n'
 import { useMemo, useState, lazy, Suspense } from 'react'
 import { checkResult } from '../lib/checks'
 import { footprintBounds } from '../lib/drawing'
 import { lineLength, pointAlong } from '../lib/layout'
 import { stockById } from '../lib/tape'
-import { LaneSidePicker } from './TapeStock'
+import { LaneSidePicker, rollColor } from './TapeStock'
 import { v3 } from '../lib/linalg'
 import { Drawing } from './Drawing'
 import { ChevronLeft, ChevronRight, Close, Printer } from './icons'
@@ -12,14 +14,26 @@ import { fmtLen } from './ui'
 import type { AppCtx } from './ctx'
 import type { StepId } from './StepDialog'
 import '../styles/desk.css'
+import '../styles/spatial.css'
+import { EdgeTools } from './EdgeTools'
+import { TransferActions } from './PhoneTransfer'
+import { setStock } from '../lib/session'
+import { TapeControls, TapePreview } from './TapeStock'
+import { SourceRecord } from './SourceCheck'
+import { sourceNotice } from './sourceNotice'
+import { rememberRoll } from '../lib/label'
+import type { LaneSide,TapeStock } from '../lib/tape'
+const SpatialTwin=lazy(()=>import('./SpatialTwin'))
 
+const DirectCamera=lazy(()=>import('./RoomGuide').then(m=>({default:m.DirectCamera})))
 const RoomGuide = lazy(() => import('./RoomGuide').then(m=>({default:m.RoomGuide})))
 const RoomPlacement = lazy(() => import('./RoomPlacement').then(m=>({default:m.RoomPlacement})))
 const FieldSheet = lazy(() => import('./FieldSheet').then(m => ({ default: m.FieldSheet })))
 
 type Action = { text: string; place?:boolean; label?: string; step?: StepId; run?: () => void }
 
-export function PlanDesk({ ctx, unsaved, next, step, start }: {
+export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
+  spatial:boolean
   ctx: AppCtx; unsaved: boolean; next: Action | null; step: (id: StepId) => void; start: () => void
 }) {
   const { session, scans, units, patch } = ctx
@@ -30,6 +44,15 @@ export function PlanDesk({ ctx, unsaved, next, step, start }: {
   const [focus, setFocus] = useState(-1)
   const [station, setStation] = useState(0)
   const [room, place] = useState<'guide'|'tags'|null>(null)
+  const [drawing,show]=useState(false)
+  const [roll,adjust]=useState(false)
+  function setTape(st:TapeStock) {patch(d=>setStock(d,st));rememberRoll(st)}
+  function edge(side:LaneSide){
+    patch(s=>{
+      const active=s.features.layout.properties.lines[focus]
+      if(active && active.id===line?.id)active.lane={...active.lane,side}
+    })
+  }
   const [sheet, print] = useState(false)
   const checks = useMemo(() => checkResult(session), [session])
   const select = (i: number, fraction = 0) => { setFocus(i); setStation(fraction) }
@@ -46,75 +69,113 @@ export function PlanDesk({ ctx, unsaved, next, step, start }: {
   const calibration = f.twin.properties.scans.length === 1 ? f.twin.properties.scans[0].keyFit?.calibration : undefined
   const blocked = unsaved || checks.fail || !!checks.issue
   const danger = blocked
-  const checkLabel = checks.fail ? 'Checks failed' : danger ? 'Review setup' : checks.pass ? 'Sampled points passed' :
-    checks.points < 5 ? 'Field checks' : checks.floor ? 'Check a green floor point' : 'Check a green point'
+  const checkLabel = checks.fail ? t('Checks failed') : danger ? t('Review setup') : checks.pass ? t('Sampled points passed') :
+    checks.points < 5 ? t('Field checks') : checks.floor ? t('Check a green floor point') : t('Check a green point')
   const floor = line?.plane === 'floor'
   const closed = line && line.pts.length > 3 && v3.norm(v3.sub(line.pts[0], line.pts[line.pts.length - 1])) < .001
-  return <div className="desk">
+  const note=sourceNotice(session)
+  const guide=room && (!blocked || room === 'tags') && <Suspense fallback={<p role="status">{t('Opening placement…')}</p>}>
+    {room==='guide'?<RoomGuide ctx={ctx} focus={focus} close={()=>place(null)} tags={()=>place('tags')} wall={()=>{place(null);start()}}/>:
+      <RoomPlacement ctx={ctx} close={()=>place(null)} print={()=>{place(null);ctx.openTagSheet()}}/>}
+  </Suspense>
+  if(spatial&&!drawing)return <PageTurn scope="desk" scene="twin"><div className="sp-work">
+    <div className="sp-view">
+      <Suspense fallback={<div className="sp-fallback">{t('Opening your layout…')}</div>}>
+        <SpatialTwin session={session} scan={scan} replay={false} focus={focus} onFocus={i=>{adjust(false);select(i)}}
+          onEdge={floor&&!blocked?edge:undefined} onFallback={()=>show(true)}/>
+      </Suspense>
+    </div>
+    <aside className="sp-panel">
+      {blocked||checks.count?<div role="status" className="sp-notice">{next?.text}
+          {next?.label&&<button onClick={()=>next.step&&step(next.step)}>{next.label}</button>}</div>:
+        <><h2>{primaryPlacement?t('Your twin'):t('Take it to the room')}</h2>
+          <p>{next?.text}</p></>}
+      {note&&<p className="sp-notice">{note}</p>}
+      {f.twin.properties.scans.map(scan => <SourceRecord key={scan.id} scan={scan} units={units} lines={lines} />)}
+      {!blocked&&<div className="sp-action">
+        {(primaryPlacement||checks.count>0)&&<Suspense fallback={<span>{t('Preparing camera…')}</span>}>
+          <DirectCamera session={session} scan={scan} />
+        </Suspense>}
+        {!primaryPlacement&&!checks.count&&<TransferActions session={session} report={false}/>}
+      </div>}
+      {floor&&!blocked&&<EdgeTools side={line?.lane?.side} onClose={()=>select(-1)} onEdge={edge}/>}
+      {!blocked&&<button className="sp-roll" aria-expanded={roll} onClick={()=>adjust(!roll)}>
+        <TapePreview stock={stock} units={units}/><span><small>{roll?t('Done'):t('Change tape')}</small>{rollColor(stock)} · {t(stock.family)}</span><ChevronRight/>
+      </button>}
+      {roll&&!blocked&&<section><TapeControls scan stock={stock} units={units} onChange={setTape} custom={site.customStock}/></section>}
+      <div className="sp-links"><button disabled={blocked} onClick={()=>place('guide')}>{t('Placement tools')}</button>
+        <button onClick={()=>show(true)}>{t('Open drawing')}</button>
+        <button onClick={()=>step('save')}>{t('Session files')}</button></div>
+    </aside>
+    {guide}
+  </div></PageTurn>
+  return <PageTurn scope="desk" scene="drawing"><div className="desk">
+    {spatial&&<button className="sp-return" onClick={()=>show(false)}>{t('Back to twin')}</button>}
     <Drawing session={session} scan={scan} focus={focus} station={station} onFocus={select} />
-    <aside className="desk-panel" aria-label="Layout details">
+    <aside className="desk-panel" aria-label={t('Layout details')}>
+      {note && <p className="sp-notice">{note}</p>}
       <div className="desk-summary">
         <div className="desk-mobile">
-          <span>{line ? 'Line ' + String(focus + 1).padStart(2, '0') : lines.length + (lines.length === 1 ? ' tape line' : ' tape lines')}</span>
-          <span className="num">{line ? len(lineLength(line.pts)) : totalLength(total, units)}</span>
-          {line ? <button onClick={() => select(-1)}>Show all</button> :
+          <span>{line ? t('Line {number}', { number: String(focus + 1).padStart(2, '0') }) : t(lines.length === 1 ? '{count} tape line' : '{count} tape lines', { count: lines.length })}</span>
+          <span className="num">{line ? len(lineLength(line.pts)) : displayMeasure(totalLength(total, units))}</span>
+          {line ? <button onClick={() => select(-1)}>{t('Show all')}</button> :
             <button onClick={() => patch(s => { s.attributes.units = units === 'in' ? 'mm' : 'in' })}>
-              {units === 'in' ? 'Use mm' : 'Use inches'}
+              {units === 'in' ? t('Use mm') : t('Use inches')}
             </button>}
         </div>
         <div className="desk-heading">
-          <h2>{line ? 'Line ' + String(focus + 1).padStart(2, '0') : 'Layout'}</h2>
-          {line ? <button className="desk-close" onClick={() => select(-1)} aria-label="Show all lines"><Close size={19} /></button> :
-            <div className="desk-unit" role="group" aria-label="Drawing units">
+          <h2>{line ? t('Line {number}', { number: String(focus + 1).padStart(2, '0') }) : t('Layout')}</h2>
+          {line ? <button className="desk-close" onClick={() => select(-1)} aria-label={t('Show all lines')}><Close size={19} /></button> :
+            <div className="desk-unit" role="group" aria-label={t('Drawing units')}>
               {(['in','mm'] as const).map(u => <button aria-pressed={units === u} key={u} onClick={() => patch(s => { s.attributes.units = u })}>{u}</button>)}
             </div>}
         </div>
         <div className="desk-stats">
-          <div><small>{line ? 'Guide length' : 'Total length'}</small>
-            <strong className="num">{line ? len(lineLength(line.pts)) : totalLength(total, units)}</strong></div>
-          <div><small>{line ? 'Surface' : 'Tape lines'}</small>
-            <strong className="num">{line ? (floor ? 'Floor' : 'Wall') : lines.length}</strong></div>
+          <div><small>{line ? t('Guide length') : t('Total length')}</small>
+            <strong className="num">{line ? len(lineLength(line.pts)) : displayMeasure(totalLength(total, units))}</strong></div>
+          <div><small>{line ? t('Surface') : t('Tape lines')}</small>
+            <strong className="num">{line ? (floor ? t('Floor') : t('Wall')) : lines.length}</strong></div>
         </div>
         {!!lines.length && <div className="desk-picker">
-          <select aria-label="Locate a line" value={focus} onChange={e => select(+e.target.value)}>
-            <option value="-1">Inspect a tape line</option>
-            {lines.map((l, i) => <option key={l.id} value={i}>{String(i + 1).padStart(2, '0')} · {len(lineLength(l.pts))} · {l.source === 'twin-section' ? 'Scan' : l.label}</option>)}
+          <select aria-label={t('Locate a line')} value={focus} onChange={e => select(+e.target.value)}>
+            <option value="-1">{t('Inspect a tape line')}</option>
+            {lines.map((l, i) => <option key={l.id} value={i}>{String(i + 1).padStart(2, '0')} · {len(lineLength(l.pts))} · {l.source === 'twin-section' ? t('Scan') : l.label}</option>)}
           </select>
-          <button aria-label="Previous line" disabled={focus <= 0} onClick={() => select(focus - 1)}><ChevronLeft /></button>
-          <button aria-label="Next line" disabled={focus >= lines.length - 1} onClick={() => select(focus + 1)}><ChevronRight /></button>
+          <button aria-label={t('Previous line')} disabled={focus <= 0} onClick={() => select(focus - 1)}><ChevronLeft /></button>
+          <button aria-label={t('Next line')} disabled={focus >= lines.length - 1} onClick={() => select(focus + 1)}><ChevronRight /></button>
         </div>}
         {line && <section className="desk-trace">
-          <label>From start <span className="num">{len(lineLength(line.pts) * station)}</span>
-            <input type="range" aria-label="Position along line" min={0} max={1000} value={Math.round(1000 * station)}
+          <label>{t('From start')} <span className="num">{len(lineLength(line.pts) * station)}</span>
+            <input type="range" aria-label={t('Position along line')} min={0} max={1000} value={Math.round(1000 * station)}
               aria-valuetext={len(lineLength(line.pts)*station)} onChange={e => setStation(+e.target.value / 1000)} />
           </label>
           <dl>
-            <dt>{pos[0] < 0 ? 'Left of centre' : 'Right of centre'}</dt><dd>{len(Math.abs(pos[0]))}</dd>
-            <dt>{floor ? pos[2] < 0 ? 'Behind wall' : 'Out from wall' : 'Above floor'}</dt><dd>{len(floor ? Math.abs(pos[2]) : site.floorToCenter + pos[1])}</dd>
+            <dt>{pos[0] < 0 ? t('Left of center') : t('Right of center')}</dt><dd>{len(Math.abs(pos[0]))}</dd>
+            <dt>{floor ? pos[2] < 0 ? t('Behind wall') : t('Out from wall') : t('Above floor')}</dt><dd>{len(floor ? Math.abs(pos[2]) : site.floorToCenter + pos[1])}</dd>
           </dl>
-          <p>{site.floorMap ? 'Offsets use the plan origin and direction shown above.' : floor ? 'Measure from the floor below the wall centre.' : 'Measure from the wall centre and the floor.'}</p>
+          <p>{site.floorMap ? t('Offsets use the plan origin and direction shown above.') : floor ? t('Measure from the floor below the wall center.') : t('Measure from the wall center and the floor.')}</p>
           <div className="desk-side">
-            <h3>Tape position</h3>
+            <h3>{t('Tape position')}</h3>
             <LaneSidePicker closed={closed} hasTowards={!!line.lane?.towards} value={line.lane?.side ?? 'center'} onChange={side => patch(s => {
               const l = s.features.layout.properties.lines[focus]
               if (l?.id === line.id) l.lane = { ...l.lane, side }
             })}/>
-            <p>{!line.lane || line.lane.side === 'center' ? 'The tape straddles the line. Pick a side to follow one edge.' :
-              'Place the tape edge on the solid line. The other edge is dashed.'}</p>
+            <p>{!line.lane || line.lane.side === 'center' ? t('The tape straddles the line. Pick a side to follow one edge.') :
+              t('Place the tape edge on the solid line. The other edge is dashed.')}</p>
           </div>
         </section>}
         {!line && <div className="desk-info">
           <dl>
-            {bounds && <><dt>Width</dt><dd>{len(bounds.width)}</dd><dt>Depth incl. wall</dt><dd>{len(bounds.depth)}</dd></>}
-            {shape && !site.floorMap && <><dt>{shape.kind === 'circle' ? 'Rim diameter' : 'Wall square'}</dt><dd>{len(shape.size)}</dd></>}
-            {calibration && <><dt>File Ø {len(calibration.rawDiameter)}</dt><dd>×{calibration.scale.toFixed(5)}</dd></>}
-             {site.floorMap ? <><dt>Floor tags</dt><dd>{site.floorMap.marks.length}</dd></> : <><dt>Floor to centre</dt><dd>{len(site.floorToCenter)}</dd></>}
-            <dt>Green target</dt><dd>±{fmtLen(f.key.properties.tolerance.green, units, units === 'in' ? 3 : 2)} {units}</dd>
+            {bounds && <><dt>{t('Width')}</dt><dd>{len(bounds.width)}</dd><dt>{t('Depth incl. wall')}</dt><dd>{len(bounds.depth)}</dd></>}
+            {shape && !site.floorMap && <><dt>{shape.kind === 'circle' ? t('Rim diameter') : t('Wall square')}</dt><dd>{len(shape.size)}</dd></>}
+            {calibration && <><dt>{t('File Ø')} {len(calibration.rawDiameter)}</dt><dd>×{formatNumber(calibration.scale, 5)}</dd></>}
+             {site.floorMap ? <><dt>{t('Floor tags')}</dt><dd>{site.floorMap.marks.length}</dd></> : <><dt>{t('Floor to center')}</dt><dd>{len(site.floorToCenter)}</dd></>}
+            <dt>{t('Green target')}</dt><dd>±{fmtLen(f.key.properties.tolerance.green, units, units === 'in' ? 3 : 2)} {units}</dd>
           </dl>
           <button className="desk-stock" onClick={() => step('key')}>
             <i style={{ backgroundColor: 'rgb(' + stock.color.join(',') + ')' }} />
-            <span>{stock.colorName} · {stock.family}</span>
-            <span className="num">{formatTape(site.measuredTapeWidth ?? site.tapeWidth, units)}</span><ChevronRight/>
+            <span>{rollColor(stock)} · {t(stock.family)}</span>
+            <span className="num">{displayMeasure(formatTape(site.measuredTapeWidth ?? site.tapeWidth, units))}</span><ChevronRight/>
           </button>
           <button className="desk-verify" onClick={() => step('check')} data-state={danger ? 'bad' : checks.pass ? 'ok' : ''}>
             <span>{checkLabel}</span>
@@ -125,23 +186,19 @@ export function PlanDesk({ ctx, unsaved, next, step, start }: {
       <div className="desk-actions">
         {next && <p data-danger={danger || undefined}>{next.text}</p>}
         <div>
-          <button className="desk-paper" disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> Field sheet</button>
+          <button className="desk-paper" disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> {t('Field sheet')}</button>
           {next?.label && <button className="desk-go" data-preload={primaryPlacement && scan ? 'room' : undefined} onClick={primaryPlacement ? ()=>place('guide') : next.run ?? (() => next.step && step(next.step))}>{next.label}<ChevronRight /></button>}
         </div>
         <div className="desk-room">
-          {!blocked && canPlace && !primaryPlacement && <button className="desk-camera" data-preload={scan ? 'room' : undefined} onClick={()=>place('guide')}>Place in room <ChevronRight /></button>}
-          {canPlace && !unsaved && !checks.fail && site.floorMap && <button className="desk-camera" data-preload="placement" onClick={()=>place('tags')}>Edit placement <ChevronRight /></button>}
-          {!blocked && !next?.run && (!canPlace || site.floorMap) && <button className="desk-camera" onClick={start}>Open field view <ChevronRight /></button>}
+          {!blocked && canPlace && !primaryPlacement && <button className="desk-camera" data-preload={scan ? 'room' : undefined} onClick={()=>place('guide')}>{t('Placement tools')} <ChevronRight /></button>}
+          {canPlace && !unsaved && !checks.fail && site.floorMap && <button className="desk-camera" data-preload="placement" onClick={()=>place('tags')}>{t('Edit placement')} <ChevronRight /></button>}
+          {!blocked && !next?.run && (!canPlace || site.floorMap) && <button className="desk-camera" onClick={start}>{t('Open field view')} <ChevronRight /></button>}
         </div>
       </div>
     </aside>
-    {room && (!blocked || room === 'tags') && <Suspense fallback={<p role="status">Opening placement…</p>}>
-      {room === 'guide' ?
-        <RoomGuide ctx={ctx} focus={focus} close={()=>place(null)} tags={()=>place('tags')} wall={()=>{place(null);start()}} /> :
-        <RoomPlacement ctx={ctx} close={()=>place(null)} print={()=>{place(null);ctx.openTagSheet()}} />}
-    </Suspense>}
-    {sheet && !unsaved && <Suspense fallback={<div role="status" className="absolute inset-0 p-6">Preparing field sheet…</div>}>
+    {guide}
+    {sheet && !unsaved && <Suspense fallback={<div role="status" className="absolute inset-0 p-6">{t('Preparing field sheet…')}</div>}>
       <FieldSheet session={session} onClose={() => print(false)} />
     </Suspense>}
-  </div>
+  </div></PageTurn>
 }

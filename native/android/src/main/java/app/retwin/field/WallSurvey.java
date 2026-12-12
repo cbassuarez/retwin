@@ -11,9 +11,12 @@ import org.json.JSONObject;
 
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Use measured vertical supports in the coordinate system of the floor anchor.
  * Multiple render frames from the same viewpoint are one observation. */
@@ -43,8 +46,23 @@ final class WallSurvey {
 
     private final Map<Plane, List<Sample>> walls = new HashMap<>();
 
-    private final List<Plane> pending = new ArrayList<>();
-    void reset() { walls.clear(); pending.clear(); }
+    // Keep all eligible identities even when the solver only sees the closest 40.
+    // A different ranking of the same walls is not new evidence.
+    static final class Snapshot<T> {
+        final Set<T> known = new HashSet<>();
+        final List<T> selected = new ArrayList<>();
+
+        void capture(Map<T, Reading> readings) {
+            known.clear();
+            selected.clear();
+            readings.forEach((id, r) -> { if (r.eligible()) known.add(id); });
+            known.stream().sorted(Comparator.comparingDouble(id -> readings.get(id).range))
+                .limit(40).forEachOrdered(selected::add);
+        }
+    }
+
+    private final Snapshot<Plane> pending = new Snapshot<>();
+    void reset() { walls.clear(); pending.known.clear(); pending.selected.clear(); }
 
     private void prune(long now) {
         walls.entrySet().removeIf(entry -> {
@@ -55,12 +73,21 @@ final class WallSurvey {
     }
 
     boolean supported() {
-        return pending.size() >= 3 && pending.stream().allMatch(WallSurvey::tracked);
+        return pending.selected.size() >= 3 && pending.selected.stream().allMatch(WallSurvey::tracked);
     }
 
     boolean current(long now) {
         prune(now);
-        return pending.size() >= 3 && pending.stream().allMatch(p -> walls.containsKey(p) && walls.get(p).size() >= 3);
+        return pending.selected.size() >= 3 && pending.selected.stream().allMatch(p -> walls.containsKey(p) && walls.get(p).size() >= 3);
+    }
+
+    boolean expanded() {
+        if (pending.selected.isEmpty()) return false;
+        for (Map.Entry<Plane, List<Sample>> entry : walls.entrySet()) {
+            if (!pending.known.contains(entry.getKey()) && entry.getValue().size() >= 3 &&
+                    measure(entry.getValue()).eligible()) return true;
+        }
+        return false;
     }
 
     void update(Frame frame, Pose worldToFloor, long now) {
@@ -96,25 +123,39 @@ final class WallSurvey {
         return p.getSubsumedBy() == null && p.getTrackingState() == TrackingState.TRACKING;
     }
 
+    record Reading(float[] a, float[] b, double range, double incidence, int views, double scatter) {
+        // Keep the wall gate in sync with registration.ts.
+        boolean eligible() {
+            return views >= 3 && range > 0 && range <= 20 && incidence > .05 && incidence <= 1 &&
+                scatter >= 0 && scatter <= 100 && Math.hypot(a[0]-b[0], a[1]-b[1]) > .25 &&
+                Math.max(Math.abs(a[0]), Math.abs(a[1])) < 1000 && Math.max(Math.abs(b[0]), Math.abs(b[1])) < 1000;
+        }
+    }
+
+    private static Reading measure(List<Sample> samples) {
+        Sample last = samples.get(samples.size()-1);
+        double sum = 0, range = 0, incidence = 1;
+        for (Sample s : samples) {
+            double err = Math.max(s.distance(last.a[0], last.a[1]), s.distance(last.b[0], last.b[1]));
+            sum += err * err;
+            range = Math.max(range, s.range);
+            incidence = Math.min(incidence, s.incidence);
+        }
+        return new Reading(last.a, last.b, range, incidence, samples.size(), 1000*Math.sqrt(sum / (samples.size()-1)));
+    }
+
     JSONObject observations(long now) throws JSONException {
         prune(now);
-        pending.clear();
+        Map<Plane, Reading> readings = new HashMap<>();
+        walls.forEach((plane, samples) -> {
+            if (samples.size() >= 3) readings.put(plane, measure(samples));
+        });
+        pending.capture(readings);
         JSONArray list = new JSONArray();
-        for (Map.Entry<Plane, List<Sample>> entry : walls.entrySet()) {
-            List<Sample> samples = entry.getValue();
-            if (!tracked(entry.getKey()) || samples.size() < 3) continue;
-            pending.add(entry.getKey());
-            Sample last = samples.get(samples.size()-1);
-            double sum = 0, range = 0, incidence = 1;
-            for (Sample s : samples) {
-                double err = Math.max(s.distance(last.a[0], last.a[1]), s.distance(last.b[0], last.b[1]));
-                sum += err * err;
-                range = Math.max(range, s.range);
-                incidence = Math.min(incidence, s.incidence);
-            }
-            list.put(new JSONObject().put("a", new JSONArray(last.a)).put("b", new JSONArray(last.b))
-                .put("range", range).put("incidence", incidence).put("views", samples.size())
-                .put("scatter", 1000*Math.sqrt(sum / (samples.size()-1))));
+        for (Plane id : pending.selected) {
+            Reading r = readings.get(id);
+            list.put(new JSONObject().put("a", new JSONArray(r.a)).put("b", new JSONArray(r.b))
+                .put("range", r.range).put("incidence", r.incidence).put("views", r.views).put("scatter", r.scatter));
         }
         return new JSONObject().put("walls", list);
     }

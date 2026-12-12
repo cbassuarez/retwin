@@ -14,6 +14,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.retwin.field
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Retwin Field
         INFOPLIST_KEY_NSCameraUsageDescription: Align your plan with the floor and walls. The camera stays on this device.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

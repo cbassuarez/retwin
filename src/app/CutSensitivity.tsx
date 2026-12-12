@@ -1,3 +1,4 @@
+import { t, formatNumber, displayMeasure } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { floorProbe, type CutComparison, type CutProbe } from '../lib/cutSensitivity'
 import type { Placement } from '../lib/preparation'
@@ -12,7 +13,7 @@ interface Props {
 }
 
 function percentage(fraction: number) {
-  return fraction > .999 && fraction < 1 ? '>99.9%' : (fraction * 100).toFixed(1) + '%'
+  return fraction > .999 && fraction < 1 ? displayMeasure('>99.9%') : formatNumber(fraction * 100, 1) + '%'
 }
 
 export function CutSensitivity({ triangles, choice, section, omit, units }: Props) {
@@ -50,28 +51,28 @@ export function CutSensitivity({ triangles, choice, section, omit, units }: Prop
   }, [active, job])
 
   if (job.floor == null || omit.length === choice.contours.length) return null
-  const change = measure(job.delta, units)
+  const change = displayMeasure(measure(job.delta, units))
   return <div>
     {!current && <div className="section-revert">
       <button type="button" onClick={() => request(active ? undefined : job)}>
-        {active ? 'Cancel floor test' : 'Test floor height ±' + change}
+        {active ? t('Cancel floor test') : t('Test floor height ±{distance}', {distance: change})}
       </button>
-      {active && <span role="status">Comparing cuts…</span>}
+      {active && <span role="status">{t('Comparing cuts…')}</span>}
     </div>}
-    {current === null && !active && <p role="alert">Could not compare cuts. Check the source floor independently.</p>}
+    {current === null && !active && <p role="alert">{t('Could not compare cuts. Check the source floor independently.')}</p>}
     {current && <div className="model-check" role="status">
       <strong>{current.lower.changed || current.higher.changed
-        ? 'The outline changes. Verify the source floor.'
-        : 'Both test cuts cover the selected lines.'}</strong>
-      <span>With the floor {change} lower or higher, this share of the included length stays within {measure(.00635, units)} of any line.</span>
+        ? t('The outline changes. Verify the source floor.')
+        : t('Both test cuts cover the selected lines.')}</strong>
+      <span>{t('With the floor {change} lower or higher, this share of the included length stays within {limit} of any line.', {change, limit: displayMeasure(measure(.00635, units))})}</span>
       {(['lower', 'higher'] as const).map(side => {
         const row = current[side]
         return <span key={side} className="num">
-          {side === 'lower' ? 'Lower' : 'Higher'} · {percentage(row.retained)} · {row.runs} total runs
-          {row.lost > 0 && ' · ' + row.lost + ' without a match'}
+          {side === 'lower' ? t('Lower') : t('Higher')} · {percentage(row.retained)} · {t('{count} total runs', {count: row.runs})}
+          {row.lost > 0 && ' · ' + t('{count} without a match', {count: row.lost})}
         </span>
       })}
-      <span>Original cut · {current.runs} total runs. Nearby lines can be different features.</span>
+      <span>{t('Original cut · {count} total runs. Nearby lines can be different features.', {count: current.runs})}</span>
     </div>}
   </div>
 }

@@ -1,5 +1,7 @@
 /// <reference types="webxr" />
+import { t as msg, displayMeasure } from '../i18n'
 import { HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { Walk, type SpatialOverlay } from './xrPlacement'
 import { FloorAim, direction, type Hit } from './floorAim'
 import { anchorShift, controlIssue, controlLimit, fitControl, witnessIndices } from './roomControl'
 import { disposeRoom, roomMesh } from './roomMesh'
@@ -14,14 +16,15 @@ function tracked(p: XRPose | null | undefined): p is XRPose {
     [position.x, position.y, position.z].every(Number.isFinite)
 }
 
-export type XRControls = { root: HTMLElement; accept: HTMLButtonElement; reset: HTMLButtonElement; exit: HTMLButtonElement; hint: HTMLElement }
+export type XRControls = { root: HTMLElement; accept: HTMLButtonElement; reset: HTMLButtonElement; exit: HTMLButtonElement; hint: HTMLElement; spatial?:SpatialOverlay }
 
 // Call directly from a tap. DOM overlay keeps the explicit accept button out
 // of the sight line and prevents a pinch or an accidental screen tap placing it.
 export async function placeXR(plan: RoomGuide, controls: XRControls, signal: AbortSignal, measured = false) {
   const {root, accept, reset, exit, hint} = controls
+  const overlay=!measured ? controls.spatial : undefined
   const session = await navigator.xr!.requestSession('immersive-ar', {
-    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:['anchors'], domOverlay:{root},
+    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:overlay?['anchors','camera-access','plane-detection']:['anchors'], domOverlay:{root},
   })
   if (signal.aborted) { await session.end(); return }
   let watchdog: ReturnType<typeof setTimeout> | undefined
@@ -35,11 +38,14 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
   const spots = witnessIndices(plan)
   const maxShift = measured ? controlLimit(plan.span) : .025
   let warning = ''
-  const first = measured ? 'Set A' : 'Set centre'
+  const first = measured ? msg("Set A") : msg("Set center")
   let capturedAt = -Infinity, generation = 0, lastFrame = -Infinity
-  const mesh = roomMesh(plan)
+  const mesh = roomMesh(plan,!overlay)
+  let walk:Walk|undefined
   const aim = new FloorAim()
-  function clear() {
+  function clear() { resetPlacement(false) }
+  function resetPlacement(keepRoom:boolean) {
+    walk?.reset(keepRoom)
     generation++
     try { anchor?.delete() } catch { /* The XR session may have already released it. */ }
     anchor = undefined
@@ -52,19 +58,26 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     accept.disabled = true
     accept.hidden = false
     root.dataset.fixed = 'false'
+    if(walk)return
     accept.textContent = first
-    hint.textContent = measured ? 'Aim at A on the floor. Hold still.' : 'Aim at the centre of the layout on a level floor. Hold still.'
+    hint.textContent = measured ? msg("Aim at A on the floor. Hold still.") : msg("Aim at the center of the layout on a level floor. Hold still.")
   }
-  function reject(reason:string) {
-    clear()
-    warning = reason+' Start again.'
+  function reject(reason:string,keepRoom=false) {
+    resetPlacement(keepRoom)
+    const repeat = /^The two sightings of ([AB]) differ by ([\d.]+ mm)\.$/.exec(reason)
+    const span = /^A–B reads ([\d.]+ mm) (long|short)\. Check the spacing with a tape\.$/.exec(reason)
+    const detail = repeat
+      ? msg('The two sightings of {target} differ by {gap}.', {target:repeat[1], gap:displayMeasure(repeat[2])})
+      : span ? msg(span[2]==='long' ? 'A–B reads {gap} long. Check the spacing with a tape.' : 'A–B reads {gap} short. Check the spacing with a tape.', {gap:displayMeasure(span[1])})
+      : msg(reason)
+    warning = detail+' '+msg('Start again.')
     hint.textContent = warning
   }
   const stop = () => {
     if (ended || stopping) return
     stopping = true
     clear()
-    hint.textContent = 'Preview stopped. Check the floor again before marking.'
+    hint.textContent = msg("Preview stopped. Check the floor again before marking.")
     void session.end().catch(cleanup)
   }
   let finish: () => void
@@ -79,6 +92,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     session.removeEventListener('visibilitychange',clear)
     signal.removeEventListener('abort',stop)
     renderer?.setAnimationLoop(null)
+    walk?.dispose()
     renderer?.dispose()
     disposeRoom(mesh)
     root.classList.remove('running')
@@ -102,9 +116,14 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     if (!source || !space) throw Error('No floor tracking')
     const scene = new Scene(), camera = new PerspectiveCamera()
     scene.add(mesh,new HemisphereLight(0xffffff,0xffffff,2.8))
+    if(overlay)walk=new Walk(plan,root,overlay,mesh,hint,accept,session,renderer,scene)
     space.addEventListener('reset',clear)
     session.addEventListener('visibilitychange',clear)
-    accept.onclick = () => { if (!accept.disabled) capturedAt = performance.now() }
+    accept.onclick = () => {
+      if(accept.disabled)return
+      if(fixed&&walk)walk.advance()
+      else capturedAt = performance.now()
+    }
     reset.onclick = clear
     exit.onclick = stop
     root.classList.add('running')
@@ -115,7 +134,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       if (!validTime || time - lastFrame > frameLimit || !tracked(pose) || session.visibilityState !== 'visible') {
         clear()
         if (validTime) lastFrame = time
-        hint.textContent = 'Find the floor again. Move slowly in good light.'
+        hint.textContent = msg("Find the floor again. Move slowly in good light.")
         return
       }
       lastFrame = time
@@ -147,6 +166,15 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
             position.y+fixed.center.y-fixed.base.y, position.z-s*offset.x+c*offset.z)
           mesh.rotation.y = fixed.yaw+turn
           mesh.visible = true
+          if(walk){
+            const hit=frame.getHitTestResults(source!)[0]?.getPose(space!)
+            if(!walk.supported(frame,space!,pose,tracked(hit)?hit:null,time)){
+              // Keep the obstructing evidence while the reference space is valid.
+              reject('The floor or wall changed. Scan again.',true)
+              return
+            }
+            walk.check(frame,pose)
+          }
           return
         }
       }
@@ -157,13 +185,30 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       const heading = position && stable ? direction(position,stable) : null
       const pressed = performance.now() - capturedAt < 180
       capturedAt = -Infinity
+      if(walk){
+        walk.preview(pose,tracked(floor)?floor:null,stable,time,frame,space!)
+        if(!walk.proposal||!pressed||accept.disabled)return
+        const {center,yaw}=walk.proposal
+        origin={...center}
+        fixed={center:{...center}, yaw, base:origin,baseYaw:0}
+        root.dataset.fixed='true'
+        walk.locked()
+        if(frame.createAnchor){
+          const token=generation
+          void frame.createAnchor(new XRRigidTransform(origin),space!).then(a=>{
+            if(token===generation) anchor=a
+            else a.delete()
+          }).catch(()=>{ /* The virtual guide remains an ungraded local preview. */ })
+        }
+        return
+      }
       accept.disabled = !stable || (!measured && !!position && !heading)
       const target = hits.length % 2 ? 'B' : 'A'
       const message = measured ?
-        (hits.length+1)+' of 4 · '+(hits.length<2?'Aim at ':'Return to ')+target+'. Hold still over the physical mark.' :
-        !position ? 'Aim at the layout centre on the floor. Hold still.' :
-        heading ? 'Plan right · ' + heading.span.toFixed(2) + ' m from centre. Aim for 2 m or more.' :
-        'Aim along the plan’s right axis on the same floor. Move at least 0.5 m from centre.'
+        msg(hits.length<2?'{step} of 4 · Aim at {target}. Hold still over the physical mark.':'{step} of 4 · Return to {target}. Hold still over the physical mark.',{step:hits.length+1,target}) :
+        !position ? msg("Aim at the layout center on the floor. Hold still.") :
+        heading ? msg('Plan right · {distance} m from center. Aim for 2 m or more.',{distance:displayMeasure(heading.span.toFixed(2))}) :
+        msg("Aim along the plan’s right axis on the same floor. Move at least 0.5 m from center.")
       const instruction = warning ? warning+' '+message : message
       if (hint.textContent !== instruction) hint.textContent = instruction
       if (!pressed || !stable || accept.disabled) return
@@ -174,11 +219,11 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
         hits.push(stable)
         const issue = controlIssue(plan,hits)
         if (issue) { reject(issue); return }
-        accept.textContent = ['Set A','Set B','Recheck A','Recheck B'][hits.length] ?? 'Done'
+        accept.textContent = [msg("Set A"),msg("Set B"),msg("Recheck A"),msg("Recheck B")][hits.length] ?? msg("Done")
       }
       if (!origin) {
         origin = stable
-        if (!measured) accept.textContent = 'Set direction'
+        if (!measured) accept.textContent = msg("Set direction")
         if (frame.createAnchor) {
           const token = generation
           pending = true
@@ -197,14 +242,14 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
         const fit = fitControl(plan,hits[0],hits[1],hits[2],hits[3])
         if (!fit.ok) { reject(fit.reason); return }
         fixed = {center:fit.center, yaw:fit.yaw, base:position, baseYaw}
-        note = 'Repeat gap '+(fit.closure*1000).toFixed(1)+' mm. '
+        note = msg('Repeat gap {gap} mm.',{gap:displayMeasure((fit.closure*1000).toFixed(1))})+' '
       } else if (heading) {
         fixed = {center:position, yaw:heading.yaw, base:position, baseYaw}
       } else return
       root.dataset.fixed = 'true'
       accept.hidden = true
-      hint.textContent = (anchor ? 'Anchored preview. ' : 'Unanchored preview. ') + note +
-        (spots.length ? 'Mark the diamond centres. Exit AR to check them with a tape measure.' : 'Check the far edge with a tape measure before marking.')
+      hint.textContent = msg(anchor ? 'Anchored preview.' : 'Unanchored preview.') + ' ' + note +
+        (spots.length ? msg("Mark the diamond centers. Exit AR to check them with a tape measure.") : msg("Check the far edge with a tape measure before marking."))
     }
     const display = renderer
     display.setAnimationLoop((time,frame) => {

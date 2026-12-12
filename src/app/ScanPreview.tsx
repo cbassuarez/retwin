@@ -1,3 +1,5 @@
+import { modelFrames } from './pageLayers'
+import { t } from '../i18n'
 // Read-only, floor-registered view. All measurements stay in the saved coordinate
 // frames. Only this drawing brings source and shop floors to the same elevation.
 import { useEffect, useRef, useState } from 'react'
@@ -240,6 +242,7 @@ function createPreview(canvas: HTMLCanvasElement, props: PreviewProps, lost: () 
     controls.update()
     draw()
   }
+  modelFrames.set(canvas, () => renderer.render(scene, camera))
   canvas.addEventListener('keydown', keydown)
   return {
     reset,
@@ -258,6 +261,7 @@ function createPreview(canvas: HTMLCanvasElement, props: PreviewProps, lost: () 
       return { line: hit.object.userData.run as number, point: hit.point }
     },
     dispose: () => {
+      modelFrames.delete(canvas)
       observer.disconnect()
       controls.dispose()
       canvas.removeEventListener('keydown', keydown)
@@ -295,14 +299,14 @@ export function ScanPreview(props: PreviewProps) {
 
   if (failed) return (
     <div className="scan-preview scan-preview-failed" role="status">
-      This device could not display the 3D scan.
-      <button type="button" onClick={onPlan}>View floor plan</button>
+      {t('This device could not display the 3D scan.')}
+      <button type="button" onClick={onPlan}>{t('View floor plan')}</button>
     </div>
   )
   return (
     <div className="scan-preview" data-compact={props.compact ?? true}>
       <canvas ref={canvas} tabIndex={0}
-        aria-label="3D scan and tape lines. Drag or use arrow keys to orbit. Pinch or use plus and minus to zoom. Home resets the view."
+        aria-label={t('3D scan and tape lines. Drag or use arrow keys to orbit. Pinch or use plus and minus to zoom. Home resets the view.')}
         onPointerDown={e => { start.current = e.isPrimary ? {x:e.clientX, y:e.clientY} : undefined }}
         onPointerCancel={() => { start.current = undefined }}
         onPointerUp={e => {
@@ -317,9 +321,9 @@ export function ScanPreview(props: PreviewProps) {
         }}
       />
       <div className="scan-preview-tools">
-        <span>Drag to orbit<span className="scan-preview-grid"> · Grid {units === 'mm' ? '250 mm' : '1 ft'}</span></span>
-        <button type="button" aria-pressed={cut} onClick={() => setCut(!cut)}>Cutaway</button>
-        <button type="button" onClick={() => view.current?.reset()} aria-label="Reset 3D view" title="Reset 3D view"><Reset size={18}/></button>
+        <span>{t('Drag to orbit')}<span className="scan-preview-grid"> · {t('Grid')} {units === 'mm' ? '250 mm' : '1 ft'}</span></span>
+        <button type="button" aria-pressed={cut} onClick={() => setCut(!cut)}>{t('Cutaway')}</button>
+        <button type="button" onClick={() => view.current?.reset()} aria-label={t('Reset 3D view')} title={t('Reset 3D view')}><Reset size={18}/></button>
       </div>
     </div>
   )

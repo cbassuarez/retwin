@@ -49,11 +49,31 @@ struct FloorObservation {
     }
 }
 
+extension WallTrack {
+    // Match registration.ts's quality gate without changing grid or obstacle sensing.
+    var sharedWall: Wall? {
+        guard let wall = measurement, wall.range > 0, wall.range <= 20,
+              wall.incidence > 0.05, wall.incidence <= 1, (0...100).contains(wall.scatter),
+              abs(wall.a.x) < 1000, abs(wall.a.y) < 1000,
+              abs(wall.b.x) < 1000, abs(wall.b.y) < 1000 else { return nil }
+        return wall
+    }
+}
+
 struct ProposalEvidence {
     let binding: String
     let floor: FloorObservation
     let walls: [UUID: Wall]
     let requestedAt: TimeInterval
+    // Remember even the walls beyond the solver's 40-wall input limit.
+    // A change in distance ranking alone must not revoke a proposal.
+    var omittedWalls = Set<UUID>()
+
+    func expanded(in tracks: [UUID: WallTrack]) -> Bool {
+        !walls.isEmpty && tracks.contains {
+            walls[$0.key] == nil && !omittedWalls.contains($0.key) && $0.value.sharedWall != nil
+        }
+    }
 
     func validResult(for currentBinding: String, now: TimeInterval) -> Bool {
         binding == currentBinding && (0...0.75).contains(now - requestedAt)

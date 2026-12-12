@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { Matrix4 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
-import { compareCuts, cutCoverage, floorProbe } from './cutSensitivity'
+import { compareCuts, cutCoverage, floorProbe, recutSource } from './cutSensitivity'
 import { floorContours, scaleByFace } from './footprint'
 import type { Vec3 } from './linalg'
 import { meshSamples, trianglesInFrame } from './loaders'
@@ -34,6 +34,28 @@ describe('source cut sensitivity', () => {
     const toKey = [1,0,0,-1, 0,1,0,-3.3, 0,0,1,0, 0,0,0,1]
     const wall = { wallFit, toKey, contours: [line(0, 0, 2, -5)] }
     expect(floorProbe(wall, { cut: .02 }).floor).toBeCloseTo(-1.3)
+  })
+
+  it('cuts a tapered wall at its source midpoint independently of the shop floor', () => {
+    // Both ends are within the wall alignment tolerance. The true seam lies halfway between them.
+    const wallFit = { start: [0, 1.998, 0] as Vec3, end: [2, 2.002, 0] as Vec3, span: 2 }
+    const toKey = [1,0,0,-1, 0,1,0,-3.2, 0,0,1,0, 0,0,0,1]
+    const wall = { wallFit, toKey, contours: [] }
+    const mesh = (frame: number[]) => {
+      expect(frame).toEqual(toKey)
+      return Float32Array.from([
+        -1,-1.2,0, 1,-1.2,0, .8,-1,0,
+        -1,-1.2,0, .8,-1,0, -.8,-1,0,
+      ])
+    }
+    const section = (cut: number, shopY: number) => {
+      const [points] = recutSource(wall, { cut }, shopY, mesh)
+      expect(points.every(p => p[1] === shopY)).toBe(true)
+      return points.map(p => p[0]).sort((a,b) => a-b)
+    }
+    expect(section(.05,-1.2)).toEqual(section(.05,-1.8))
+    expect(section(.05,-1.8)[1]).toBeCloseTo(.95,6)
+    expect(section(.08,-1.8)[1]).toBeCloseTo(.92,6)
   })
 
   it('re-cuts a scaled model, flags the taper, and honours omissions without altering the plan', async () => {

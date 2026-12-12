@@ -54,6 +54,12 @@ await writeFile(process.argv[2] + '/shop.plan.retwin.json', text)
 await writeFile(process.argv[2] + '/second.plan.retwin.json', await phonePlan(plan).text())
 await writeFile(process.argv[2] + '/backup.plan.retwin.json', JSON.stringify(plan))
 await writeFile(process.argv[2] + '/report.plan.retwin.json', await fieldReport(plan).text())
+const withNote = structuredClone(plan)
+withNote.features.twin.properties.scans.push({
+  id: 'source-review', visible: true, name: 'Floor', triangles: 20, blobs: [],
+  reviewNote: 'Source floor missing. Preview only.'
+})
+await writeFile(process.argv[2] + '/caution.plan.retwin.json', await phonePlan(withNote).text())
 const changed = JSON.parse(text)
 changed.features.layout.properties.lines[0].pts[0][0] += 0.2
 await writeFile(process.argv[2] + '/stale.plan.retwin.json', JSON.stringify(changed))

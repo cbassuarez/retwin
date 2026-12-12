@@ -1,0 +1,146 @@
+import type { Reading } from './types'
+
+export default {
+  title: [
+    'Why doesn’t my LiDAR room scan match my measurements?',
+    'Warum weicht mein LiDAR-Raumscan von meinen Messungen ab?',
+    'Pourquoi le scan LiDAR de ma pièce diffère-t-il de mes mesures ?',
+    '部屋の LiDAR スキャンと実測値が合わないのはなぜ？',
+    '¿Por qué mi escaneo LiDAR de la habitación no coincide con mis medidas?',
+    'Por que a digitalização LiDAR do ambiente difere das minhas medidas?',
+  ],
+  description: [
+    'Check two walls and a diagonal with a tape measure. Find out when to correct the scale of a 3D room scan, scan again or move the layout.',
+    'Prüfen Sie zwei Wände und eine Diagonale mit dem Maßband. Wann hilft ein anderer Maßstab, wann ein neuer Raumscan und wann eine andere Position?',
+    'Mesurez deux murs et une diagonale au mètre ruban. Faut-il corriger l’échelle du scan 3D, scanner à nouveau la pièce ou déplacer le tracé ?',
+    '壁 2 面と対角線を巻尺で測り、部屋の 3D スキャンの縮尺を直すか、再スキャンするか、配置を変えるかを判断します。',
+    'Mide dos paredes y una diagonal con una cinta métrica. Decide si debes corregir la escala del escaneo 3D, volver a escanear o mover el trazado.',
+    'Meça duas paredes e uma diagonal com uma trena. Saiba quando ajustar a escala do modelo 3D, digitalizar de novo ou mudar a posição do traçado.',
+  ],
+  intro: [
+    'Compare two walls and a diagonal. Equal percentage errors suggest a scale problem. Uneven errors call for a closer look at the corners and room shape. If the lengths match but the outline misses your marks, check placement.',
+    'Vergleichen Sie zwei Wände und eine Diagonale, bevor Sie den Scan skalieren. Weichen alle drei Längen um denselben Prozentsatz ab, prüfen Sie den Maßstab. Bei unterschiedlichen Abweichungen prüfen Sie die Ecken und die Raumform. Stimmen die Längen, aber der Umriss verfehlt die Markierungen, prüfen Sie die Platzierung.',
+    'Comparez deux murs et une diagonale avant de redimensionner le scan. Si les trois longueurs présentent le même écart en pourcentage, vérifiez l’échelle. Si les écarts varient, vérifiez les angles et la forme de la pièce. Si les longueurs sont justes mais que le tracé manque les marques, vérifiez le placement.',
+    'スキャンの縮尺を変える前に、壁 2 面と対角線の長さを実測値と比べましょう。3 区間の誤差の割合が同じなら縮尺を、異なるなら角の位置と部屋の形を確認します。長さが合っていても輪郭が印からずれる場合は、配置を確認してください。',
+    'Compara dos paredes y una diagonal antes de cambiar la escala. Si las tres longitudes difieren en el mismo porcentaje, revisa la escala. Si los errores varían, comprueba las esquinas y la forma de la habitación. Si las medidas coinciden pero el contorno se desvía de las marcas, revisa la posición.',
+    'Compare duas paredes e uma diagonal antes de redimensionar o modelo. Se os três comprimentos divergirem na mesma porcentagem, confira a escala. Se os erros variarem, confira os cantos e a forma do ambiente. Se as medidas baterem, mas o contorno ficar fora das marcas, confira a posição.',
+  ],
+  sections: [
+    {
+      id: 'corners',
+      title: [
+        'Take three readings in the original room',
+        'Messen Sie drei Strecken im ursprünglichen Raum',
+        'Relevez trois distances dans la pièce d’origine',
+        '元の部屋で 3 区間を測る',
+        'Toma tres medidas en la habitación original',
+        'Meça três distâncias no ambiente original',
+      ],
+      paragraphs: [
+        [
+          'Choose [[Open scan]] in retwin, then [[Check scan dimensions]] if available. Put A and B at opposite ends of a long wall and C across from A. Tap a letter, then another corner to move it.',
+          'Wählen Sie in retwin „[[Open scan]]“. Hat der Umriss drei geeignete Ecken, öffnen Sie „[[Check scan dimensions]]“. Setzen Sie A und B an die Enden einer langen Wand und C gegenüber von A. Zum Verschieben tippen Sie auf den Buchstaben und dann auf eine andere Ecke.',
+          'Dans retwin, choisissez « [[Open scan]] ». Si le contour présente trois angles adaptés, ouvrez « [[Check scan dimensions]] ». Placez A et B aux extrémités d’un long mur et C en face de A. Pour déplacer un point, touchez sa lettre puis un autre angle.',
+          'retwin で「[[Open scan]]」を選びます。輪郭に適切な角が 3 か所あれば、「[[Check scan dimensions]]」を開きます。長い壁の両端を A と B、部屋を挟んで A の向かいの角を C にします。点を移動するには文字をタップしてから別の角をタップします。',
+          'En retwin, elige «[[Open scan]]». Si el contorno tiene tres esquinas adecuadas, abre «[[Check scan dimensions]]». Coloca A y B en los extremos de una pared larga y C al otro lado de la habitación, frente a A. Para mover un punto, toca la letra y luego otra esquina.',
+          'No retwin, escolha “[[Open scan]]”. Se o contorno tiver três cantos adequados, abra “[[Check scan dimensions]]”. Coloque A e B nas extremidades de uma parede longa e C do outro lado do ambiente, em frente a A. Para mover um ponto, toque na letra e depois em outro canto.',
+        ],
+        [
+          'Use a tape measure at the indicated height. If the section crosses a baseboard, measure to its face. Measure A–B, A–C and B–C directly. A diagonal calculated from the two walls alone assumes a right angle at A. Enter the readings under [[Measured]] in the units shown.',
+          'Messen Sie mit dem Maßband auf der angezeigten Höhe. Verläuft der Schnitt durch eine Fußleiste, messen Sie bis zu deren Vorderseite. Messen Sie A–B, A–C und B–C direkt. Eine Berechnung der Diagonale aus den Wandlängen würde einen rechten Winkel bei A voraussetzen. Tragen Sie die Werte unter „[[Measured]]“ in der angezeigten Einheit ein.',
+          'Utilisez un mètre ruban à la hauteur indiquée. Si la coupe traverse une plinthe, mesurez jusqu’à sa face avant. Mesurez directement A–B, A–C et B–C. Calculer la diagonale à partir des murs supposerait un angle droit en A. Saisissez chaque valeur sous « [[Measured]] » dans l’unité indiquée.',
+          '表示された高さで巻尺を使います。断面が巾木を通る場合は、巾木の手前の面まで測ります。A–B、A–C、B–C はそれぞれ直接測ってください。壁の長さから対角線を計算すると、角 A が直角だと仮定することになります。表示された単位で各値を「[[Measured]]」欄に入力します。',
+          'Usa una cinta métrica a la altura indicada. Si el corte pasa por un zócalo, mide hasta su cara frontal. Mide A–B, A–C y B–C directamente. Calcular la diagonal a partir de las paredes supondría que el ángulo en A es recto. Introduce cada valor en «[[Measured]]» en la unidad indicada.',
+          'Use uma trena na altura indicada. Se o corte passar por um rodapé, meça até a face da frente dele. Meça A–B, A–C e B–C diretamente. Calcular a diagonal a partir das paredes pressupõe um ângulo reto em A. Insira cada valor em “[[Measured]]” na unidade indicada.',
+        ],
+      ],
+    },
+    {
+      id: 'scale',
+      title: [
+        'All three lengths are off by the same percentage',
+        'Alle drei Längen weichen um denselben Prozentsatz ab',
+        'Les trois écarts sont proportionnels',
+        '3 区間とも同じ割合でずれる場合',
+        'Las tres medidas difieren en el mismo porcentaje',
+        'As três medidas diferem na mesma porcentagem',
+      ],
+      paragraphs: [
+        [
+          'Divide each scan length by the length you measured. Look for similar ratios. For a room measuring 4000, 3000 and 5000 mm, scan lengths of 4080, 3060 and 5100 mm are all 2% too long. Check file units and export settings first.',
+          'Teilen Sie jede Länge im Scan durch die entsprechende gemessene Länge. Ähnliche Verhältnisse deuten auf ein Maßstabsproblem hin. Bei 4000, 3000 und 5000 mm im Raum und 4080, 3060 und 5100 mm im Scan ist jede Strecke im Scan 2 % zu lang. Prüfen Sie zuerst die Dateieinheiten und die Exporteinstellungen.',
+          'Divisez chaque longueur du scan par la longueur mesurée sur place. Des rapports proches suggèrent un problème d’échelle. Par exemple, avec 4000, 3000 et 5000 mm dans la pièce et 4080, 3060 et 5100 mm sur le scan, chaque distance du scan est trop longue de 2 %. Vérifiez d’abord les unités du fichier et les paramètres d’exportation.',
+          '各区間のスキャン上の長さを実測値で割ります。比率が近ければ、縮尺に問題がある可能性があります。たとえば実測値が 4000、3000、5000 mm で、スキャンが 4080、3060、5100 mm なら、どれも実際より 2% 長くなっています。まずファイルの単位と書き出し設定を確認します。',
+          'Divide cada longitud del escaneo entre la medida real correspondiente. Si los cocientes son parecidos, revisa la escala. Por ejemplo, si mides 4000, 3000 y 5000 mm y el escaneo indica 4080, 3060 y 5100 mm, cada distancia del escaneo supera la real en un 2 %. Comprueba primero las unidades del archivo y los ajustes de exportación.',
+          'Divida cada medida da digitalização pela medida real correspondente. Razões próximas sugerem um problema de escala. Por exemplo, se você medir 4000, 3000 e 5000 mm e a digitalização indicar 4080, 3060 e 5100 mm, cada distância estará 2% acima da real. Confira primeiro as unidades do arquivo e as configurações de exportação.',
+        ],
+        [
+          'If retwin offers [[Adjust scale using A–B]], review the multiplier. A–B alone sets it. The change must stay within ±5% and fit A–C and B–C. The new section at the same height is a preview only. Your file stays unchanged.',
+          'Wenn retwin „[[Adjust scale using A–B]]“ anbietet, prüfen Sie den Faktor. Nur A–B bestimmt ihn. Die Änderung muss innerhalb von ±5 % liegen und auch zu A–C und B–C passen. Beim Anwenden entsteht ein neuer Schnitt auf derselben realen Höhe. Die Originaldatei bleibt unverändert. Das Ergebnis dient nur der Vorschau.',
+          'Si retwin propose « [[Adjust scale using A–B]] », vérifiez le facteur. Seule la mesure A–B le détermine. La correction doit rester dans la limite de ±5 % et convenir aussi à A–C et B–C. Son application produit une nouvelle coupe à la même hauteur réelle. Le fichier d’origine reste intact. Le résultat reste un simple aperçu.',
+          '「[[Adjust scale using A–B]]」が表示されたら、倍率を確認します。倍率を決めるのは A–B だけです。補正は ±5% 以内で、A–C と B–C の両方にも合う必要があります。適用すると同じ実寸の高さで断面が再計算されます。元のファイルは変わりません。結果はプレビュー専用です。',
+          'Si retwin ofrece «[[Adjust scale using A–B]]», revisa el factor. Solo A–B lo determina. El cambio debe quedar dentro de ±5 % y coincidir también con A–C y B–C. Al aplicarlo, se obtiene una nueva sección a la misma altura real. El archivo original queda intacto. El resultado sigue siendo solo una vista previa.',
+          'Se o retwin oferecer “[[Adjust scale using A–B]]”, confira o fator. Só A–B o determina. A mudança deve ficar dentro de ±5% e ser compatível também com A–C e B–C. Ao aplicar o ajuste, o retwin gera outro corte na mesma altura real. O arquivo original fica intacto. O resultado continua sendo apenas uma prévia.',
+        ],
+      ],
+    },
+    {
+      id: 'distortion',
+      title: [
+        'One wall matches and the other misses',
+        'Eine Wand stimmt, die andere weicht ab',
+        'Un mur correspond, l’autre non',
+        '一方の壁だけが合う場合',
+        'Una pared coincide y la otra no',
+        'Uma parede confere e a outra não',
+      ],
+      paragraphs: [
+        [
+          'Suppose the scan stretches only the depth by 2%. The 4000 mm wall stays correct, the side gains 60 mm and the diagonal gains about 36 mm. Resizing everything would spoil the wall that fits.',
+          'Wenn nur die Tiefe um 2 % zunimmt, stimmt die 4000 mm lange Wand weiterhin. Die Seitenwand wird 60 mm länger, die Diagonale rund 36 mm. Eine Skalierung des gesamten Scans würde das bereits richtige Maß verfälschen.',
+          'Si seule la profondeur augmente de 2 %, le mur de 4000 mm reste juste. Le mur latéral s’allonge de 60 mm et la diagonale d’environ 36 mm. Redimensionner tout le scan fausserait la mesure du mur qui était juste.',
+          '奥行きだけが 2% 伸びると、4000 mm の壁は正しいままです。側面の壁は 60 mm、対角線は約 36 mm 長くなります。スキャン全体を縮小すると、正しかった壁まで短くなります。',
+          'Si solo la profundidad aumenta un 2 %, la pared de 4000 mm sigue siendo correcta. La pared lateral se alarga 60 mm y la diagonal unos 36 mm. Cambiar la escala de todo el escaneo alteraría la pared que ya coincidía.',
+          'Se apenas a profundidade aumentar 2%, a parede de 4000 mm continuará correta. A parede lateral ficará 60 mm mais longa e a diagonal, cerca de 36 mm. Redimensionar o modelo inteiro alteraria a parede que já estava certa.',
+        ],
+        [
+          'If two readings disagree with the scan, recheck the surface and height at their shared corner. Still off? Scan from the opposite direction. Use [[Compare another scan]] to locate suspect edges, then measure them in the room.',
+          'Weichen zwei Messwerte vom Scan ab, beginnen Sie an der gemeinsamen Ecke. Prüfen Sie die genaue Messfläche und Höhe. Bleibt die Abweichung bestehen, scannen Sie aus der Gegenrichtung. Suchen Sie unter „[[Compare another scan]]“ nach auffälligen Kanten und messen Sie diese im Raum nach.',
+          'Si deux mesures diffèrent du scan, commencez par leur angle commun. Revérifiez la surface exacte et la hauteur. Si l’écart persiste, scannez dans l’autre sens. Utilisez « [[Compare another scan]] » pour repérer les bords suspects, puis mesurez-les dans la pièce.',
+          'スキャンと合わない区間が 2 つあれば、共通の角から調べます。測った面と高さを再確認してください。差が残る場合は反対方向からスキャンし直します。「[[Compare another scan]]」で気になる箇所を探し、現地で測ります。',
+          'Si dos medidas difieren del escaneo, empieza por la esquina que comparten. Vuelve a comprobar la superficie exacta y la altura. Si la diferencia persiste, escanea desde la dirección opuesta. Usa «[[Compare another scan]]» para localizar los bordes dudosos y mídelos en la habitación.',
+          'Se duas medidas divergirem da digitalização, comece pelo canto que elas têm em comum. Confira a superfície exata e a altura da medição. Se a diferença persistir, digitalize na direção oposta. Use “[[Compare another scan]]” para localizar as bordas suspeitas e meça essas bordas no ambiente.',
+        ],
+      ],
+    },
+    {
+      id: 'position',
+      title: [
+        'The lengths match but the outline misses',
+        'Die Maße stimmen, aber der Umriss ist versetzt',
+        'Les longueurs sont justes mais le tracé est décalé',
+        '長さは合うのに輪郭がずれる場合',
+        'Las medidas coinciden pero el contorno queda desplazado',
+        'As medidas conferem, mas o contorno está deslocado',
+      ],
+      paragraphs: [
+        [
+          'Shifting the layout 100 mm left preserves every length. Check the starting corner and direction against the drawing. Use fixed room features to mark near and far corners independently of the camera. Stop if the outline misses either mark.',
+          'Verschieben Sie den gesamten Grundriss um 100 mm nach links, bleiben alle Längen gleich. Vergleichen Sie die Ausgangsecke und die Richtung mit der Zeichnung. Markieren Sie im Zielraum anhand fester Bezugspunkte eine nahe und eine entfernte Ecke unabhängig von der Kamera. Halten Sie an, wenn der Umriss eine der Markierungen verfehlt.',
+          'Décalez tout le tracé de 100 mm vers la gauche et les longueurs restent les mêmes. Vérifiez l’angle de départ et la direction sur le dessin. À partir de points fixes du lieu de destination, marquez un angle proche et un autre éloigné sans vous fier à la caméra. Arrêtez-vous si le tracé manque l’une des marques.',
+          '配置全体を左に 100 mm ずらしても、長さはどれも変わりません。起点の角と向きを図面と照合します。カメラに頼らず、配置先の固定された基準点を使って、近くの角と遠くの角に印を付けます。どちらかの印から輪郭がずれたら作業を中止してください。',
+          'Desplaza todo el trazado 100 mm a la izquierda y las longitudes seguirán iguales. Verifica la esquina inicial y la dirección en el dibujo. Usa puntos fijos del lugar de destino para marcar una esquina cercana y otra lejana sin guiarte por la cámara. Detente si el contorno se desvía de alguna de las marcas.',
+          'Desloque o traçado inteiro 100 mm para a esquerda e todos os comprimentos continuarão iguais. Confira o canto inicial e a direção no desenho. Use referências fixas do ambiente de destino para marcar um canto próximo e outro distante sem depender da câmera. Pare se o contorno ficar fora de qualquer uma das marcas.',
+        ],
+      ],
+    },
+  ],
+  takeaway: [
+    'Agreement covers only those three spans. Before laying adhesive tape, check the floor and measure another feature outside the triangle, such as a doorway.',
+    'Drei übereinstimmende Maße bestätigen nur diese drei Strecken. Prüfen Sie den Boden und messen Sie vor dem Abkleben ein weiteres Detail außerhalb des Dreiecks, etwa eine Türöffnung.',
+    'Trois mesures concordantes ne renseignent que sur ces distances. Avant de poser le ruban adhésif, vérifiez le sol et mesurez un autre élément hors du triangle, par exemple une ouverture de porte.',
+    '3 区間の値が一致しても、確認できたのはその区間だけです。テープを貼る前に床を確認し、出入り口の幅など、三角形の外でもう 1 か所測ってください。',
+    'Las tres medidas solo confirman esas distancias. Antes de colocar la cinta adhesiva, verifica el piso y mide otro elemento fuera del triángulo, como el ancho de una puerta.',
+    'As três medidas só confirmam essas distâncias. Antes de aplicar a fita adesiva, confira o piso e meça mais um elemento fora do triângulo, como a largura de um vão de porta.',
+  ],
+} satisfies Reading

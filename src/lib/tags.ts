@@ -32,7 +32,7 @@ export function tagCellWhite(bits: number[][], u: number, v: number): boolean {
 }
 
 /** SVG of one printable tag at exact physical size, with a quiet zone and a check bar. */
-export function tagSvg(id: number, sizeMm: number, opts: { label?: string; units?: 'in' | 'mm' } = {}): string {
+export function tagSvg(id: number, sizeMm: number, opts: { label?: string; checkLabel?: (length: string) => string; units?: 'in' | 'mm' } = {}): string {
   const bits = tagBits(id)
   const cell = sizeMm / TAG_CELLS
   // A4 gives 190 mm of width and Letter gives 259.4 mm of height at
@@ -50,13 +50,16 @@ export function tagSvg(id: number, sizeMm: number, opts: { label?: string; units
   // Only the captions change. The viewBox and print dimensions always use millimetres.
   const units = opts.units ?? 'mm'
   const label = opts.label ?? `retwin tag ${id} · ${measure(sizeMm / 1000, units)} · top ↑`
+  const bar = measure(barMm / 1000, units)
+  const caption = opts.checkLabel?.(bar) ?? `Check bar · ${bar}. Measure the black square before use.`
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">
 <rect width="${w}" height="${h}" fill="#fff"/>
 ${rects}
-<text x="12" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${label}</text>
+<text x="12" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${escape(label)}</text>
 <g transform="translate(12,${margin + sizeMm + 11})">
 <rect width="${barMm}" height="2" fill="#000"/>
-<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">Check bar · ${measure(barMm / 1000, units)}. Measure the black square before use.</text>
+<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">${escape(caption)}</text>
 </g>
 </svg>`
 }

@@ -3,11 +3,24 @@ import { scoreEdgeHypotheses } from './keying'
 import { v3, type Vec3 } from './linalg'
 import { tutorialSquare } from './profiles'
 import { EDGE_KAPPA, edgeSamples, shapeTester, type EdgeRef } from './scene'
-import { TAPE_STOCKS, laneGeometry, measuredStock, offsetPolyline, recommendKey, signedArea, stockById } from './tape'
+import { TAPE_STOCKS, laneGeometry, measuredStock, measureRoll, offsetPolyline, recommendKey, signedArea, stockById, tapeColorName, tapeName } from './tape'
 
 const IN = 0.0254
 
 describe('tape stock catalog', () => {
+  it('shows US color names while preserving catalog identities and custom labels', () => {
+    for (const [id, label] of [['gaffer-dark-grey-24', 'Dark Gray'], ['gaffer-grey-48', 'Gray'], ['spike-grey-12', 'Gray']]) {
+      const stock = stockById(id)
+      const roll = measureRoll(stock, stock.width - .0001)
+      expect(tapeColorName(stock)).toBe(label)
+      expect(tapeColorName(roll)).toBe(label)
+      expect(tapeName(roll, 'in')).toContain(label)
+      expect(roll.basedOn).toBe(id)
+      expect(roll.colorName).toBe(stock.colorName)
+    }
+    expect(tapeColorName({ ...measuredStock(24), colorName: 'Custom Grey' })).toBe('Custom Grey')
+  })
+
   it('has unique ids, sane widths and labels that match them', () => {
     const ids = new Set(TAPE_STOCKS.map((s) => s.id))
     expect(ids.size).toBe(TAPE_STOCKS.length)

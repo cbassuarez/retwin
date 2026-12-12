@@ -1,11 +1,13 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three'
+import { localModel, type LocalTwin } from './surveyGrid'
+import { Color, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three'
 import { witnessIndices } from './roomControl'
 import type { RoomGuide } from './roomGuide'
 
 // Coordinates stay in metres. Bake the transform for Quick Look, and share
 // exactly the same triangles with the one rigid, horizontal WebXR anchor.
-export function roomMesh(plan: RoomGuide) {
-  const blue: number[] = [], white: number[] = []
+export function roomMesh(plan: RoomGuide, marks=true) {
+  const inks = new Map<string, number[]>()
+  const white: number[] = []
   type Point = [number, number]
   function tri(buffer: number[], a: Point, b: Point, c: Point) {
     const cross = (b[1]-a[1])*(c[0]-a[0]) - (b[0]-a[0])*(c[1]-a[1])
@@ -13,7 +15,10 @@ export function roomMesh(plan: RoomGuide) {
     if (cross < 0) [b,c] = [c,b]
     buffer.push(a[0],.001,a[1], b[0],.001,b[1], c[0],.001,c[1])
   }
-  for (const {band: [a,b], width, side} of plan.runs) {
+  for (const {band: [a,b], width, side, color} of plan.runs) {
+    const rgb = color.join(',')
+    const tape = inks.get(rgb) ?? []
+    inks.set(rgb, tape)
     const centered = side === 'center', stripe = Math.min(.25, .004 / width)
     const stops = centered ? [0, .5-stripe/2, .5+stripe/2, 1] : [0, stripe, 1]
     const row = (i: number) => stops.map((t): Point => [
@@ -24,7 +29,7 @@ export function roomMesh(plan: RoomGuide) {
     for (let i=1; i<a.length; i++) {
       const next = row(i)
       for (let k=0; k<stops.length-1; k++) {
-        const buffer = k === (centered ? 1 : 0) ? white : blue
+        const buffer = k === (centered ? 1 : 0) ? white : tape
         tri(buffer, prev[k], prev[k+1], next[k])
         tri(buffer, next[k], prev[k+1], next[k+1])
       }
@@ -36,7 +41,7 @@ export function roomMesh(plan: RoomGuide) {
   // drawing. The user remeasures it on the floor before marking any corner.
   const amber: number[] = []
   const radius = Math.min(.042, plan.span / 14)
-  for (const point of [plan.a, plan.b]) {
+  if(marks) for (const point of [plan.a, plan.b]) {
     const x = point.x - plan.center.x, z = point.z - plan.center.z
     const polar = (i: number, r: number): Point => [
       x + r*radius*Math.cos(i*Math.PI/24), z + r*radius*Math.sin(i*Math.PI/24)
@@ -56,7 +61,7 @@ export function roomMesh(plan: RoomGuide) {
   }
   // Check spots are visible only on the finished overlay. Hollow diamonds
   // leave the exact tape reference visible in the middle.
-  witnessIndices(plan).forEach((index,i)=>{
+  if(marks) witnessIndices(plan).forEach((index,i)=>{
     const spot = plan.corners[index]
     const x = spot.x-plan.center.x, z = spot.z-plan.center.z
     const vertex = (k:number,r:number):Point => [x+Math.cos(k*Math.PI/2)*r,z+Math.sin(k*Math.PI/2)*r]
@@ -70,7 +75,11 @@ export function roomMesh(plan: RoomGuide) {
     }
   })
   const root = new Group()
-  for (const [positions,color] of [[blue,0x146aff], [white,0xffffff], [amber,0xff7300]] as const) {
+  const layers: [number[], Color | number][] = []
+  for (const [rgb, positions] of inks) layers.push([positions, new Color('rgb('+rgb+')')])
+  layers.push([white,0xffffff], [amber,0xff7300])
+  for (const [positions,color] of layers) {
+    if(!positions.length)continue
     const geometry = new BufferGeometry()
     geometry.setAttribute('position',new Float32BufferAttribute(positions,3))
     if (positions === amber) geometry.translate(0, .002, 0)
@@ -88,10 +97,11 @@ export function disposeRoom(root: Group) {
   })
 }
 
-export async function roomUSDZ(plan: RoomGuide) {
+export async function roomUSDZ(plan: RoomGuide, marks=true, local?:LocalTwin) {
   const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js')
-  const mesh = roomMesh(plan)
+  const mesh = roomMesh(plan,marks)
   try {
+    if(local && !marks)mesh.add(localModel(plan,local))
     const data = await new USDZExporter().parseAsync(mesh, {quickLookCompatible:true})
     return new Blob([new Uint8Array(data)], {type:'model/vnd.usdz+zip'})
   } finally { disposeRoom(mesh) }

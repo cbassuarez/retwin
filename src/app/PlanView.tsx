@@ -1,3 +1,4 @@
+import { t, locale } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { distance, footprintBounds, fractionAt, pickPoint, type Pick, type Point } from '../lib/drawing'
 import { lineLength, pointAlong } from '../lib/layout'
@@ -9,6 +10,7 @@ import { Add, Close, Reset } from './icons'
 import '../styles/drawing.css'
 
 type View = { cx: number; cz: number; ppm: number }
+const snapLabel: Record<Pick['snap'], string> = { corner: 'corner', line: 'line', centre: 'center', free: 'free' }
 const mid = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 
@@ -16,6 +18,7 @@ export function PlanView({ scene, lines, stock, tapeWidth, units, compact = fals
   scene: KeyScene; lines: LayoutLine[]; stock: TapeStock; tapeWidth: number; units: 'in' | 'mm'
   station?: number; compact?: boolean; focus?: number; excluded?: number[]; onFocus?: (i: number, fraction?: number) => void
 }) {
+  const language = locale()
   const ref = useRef<HTMLCanvasElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -136,11 +139,11 @@ export function PlanView({ scene, lines, stock, tapeWidth, units, compact = fals
     g.setLineDash([])
     mono(11)
     g.fillStyle = blue
-    g.fillText(scene.floorOnly?'Plan origin':'Wall centre', X(0), floor - 23)
-    for (const t of scene.tags) if (t.plane === 'floor') {
-      g.fillStyle = t.status === 'surveyed' ? '#283d53' : '#5c6d7e'
-      g.beginPath(); tagCorners(t).forEach(p => g.lineTo(X(p[0]), Z(p[2]))); g.fill()
-      if(scene.floorOnly) g.fillText('Tag '+t.id,X(t.center[0]),Z(t.center[2])-t.size*view.ppm*.75-6)
+    g.fillText(scene.floorOnly?t('Plan origin'):t('Wall center'), X(0), floor - 23)
+    for (const tag of scene.tags) if (tag.plane === 'floor') {
+      g.fillStyle = tag.status === 'surveyed' ? '#283d53' : '#5c6d7e'
+      g.beginPath(); tagCorners(tag).forEach(p => g.lineTo(X(p[0]), Z(p[2]))); g.fill()
+      if(scene.floorOnly) g.fillText(t('Tag {id}', {id: tag.id}),X(tag.center[0]),Z(tag.center[2])-tag.size*view.ppm*.75-6)
     }
     const active = hover !== -1 && focus === -1 && !ruler ? hover : focus
     const labels: { x: number; y: number; text: string; selected: boolean }[] = []
@@ -238,7 +241,7 @@ export function PlanView({ scene, lines, stock, tapeWidth, units, compact = fals
     g.fillText(bar, 16, h - 29)
     rule(16, h - 16, 16 + pitch, h - 16, labelInk, 2)
     for (const p of [16, 16 + pitch]) rule(p, h - 20, p, h - 15, labelInk)
-  }, [w, h, view, lines, scene, shapes, units, focus, compact, excluded, hover, ruler, pins, station])
+  }, [w, h, view, lines, scene, shapes, units, focus, compact, excluded, hover, ruler, pins, station, language])
 
   const finish = () => { measuring(false); mark([]) }
   const [a, b] = pins
@@ -282,21 +285,21 @@ export function PlanView({ scene, lines, stock, tapeWidth, units, compact = fals
       }}
       onLostPointerCapture={e => { pointers.current.delete(e.pointerId); tap.current = undefined }}
       onPointerLeave={() => highlight(-1)}>
-      <canvas ref={ref} aria-label={scene.floorOnly?'Floor plan with measured tags. Select a line to inspect it.':'Floor plan with the wall at the top. Select a line to inspect it.'} />
+      <canvas ref={ref} aria-label={scene.floorOnly?t('Floor plan with measured tags. Select a line to inspect it.'):t('Floor plan with the wall at the top. Select a line to inspect it.')} />
     </div>
     {ruler && <output className="draft-reading">
-      {!a ? 'Tap the first point' : !b ? 'A · ' + a.snap + '  /  Tap the second point' :
+      {!a ? t('Tap the first point') : !b ? 'A · ' + t(snapLabel[a.snap]) + '  /  ' + t('Tap the second point') :
         <><strong className="num">{length(distance(a, b))}</strong>
-        <span>{a.snap} to {b.snap} · ΔX {length(b.x - a.x)} · ΔZ {length(b.z - a.z)}</span></>}
+        <span>{t('{first} to {last}', {first: t(snapLabel[a.snap]), last: t(snapLabel[b.snap])})} · ΔX {length(b.x - a.x)} · ΔZ {length(b.z - a.z)}</span></>}
     </output>}
     <div className="draft-tools">
       {!compact && <button className="draft-measure" aria-pressed={ruler} onClick={() => ruler ? finish() : measuring(true)}>
         {ruler ? <Close /> : <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><path d="M2 13L13 2l5 5L7 18ZM5 10l2 2m1-5 3 3m0-6 2 2"/></svg>}
-        {ruler ? 'Done' : 'Measure'}
+        {ruler ? t('Done') : t('Measure')}
       </button>}
-      <button aria-label="Zoom out" onClick={() => scale(.75)}>−</button>
-      <button aria-label="Zoom in" onClick={() => scale(4 / 3)}><Add /></button>
-      <button aria-label="Fit plan" onClick={() => setManual(null)}><Reset /></button>
+      <button aria-label={t('Zoom out')} onClick={() => scale(.75)}>−</button>
+      <button aria-label={t('Zoom in')} onClick={() => scale(4 / 3)}><Add /></button>
+      <button aria-label={t('Fit plan')} onClick={() => setManual(null)}><Reset /></button>
     </div>
   </div>
 }

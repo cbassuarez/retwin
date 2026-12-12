@@ -3,6 +3,8 @@ package app.retwin.field;
 import org.junit.Test;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.HashMap;
+import java.util.Map;
 import static org.junit.Assert.*;
 
 public class AlignmentTest {
@@ -40,6 +42,52 @@ public class AlignmentTest {
         assertFalse(a.accept(first, 11));
         assertTrue(a.accept(second, 12));
         assertFalse(a.accept(second, 12));
+    }
+
+    @Test public void extraWallCancelsOnlyPendingAndUnconfirmedSharedMatches() {
+        Alignment a = new Alignment();
+        a.tracking = true;
+        int first = a.request(10);
+        assertTrue(a.discardSharedMatch());
+        assertFalse(a.accept(first, 12));
+        int second = a.request(13);
+        assertTrue(a.accept(second, 14));
+        float[] pose = FieldPlan.placement(7, 0, 0);
+        a.propose(pose, 6);
+        int old = a.revision();
+        assertTrue(a.discardSharedMatch());
+        assertNull(a.placement);
+        assertTrue(a.tracking);
+        a.confirm(old);
+        assertFalse(a.confirmed);
+        a.propose(pose, 0);
+        assertFalse(a.discardSharedMatch());
+        assertNotNull(a.placement);
+        a.propose(pose, 5);
+        a.confirm(a.revision());
+        assertFalse(a.discardSharedMatch());
+        assertTrue(a.confirmed);
+        assertNotNull(a.placement);
+    }
+
+    @Test public void wallLimitAndRangeOrderDoNotManufactureNewObservations() {
+        WallSurvey.Snapshot<Integer> snapshot = new WallSurvey.Snapshot<>();
+        Map<Integer, WallSurvey.Reading> readings = new HashMap<>();
+        float[] start = {0,0}, end = {2,0};
+        for (int i = 0; i < 41; i++) readings.put(i, new WallSurvey.Reading(start, end, 2 + .1*i, .8, 3, 2));
+        readings.put(41, new WallSurvey.Reading(start, end, 2, .8, 2, 2));
+        readings.put(42, new WallSurvey.Reading(start, end, 21, .8, 3, 2));
+        snapshot.capture(readings);
+        assertEquals(40, snapshot.selected.size());
+        assertFalse(snapshot.selected.contains(40));
+        assertEquals(41, snapshot.known.size());
+        readings.put(40, new WallSurvey.Reading(start, end, 1, .8, 4, 2));
+        assertTrue(snapshot.known.contains(40));
+        readings.put(41, new WallSurvey.Reading(start, end, 1.5, .8, 3, 2));
+        assertFalse(snapshot.known.contains(41));
+        snapshot.capture(readings);
+        assertTrue(snapshot.selected.contains(41));
+        assertEquals(42, snapshot.known.size());
     }
 
     @Test public void exportOnlyConfirmedPoseAndSeparateOldMarksAfterEditingOrLoss() throws Exception {

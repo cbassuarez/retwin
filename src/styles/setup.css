@@ -178,6 +178,17 @@
 .setup-bottom > :first-child {
   margin-right: auto;
 }
+.setup-bottom:has(.setup-preview-only) { flex-wrap: wrap; row-gap: 6px; }
+.setup-bottom:has(.setup-preview-only) > .sp-direct:not(:has(.rg-unlocked[open])) { flex: 1 1 0; }
+.setup-preview-only {
+  order: -1;
+  flex: 0 0 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: #804413;
+  border-left: 3px solid #cb670c;
+  padding-left: 10px;
+}
 .setup-measure {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -363,7 +374,8 @@
   .setup-bottom { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-bottom: max(env(safe-area-inset-bottom),12px); }
 }
 .setup-bottom { position: sticky; bottom: 0; background: var(--surface); z-index: 2; }
-@media (max-height: 760px) {
+/* The action bar must never cover a row of color swatches or a measurement. */
+@media (max-height: 760px), (max-width: 760px) {
   .setup .page-1 + .setup-bottom { position: static; }
 }
 .setup-plan .inspect-runs button { min-height: 38px; font-weight: 500; }

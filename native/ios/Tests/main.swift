@@ -9,6 +9,10 @@ precondition(plan.vertices.count == 21 && plan.triangles.count == 144)
 precondition(plan.vertices.allSatisfy { $0.y == 0 })
 precondition(plan.materials.count * 3 == plan.triangles.count)
 precondition(simd_distance(plan.vertices[2], XYZ(0.0475,0,0.0475)) < 1e-6)
+let caution = try Plan.open(directory.appendingPathComponent("caution.plan.retwin.json"), engine: engine)
+precondition(plan.reviewNote == nil && caution.reviewNote == "Source floor missing. Preview only.")
+precondition(caution.vertices == plan.vertices && caution.physicalLimit == plan.physicalLimit)
+print("PASS • source review warning survives web transfer without changing physical geometry or tolerance")
 let sides = try Plan.open(directory.appendingPathComponent("sides.plan.retwin.json"), engine: engine)
 precondition(sides.lanes.allSatisfy { $0.width == 0.024 })
 let expected: [Float] = [-0.024,0.024,0.012,0.024,-0.024]
@@ -38,6 +42,19 @@ let insufficient = try engine.propose(plan, walls: Array(walls.prefix(2)))
 precondition(insufficient.state == "no-match" && insufficient.proposedCenter(plan.center, floorY: 0) == nil)
 let match = try engine.propose(plan, walls: walls)
 guard let pose = match.proposedCenter(plan.center, floorY: -1.65) else { fatalError(match.reason) }
+// A later complete bay must not win simply because the first bay lacks one corner.
+let partial = walls.enumerated().map { i, wall in
+    Wall(a: i == 0 ? wall.a + 0.1 * (wall.b - wall.a) : wall.a, b: wall.b,
+         range: wall.range, incidence: wall.incidence, scatter: wall.scatter, views: wall.views)
+}
+let repeated = walls.map { wall in
+    Wall(a: wall.a + XZ(8,0), b: wall.b + XZ(8,0), range: wall.range,
+         incidence: wall.incidence, scatter: wall.scatter, views: wall.views)
+}
+let singleBay = try engine.propose(plan, walls: partial)
+precondition(singleBay.state == "match" && singleBay.count == 5)
+let competing = try engine.propose(plan, walls: partial + repeated)
+precondition(competing.state == "ambiguous" && competing.proposedCenter(plan.center, floorY: 0) == nil)
 let transform = pose.matrix(planCenter: plan.center)
 for (point,expected) in zip(outline, world) {
     let actual = transform * SIMD4(point.x,0,point.y,1)
@@ -125,6 +142,30 @@ let wallID = UUID()
 let job = ProposalEvidence(binding: plan.binding, floor: floor, walls: [wallID: walls[0]], requestedAt: 32)
 precondition(!job.validResult(for: duplicate.binding, now: 32))
 precondition(!job.validResult(for: plan.binding, now: 33))
+do {
+    func observed(_ views: Int, range: Float = 2) -> WallTrack {
+        var track = WallTrack()
+        for i in 0..<views {
+            track.add(.init(observer: XZ(Float(i) * 0.25, 1), a: XZ(0,0), b: XZ(2,0), range: range, incidence: 0.8))
+        }
+        return track
+    }
+    var tracks = Dictionary(uniqueKeysWithValues: (0..<41).map { _ in (UUID(), observed(3)) })
+    let keys = Array(tracks.keys)
+    let used = Dictionary(uniqueKeysWithValues: keys.prefix(40).map { ($0, tracks[$0]!.sharedWall!) })
+    let snapshot = ProposalEvidence(binding: plan.binding, floor: floor, walls: used, requestedAt: 32, omittedWalls: [keys[40]])
+    tracks[keys[40]] = observed(4, range: 1)
+    let extra = UUID()
+    tracks[extra] = observed(2)
+    precondition(!snapshot.expanded(in: tracks))
+    tracks[extra] = observed(3, range: 21)
+    precondition(!snapshot.expanded(in: tracks))
+    tracks[extra] = observed(3)
+    precondition(snapshot.expanded(in: tracks))
+    let grid = ProposalEvidence(binding: plan.binding, floor: floor, walls: [:], requestedAt: 32)
+    precondition(!grid.expanded(in: tracks))
+    print("PASS • new supported wall invalidates a shared preview, stable 40-wall cap and repeated bay abstention")
+}
 let normal = Placement.rotate(XZ(0,1), by: testAngle)
 precondition(job.supportsWall(wallID, normal: normal, center: world[0], limit: plan.driftLimit))
 precondition(!job.supportsWall(wallID, normal: normal, center: world[0] + 0.02 * normal, limit: plan.driftLimit))
@@ -316,3 +357,233 @@ func checkDiamonds() {
     print("PASS • one and two open checkpoint diamonds at shared plan coordinates, 50/32 mm radii and 7 mm strokes")
 }
 checkDiamonds()
+
+func checkRoomSuggestions(_ plan: Plan) {
+    var world = simd_float4x4(simd_quatf(angle: -0.6, axis: XYZ(1,0,0)))
+    world.columns.3 = SIMD4(1.1,1.6,-2.9,1)
+    let lens = CameraLens(world: world,
+                          lens: simd_float3x3(columns: (XYZ(1100,0,0), XYZ(0,1092,0), XYZ(959,544,1))),
+                          size: XZ(1920,1080))
+    for p in [XZ(15,10), XZ(1800,790), XZ(769.3,108.7)] {
+        let q = lens.unproject(p,depth: 2.4)
+        precondition(simd_distance(lens.image(q)!,p) < 0.001)
+    }
+    precondition(lens.image(XYZ(1.1,1.6,-2.9)) == nil)
+    precondition(Surface.intersect(XYZ(1,2,3),XYZ(0,-1,0),floorY: -1) == XZ(1,3))
+    precondition(Surface.intersect(XYZ(1,2,3),XYZ(0,-0.04,1),floorY: -1) == nil)
+    precondition(Surface.intersect(XYZ(1,2,3),XYZ(0,1,0),floorY: -1) == nil)
+    let wall = Wall(a: XZ(-2,-1.1), b: XZ(2,-1.1), range: 2, incidence: 1, scatter: 3, views: 5)
+    let pose = Placement(center: .zero, angle: 0, floorY: -1.1)
+    let rec = Surface.alignment(angle: .pi/2 + 0.08,center: .zero,walls: [wall],capture: 0.10)
+    precondition(abs(rec! - .pi/2) < 1e-5)
+    precondition(Surface.alignment(angle: 0.26,center: .zero,walls: [wall],capture: 0.10) == nil)
+    precondition(Surface.alignment(angle: 0.01,center: XZ(7,5),walls: [wall],capture: 0.10) == nil)
+    let size = XZ(3,2.5)
+    precondition(Surface.obstruction(pose: pose,size: size,walls: [wall],raised: []) != nil)
+    let dense = [XZ(0.4,-0.9),XZ(0.36,-0.9),XZ(0.4,-0.82),XZ(0.32,-0.82)]
+    precondition(Surface.obstruction(pose: pose,size: size,walls: [],raised: dense) != nil)
+    precondition(Surface.obstruction(pose: pose,size: size,walls: [],raised: Array(dense.prefix(2))) == nil)
+    let suggestion = Surface.alternative(pose, size: size, walls: [wall], raised: []) { $0.y > 0 }
+    precondition(suggestion!.y > 0.19)
+    let alternative = Placement(center: suggestion!,angle: pose.angle,floorY: pose.floorY)
+    precondition(Surface.obstruction(pose: alternative, size: size, walls: [wall], raised: []) == nil)
+    precondition(Surface.alternative(pose,size: size,walls: [wall],raised: []) { _ in false } == nil)
+    let basis = alternative.matrix(planCenter: plan.center)
+    let a = basis * SIMD4<Float>(5,0,0,1), b = basis * SIMD4<Float>(0,0,0,1)
+    precondition(abs(simd_distance(a,b) - 5) < 0.00001)
+    print("PASS • camera projection, shallow-ray refusal, wall orientation, depth clusters, supported free-space alternative, rigid scale")
+}
+checkRoomSuggestions(plan)
+
+func checkTapeSensor(_ plan: Plan, _ sides: Plan) {
+    let route = TapeRoute(plan)
+    precondition(route.runs.count == 1)
+    let run = route.runs[0]
+    precondition(run.color != nil && !plan.inks.isEmpty)
+    let nearest = route.nearest(XZ(3,0))!
+    precondition(abs(nearest.gap-0.0475/2) < 0.0001)
+    let line = run.profile(at: nearest.station)!
+    precondition(abs(line.center.x-3) < 0.0001 && abs(line.center.y-0.0475/2) < 0.0001)
+    precondition(run.profile(at: 0.001) == nil && run.profile(at: run.distance[1]) == nil)
+    precondition(run.nearbyProfile(run.distance[1]) != nil)
+    let sideRoutes = TapeRoute(sides)
+    for (index, offset) in [Float(-0.012),0.012,0,0.012,-0.012].enumerated() {
+        let sample = sideRoutes.runs[index].profile(at: 0.5)!
+        precondition(abs(sample.center.y-offset) < 0.00001)
+    }
+    let blue = XYZ(60,196,95), gray = XYZ(146,128,128)
+    func artificial(width: Float, angle: Float) -> TapeRoute.Profile {
+        TapeRoute.Profile(id: "actual", center: XZ(0.25,0.31), along: XZ(cos(angle),sin(angle)),
+                          width: width, color: XYZ(24,83,202))
+    }
+    var worst: Float = 0
+    var count = 0
+    for width: Float in [0.024,0.048,0.075,0.10] {
+        for angle: Float in [0,0.8,2.63,-0.9] {
+            let p = artificial(width: width, angle: angle)
+            for mm: Float in [-21.5,-12,-4,0,3,9,18.3,26] {
+                let expected = mm/1000
+                let offset = TapeDetector.offset(p) { x in
+                    let d = simd_dot(x-p.center,p.normal) - expected
+                    let stock = abs(d) < width/2 ? blue : gray
+                    let texture = 4 * sin(213 * x.x + 56 * x.y)
+                    return stock + XYZ(texture, 0.3 * texture, 0)
+                }
+                guard let offset else { fatalError("Missing stripe \(width), \(angle), \(mm)") }
+                worst = max(worst,abs(offset-expected))
+                count += 1
+            }
+        }
+    }
+    precondition(worst < 0.0021)
+    let p = artificial(width: 0.024, angle: 0)
+    func strip(_ x: XZ, _ d: Float) -> Bool { abs(x.y-p.center.y-d) < 0.012 }
+    precondition(TapeDetector.offset(p) { _ in nil } == nil)
+    precondition(TapeDetector.offset(p) { _ in gray } == nil)
+    precondition(TapeDetector.offset(p) { x in x.y < p.center.y ? blue : gray } == nil)
+    precondition(TapeDetector.offset(p) { x in abs(x.y-p.center.y) <= 0.024 ? blue : gray } == nil)
+    precondition(TapeDetector.offset(p) { x in strip(x,0) ? XYZ(90,98,187) : gray } == nil)
+    precondition(TapeDetector.offset(p) { x in (strip(x,-0.020) || strip(x,0.020)) ? blue : gray } == nil)
+    precondition(TapeDetector.offset(p) { x in strip(x,0) && x.x > p.center.x ? blue : gray } == nil)
+    func sample(_ seconds: Double, _ travel: Float, _ miss: Float = 0.01) -> TapeHistory.Sample {
+        TapeHistory.Sample(line: p,offset: miss,time: seconds,camera: XZ(travel,-0.5))
+    }
+    var history = TapeHistory()
+    precondition(history.add(sample(1,0)) == nil)
+    precondition(history.add(sample(1.2,0)) == nil)
+    precondition(history.add(sample(1.4,0)) == nil)
+    precondition(history.add(sample(1.4,0.12)) == nil)
+    precondition(history.add(sample(1.5,0.1,-0.012)) == nil)
+    precondition(history.add(sample(1.6,0.12)) == nil) // incompatible last sample
+    precondition(history.add(sample(1.7,0.15)) == nil)
+    precondition(history.add(sample(1.8,0.22)) == 0.01)
+    precondition(history.add(sample(2.2,0.32)) == nil) // short capture gap
+    precondition(history.add(sample(2.3,0.38)) == nil)
+    history.reset() // blocked view or missing edges
+    precondition(history.add(sample(2.4,0.45)) == nil)
+    precondition(history.add(sample(2.5,0.51)) == nil)
+    precondition(history.add(sample(2.6,0.57)) == 0.01)
+    precondition(history.add(sample(5.3,0.62)) == nil)
+    print(String(format: "PASS • %d synthetic YCbCr profiles on four tape widths, max localization error %.2f mm. Wrong hue, width, doubled stripe, partial evidence and stale views rejected",count,1000 * worst))
+}
+checkTapeSensor(plan, sides)
+
+var seenFloor = ObstacleMap()
+let posts = [XZ(1,1),XZ(1.14,1),XZ(1,1.15), XZ(1.14,1.15)]
+precondition(seenFloor.add(posts + posts,time: 4).isEmpty)
+precondition(seenFloor.add(posts,time: 4.03).isEmpty)
+precondition(seenFloor.add(posts,time: 4.2).count == 4)
+precondition(seenFloor.add([],time: 6).count == 4)
+precondition(seenFloor.add([],time: 8.3).isEmpty)
+print("PASS • repeated depth returns, duplicate-frame refusal, memory while panning, expiry")
+
+// Optional locally held field exports. Nothing is uploaded or written back.
+for path in CommandLine.arguments.dropFirst(3) {
+    let export = try Plan.open(URL(fileURLWithPath: path), engine: engine)
+    let floor = TapeRoute(export)
+    precondition(!floor.runs.isEmpty)
+    var scanned = 0, nearby = 0, total = 0
+    for run in floor.runs {
+        let samples = max(1,Int(ceil(run.length / 0.025)))
+        for j in 0..<samples {
+            let station = (Float(j)+0.5) / Float(samples) * run.length
+            total += 1
+            if run.profile(at: station) != nil { scanned += 1 } else if run.nearbyProfile(station) != nil { nearby += 1 }
+        }
+    }
+    print("PASS • \(URL(fileURLWithPath:path).lastPathComponent) • \(floor.runs.count) floor strips. \(scanned) of \(total) sample positions support a probe, \(nearby) more provide a nearby hint. Geometry only.")
+}
+
+// A single 1 m repeat with four subdivisions. Rebasing the plane must not
+// move a visible intersection or change its spacing on a real floor.
+do {
+    let grid = FloorGridBasis(origin: XZ(1.2,-1.1), heading: 0.43)
+    precondition(FloorGridBasis.divisions == 4)
+    let patch: [XYZ] = [.zero, XYZ(1,0,0), XYZ(0,0,1), XYZ(1,0,1)]
+    precondition(FloorGridBasis.faces(patch, [0,1,2, 2,3,1]) == [0,2,1, 2,3,1])
+    precondition(FloorGridBasis.faces(patch, [0,1,4]) == nil)
+    precondition(FloorGridBasis.faces(patch, [0,1]) == nil)
+    precondition(FloorGridBasis.faces(patch, [0,-1,1]) == nil)
+    for uv in [XZ(0,0), XZ(0.25,0), XZ(-2,0.5), XZ(1.75,-1.25)] {
+        let p = grid.origin + Placement.rotate(uv, by: grid.heading)
+        let world = SIMD4(p.x, Float(-1.4), p.y, 1)
+        for yaw: Float in [0.3, -1.4, .pi] {
+            let frame = Placement(center: XZ(-3,0.41), angle: yaw, floorY: world.y).matrix(planCenter: .zero)
+            let local = frame.inverse * world
+            let actual = grid.textureCoordinates(XYZ(local.x,local.y,local.z), on: frame)
+            precondition(simd_distance(actual,uv) < 0.000005)
+        }
+    }
+    precondition(FloorGridBasis.opacity(elapsed: 0, reducedMotion: false) == 0)
+    precondition(FloorGridBasis.opacity(elapsed: 0.16, reducedMotion: false) == 0.5)
+    precondition(FloorGridBasis.opacity(elapsed: 2, reducedMotion: false) == 1)
+    precondition(FloorGridBasis.opacity(elapsed: 0, reducedMotion: true) == 1)
+    print("PASS • world grid scale, rebased plane coordinates, acquisition fade and reduced motion")
+}
+
+do {
+    let axes = FloorGridBasis(origin: XZ(0.013,-0.052), heading: 0.37)
+    let area = [XZ(-6,-6),XZ(6,-6),XZ(6,6),XZ(-6,6)]
+    func point(_ x: Float,_ z: Float) -> XZ { axes.origin + Placement.rotate(XZ(x,z),by: axes.heading) }
+    func target(_ p: XZ, _ angle: Float = 0) -> Placement { Placement(center: p, angle: angle, floorY: -1.57) }
+    let grid = GridSnap(grid: axes,size: XZ(1,2),floor: area,walls: [],raised: [],observer: .zero)
+    guard let first = grid.resolve(target(point(0.04,-0.02),0.14)) else { fatalError("No grid snap") }
+    precondition(first.pose.floorY == -1.57 && !first.keyed)
+    precondition(simd_distance(first.pose.center,axes.origin) < 1e-5 && abs(first.pose.angle-axes.heading) < 1e-5)
+    for i in -200...200 {
+        let angle = Float(i) * 0.361
+        let desired = target(point(Float(i) * 0.0085,sin(angle)), angle)
+        guard let snapped = grid.resolve(desired) else { fatalError("Open floor snap missing") }
+        let uv = Placement.rotate(snapped.pose.center-axes.origin,by: -axes.heading) * 4
+        precondition(abs(uv.x-uv.x.rounded()) < 1e-5 && abs(uv.y-uv.y.rounded()) < 1e-5)
+        precondition(abs((snapped.pose.angle-axes.heading).remainder(dividingBy: .pi/2)) < 0.00001)
+        precondition(simd_distance(snapped.pose.center,desired.center) < 0.177)
+    }
+    for drift: Float in [-0.002,0.002] {
+        let shaky = target(point(0.125+drift,0),axes.heading + .pi/4+drift)
+        precondition(grid.resolve(shaky,keeping: first) == first)
+    }
+    let stepped = grid.resolve(target(point(0.18,0),axes.heading + 0.9),keeping:first)!
+    precondition(simd_distance(stepped.pose.center,point(0.25,0)) < 1e-5)
+    precondition(abs(stepped.pose.angle-axes.heading - .pi/2) < 1e-5)
+    print("PASS • 401 rigid grid snaps in world space, translation and quarter-turn hysteresis")
+
+    let base = FloorGridBasis(origin: .zero,heading: 0)
+    let size = XZ(1.5,1.6)
+    func site(_ walls: [Wall] = [], floor: [XZ]? = nil, raised: [XZ] = []) -> GridSnap {
+        GridSnap(grid: base,size:size,floor:floor ?? area,walls:walls,raised:raised,observer:XZ(0,2))
+    }
+    func wall(_ z: Float, _ views: Int = 4) -> Wall {
+        Wall(a: XZ(-10,z),b: XZ(8,z),range: 2,incidence: 0.85,scatter: 4,views: views)
+    }
+    let room = site([wall(-0.91)])
+    let aimed = target(XZ(0.03,-0.01))
+    let keyed = room.resolve(aimed)!
+    precondition(keyed.keyed && abs(keyed.pose.center.y + 0.03) < 1e-5 && room.blocker(keyed.pose) == nil)
+    precondition(abs(keyed.pose.center.x) < 1e-5)
+    precondition(!site([wall(-0.91,1)]).resolve(aimed)!.keyed)
+    precondition(!site().keyHeld(keyed))
+    precondition(site([wall(-0.908)]).resolve(aimed,keeping:keyed) == keyed)
+    precondition(!site([wall(-0.85)]).keyHeld(keyed))
+    let blocked = site([wall(-0.24,1)])
+    let alternative = blocked.resolve(aimed)!
+    precondition(blocked.blocker(aimed) != nil && blocked.blocker(alternative.pose) == nil)
+    precondition(alternative.pose.center.y > 0.59 && !alternative.keyed)
+    precondition(blocked.resolve(target(XZ(0,-3)),keeping:alternative) == nil)
+    precondition(GridSnap.crossing(from: XZ(-901,0.049),to: XZ(934,0.049),pose:target(.zero),half:XZ(0.003,0.05)) != nil)
+    let post = site(raised:[XZ(0.61,0),XZ(0.63,0.1),XZ(0.62,0.2),XZ(0.72,0.15)])
+    precondition(post.blocker(aimed) != nil && post.blocker(post.resolve(aimed)!.pose) == nil)
+    var table = site()
+    table.elevated = [[XZ(-2,-2),XZ(-2,2),XZ(2,2),XZ(2,-2)]]
+    precondition(table.resolve(aimed) == nil)
+    table.elevated = [[XZ(0.71,0.3),XZ(0.71,0.4),XZ(1,0.4),XZ(1,0.3)]]
+    precondition(table.blocker(aimed) != nil && table.blocker(table.resolve(aimed)!.pose) == nil)
+    print("PASS • camera-only elevated plane interior and edge intrusion")
+    let bay = site(floor:[XZ(-2,-2), XZ(2,-2), XZ(2,2), XZ(0.6,2), XZ(0.6,0.3), XZ(0.48,0.3), XZ(0.48,2), XZ(-2,2)])
+    precondition(bay.supportsCenter(aimed.center) && !bay.supported(aimed))
+    precondition(bay.supported(bay.resolve(aimed)!.pose))
+    let small = site(floor:[XZ(-0.35,-0.35),XZ(0.35,-0.35),XZ(0.35,0.35),XZ(-0.35,0.35)])
+    precondition(small.resolve(aimed) == nil && small.resolve(aimed, preview:true) != nil)
+    precondition(plan.occupiedSize.x >= plan.size.x && plan.occupiedSize.y >= plan.size.y)
+    print("PASS • multi-view wall clearance, lost keys, wall crossings, depth clusters, concave support and blocked moves")
+}

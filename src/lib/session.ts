@@ -26,7 +26,12 @@ export interface ScanMeta {
   /** Two selected points on a level floor seam, ordered from left to right. */
   wallFit?: { start: Vec3; end: Vec3; span: number }
   /** Section above the scan floor, and an optional plumb measurement of the original rim centre. Metres. */
-  section?: { cut: number; sourceHeight?: number }
+  section?: { cut: number; sourceHeight?: number; contact?: boolean }
+  reviewNote?: string
+  /** Optional physical distances at the original section. Never used for placement or field grading. */
+  sourceDimensions?: import('./sourceDimensions').SourceDimensions
+  /** Uniform model adjustment. The original geometry remains in local storage. */
+  sourceScale?: import('./sourceScale').SourceScale
   keyFit?: {
     feature: string; center: Vec3; normal: Vec3; radius?: number; rmsM: number; coverageDeg: number; points: number
     /** The scan's own floor in key coordinates (m below the key centre is negative); null if none found. */

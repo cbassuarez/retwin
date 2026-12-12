@@ -1,0 +1,13 @@
+.ink-transfer, .ink-wait {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  isolation: isolate;
+  pointer-events: none;
+  overflow: clip;
+  user-select: none;
+}
+.ink-wait { background: var(--retwin-blueprint); }
+.ink-transfer > div { position: absolute; inset: 0; }
+.ink-transfer .raking-light { display: none; }
+@media print { .ink-transfer, .ink-wait, .start-art { display: none; } }

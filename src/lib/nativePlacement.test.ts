@@ -105,3 +105,13 @@ describe('native lanes and ungraded observation return',()=>{
     }
   })
 })
+
+it('retains a source warning on a native handoff without transferring attachments',async()=>{
+  const source=structuredClone(plan)
+  source.features.twin.properties.scans.push({id:'a',name:'Sample',blobs:[{id:'local-source',name:'sample.glb',size:1,type:'model/gltf-binary'}],
+    triangles:1,visible:true,reviewNote:'Check the source floor.'})
+  const text=await phonePlan(source).text()
+  const [lane]=JSON.parse(api.nativeLanes(text))
+  expect(lane.reviewNote).toBe('Check the source floor.')
+  expect(text).not.toContain('local-source')
+})

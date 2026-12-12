@@ -75,12 +75,18 @@ struct Plan {
     let name: String
     let center: XZ
     let size: XZ
+    // A sided strip can project past its centerline. Include both physical
+    // edges and all joins in the conservative placement envelope.
+    let occupiedSize: XZ
     let lanes: [Lane]
     var lineCount: Int { lanes.count }
+    // An imported note is advisory. It can only add a warning.
+    var reviewNote: String? { lanes.first?.reviewNote }
     var measuredMarks: MeasuredMarks? {
         guard let marks = lanes.first?.baseline, marks.valid(for: size) else { return nil }
         return marks
     }
+    let inks: [XYZ]
     let materials: [UInt32]
     let vertices: [XYZ]
     let triangles: [UInt32]
@@ -89,10 +95,10 @@ struct Plan {
         case invalid, oversized, engine, report
         var errorDescription: String? {
             switch self {
-            case .invalid: "Choose an exported .plan.retwin.json with floor lines. Check the revision or export again."
-            case .oversized: "This preview opens plans up to 8 MB and 100,000 line points. Simplify on the computer."
-            case .report: "This placement could not be exported. Check the plan and measured marks."
-            case .engine: "The bundled registration engine is unavailable. Rebuild the companion with registration.js."
+            case .invalid: fieldText("Choose an exported .plan.retwin.json with floor lines. Check the revision or export again.")
+            case .oversized: fieldText("This preview opens plans up to 8 MB and 100,000 line points. Simplify on the computer.")
+            case .report: fieldText("This placement could not be exported. Check the plan and measured marks.")
+            case .engine: fieldText("The bundled registration engine is unavailable. Rebuild the companion with registration.js.")
             }
         }
     }
@@ -114,6 +120,8 @@ struct Plan {
         let band: [[XYZ]]
         let width: Float
         let baseline: MeasuredMarks?
+        let color: XYZ?
+        let reviewNote: String?
     }
     struct Point: Equatable {
         let id = UUID()
@@ -151,12 +159,18 @@ struct Plan {
         let height = doc.features.site.properties.floorToCenter
         let limit = doc.features.key.properties.tolerance.green
         guard height > 0, height < 1000, limit.isFinite, limit > 0 else { throw Problem.invalid }
+        var inks = [XYZ]()
         var vertices = [XYZ](), triangles = [UInt32](), materials = [UInt32]()
         var minimum = XZ(repeating: .infinity), maximum = XZ(repeating: -.infinity)
         for lane in lanes {
             guard !lane.id.isEmpty, lane.pts.count >= 2, lane.band.count == 2,
                   lane.band.allSatisfy({ $0.count == lane.pts.count }),
                   lane.width > 0, lane.width <= 1 else { throw Problem.invalid }
+            let color = lane.color ?? XYZ(0,89,189)
+            guard color.x >= 0, color.y >= 0, color.z >= 0, color.x <= 255, color.y <= 255, color.z <= 255 else { throw Problem.invalid }
+            if !inks.contains(color) { inks.append(color) }
+            // The reference stripe is material zero. Share each stock across runs.
+            let ink = UInt32(inks.firstIndex(of: color)! + 1)
             let floor = lane.plane == "floor"
             guard !floor || lane.pts.allSatisfy({ abs($0.y + height) < 0.0001 }) else { throw Problem.invalid }
             func point(_ p: XYZ) -> XYZ { XYZ(p.x, floor ? 0 : p.y + height, p.z) }
@@ -177,7 +191,7 @@ struct Plan {
                     let i = row - stride + j, k = row + j
                     triangles += [i,i+1,k, i+1,k+1,k, k,i+1,i, k,k+1,i+1]
                     let reference = j == (center ? 1 : 0)
-                    materials.append(contentsOf: repeatElement(reference ? 1 : 0, count: 4))
+                    materials.append(contentsOf: repeatElement(reference ? 0 : ink, count: 4))
                 }
             }
         }
@@ -188,9 +202,14 @@ struct Plan {
         name = doc.attributes.name
         center = (minimum + maximum) * 0.5
         size = maximum - minimum
+        let origin = center
+        occupiedSize = vertices.reduce(size) { extent,p in
+            simd_max(extent, 2 * simd_abs(XZ(p.x,p.z) - origin))
+        }
         self.lanes = lanes
         self.vertices = vertices
         self.triangles = triangles
+        self.inks = inks
         self.materials = materials
     }
 
@@ -309,10 +328,11 @@ struct FieldRecord: Encodable {
     // placement, but none of these observations can certify it.
     var stopReason: String? {
         if let miss = marks.first(where: { $0.missMm > limitMm }) {
-            return "Stop taping. The recorded miss of \(miss.missMm) mm exceeds \(limitMm) mm. Correct the layout and check the reference marks."
+            return fieldFormat("Stop taping. The recorded miss of %@ mm exceeds %@ mm. Correct the layout and check the reference marks.",
+                               fieldDecimal(miss.missMm), fieldDecimal(limitMm))
         }
         if marks.count >= 500 {
-            return "Stop taping. The report has reached 500 measurements. Save it before continuing."
+            return fieldText("Stop taping. The report has reached 500 measurements. Save it before continuing.")
         }
         return nil
     }

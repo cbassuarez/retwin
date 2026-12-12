@@ -24,11 +24,29 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The entire cap lights evenly, even when the pointer is over the text. */
-.welcome-home .mitre[href="#start"] {
+/* Keep both LED channels visible even when the pointer is over the text. */
+.mitre[href$="#start"] {
   --face-x: 356;
-  --mitre-return: radial-gradient(circle at 13.35% 50%, black 17px, transparent 25px);
-  --hover-light: .92;
+  --mitre-return: radial-gradient(circle at 13.92% 50%, black 17px, transparent 25px);
+  --hover-light: .96;
+}
+/* Higher drive on press. The 32×32 Cycles crop starts at (8,10) on
+   the 176×52 face. Fade its outer edge into the same porcelain. */
+.mitre[href$="#start"] .mitre-light::before {
+  content: '';
+  position: absolute;
+  left: calc(100% * 8 / 176);
+  top: calc(100% * 10 / 52);
+  width: calc(100% * 32 / 176);
+  height: calc(100% * 32 / 52);
+  background: url('./mitre-press.webp') center / 100% 100% no-repeat;
+  mask-image: radial-gradient(closest-side, black 89%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-moderate) var(--ease-entrance);
+}
+.mitre[href$="#start"]:is(:active, [data-touch]) .mitre-light::before {
+  opacity: 1;
+  transition-duration: 35ms;
 }
 
 .mitre.import-action {
@@ -88,7 +106,8 @@
   .mitre:hover:not(:disabled) .mitre-light { opacity: var(--hover-light, .5); transition-duration: var(--dur-fast); }
 }
 .mitre:focus-visible .mitre-light { opacity: var(--hover-light, .5); }
-.mitre:active:not(:disabled) .mitre-light { opacity: 1; transition-duration: 35ms; }
+.mitre:active:not(:disabled) .mitre-light,
+.mitre[href$="#start"][data-touch] .mitre-light { opacity: 1; transition-duration: 35ms; }
 .import-action .mitre-light { filter: opacity(.73); }
 @media (prefers-reduced-motion: reduce) {
   .mitre .mitre-light { transition: none; mask-image: none !important; }

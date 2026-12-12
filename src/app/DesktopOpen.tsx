@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { parseSession, type SessionThing } from '../lib/session'
 import { FolderOpen } from './icons'
 import { Mitre } from './Mitre'
+import { locale, t } from '../i18n'
 
 type FileLaunch = {
   targetURL?: string
@@ -13,6 +14,13 @@ type DesktopWindow = Window & {
 
 const oneFile = 'Open one Retwin plan, report or backup at a time.'
 const unreadable = 'Could not read this file. Choose Import session and select a local copy.'
+
+export function sessionImportError(message: string) {
+  const unsafe = 'This file is not a retwin session that can be opened safely.'
+  if (!message.startsWith(unsafe)) return t(message)
+  const detail = message.slice(unsafe.length).trim()
+  return t(unsafe) + ' ' + t(detail)
+}
 
 /** The picker also accepts older exports named simply .json. Never claim
  * unrelated JSON documents as an installed application file association. */
@@ -39,9 +47,10 @@ export async function readLaunch(launch: FileLaunch, home: string) {
 }
 
 /** Only mounted on Home. Setup has its own importer for mesh files. */
-export function DesktopOpen({ onImport, ready = true }: {
+export function DesktopOpen({ onImport, ready = true, secondary = false }: {
   onImport: (session: SessionThing) => Promise<void>
   ready?: boolean
+  secondary?: boolean
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const importer = useRef(onImport)
@@ -109,18 +118,22 @@ export function DesktopOpen({ onImport, ready = true }: {
       window.removeEventListener('drop', drop)
     }
   }, [ready, open])
+  const action = {
+    disabled: !ready || busy,
+    onClick: () => picker.current?.click(),
+    title: t('Choose a file or drop a .retwin.json file on Home'),
+  }
+  const label = <><FolderOpen size={18} /> {busy ? t('Opening session…') : t('Import session')}</>
   return <>
-    <Mitre secondary disabled={!ready || busy} onClick={() => picker.current?.click()}
-      title="Choose a file or drop a .retwin.json file on Home">
-      <FolderOpen /> {busy ? 'Opening session…' : 'Import session'}
-    </Mitre>
+    {secondary ? <Mitre secondary {...action}>{label}</Mitre>
+      : <button type="button" className="import-action" {...action}>{label}</button>}
     <input ref={picker} hidden type="file" accept=".json,.retwin,application/json,application/vnd.retwin+json" onChange={e => {
       const file = e.currentTarget.files?.[0]
       e.currentTarget.value = ''
       if (file) void open(() => readSessionFile(file))
     }} />
-    {drag && <p role="status" className="callout basis-full" data-tone="info">Drop one Retwin plan, report or backup.</p>}
-    {error && <p role="alert" className="callout basis-full" data-tone="bad">{error}</p>}
+    {drag && <p role="status" className="callout basis-full" data-tone="info">{t('Drop one Retwin plan, report or backup.')}</p>}
+    {error && <p role="alert" className="callout basis-full" data-tone="bad">{sessionImportError(error)}</p>}
   </>
 }
 
@@ -141,17 +154,17 @@ export function RecentProjects({ sessions, onOpen }: {
   onOpen: (session: SessionThing) => void
 }) {
   if (!sessions.length) return null
-  return <select className="field-input mt-3 max-w-sm" aria-label="Open a local project" value="" onChange={e => {
+  return <select className="field-input mt-3 max-w-sm" aria-label={t('Open a local project')} value="" onChange={e => {
     const chosen = sessions.find(s => s.thingId === e.target.value)
     if (chosen) onOpen(chosen)
   }}>
-    <option value="" disabled>Local projects ({sessions.length})</option>
-    {projectGroups(sessions).map(group => <optgroup key={group.label} label={group.label}>
+    <option value="" disabled>{t('Local projects ({count})', {count: sessions.length})}</option>
+    {projectGroups(sessions).map(group => <optgroup key={group.label} label={t(group.label)}>
       {group.items.map(s => {
         const h = s.attributes.handoff
         const when = h?.kind === 'report' ? h.reportedAt : s.attributes.updatedAt
         return <option key={s.thingId} value={s.thingId}>
-          {s.attributes.name || 'Untitled layout'} · {new Date(when).toLocaleString()} · {s.thingId.slice(-6)}
+          {s.attributes.name || t('Untitled layout')} · {new Date(when).toLocaleString(locale())} · {s.thingId.slice(-6)}
         </option>
       })}
     </optgroup>)}

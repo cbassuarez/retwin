@@ -1,10 +1,12 @@
+import { warningText } from '../i18n/guidance'
+import { t as tr } from '../i18n'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { project, type Intrinsics, type Pose } from '../lib/camera'
 import { fieldIntrinsics, fieldViewport, type PrincipalOffset } from '../lib/fieldDisplay'
 import type { IntrinsicsEstimate } from '../lib/intrinsics'
 import { FieldFrames, stableLock, usableSolve } from '../lib/fieldFrames'
 import { screenAngle } from '../lib/gravity'
-import { DEFAULT_CONFIG, intrinsicSigmas, keyWarnings, type BandReport } from '../lib/keying'
+import { DEFAULT_CONFIG, intrinsicSigmas, type BandReport } from '../lib/keying'
 import { stockById, type TapeStock } from '../lib/tape'
 import { GRADE_MAX_RATE, requestMotion, startMotion, takeTurn, type MotionState } from '../lib/gravity'
 import { logSO3, m3, v3, type Mat3, type Vec2, type Vec3 } from '../lib/linalg'
@@ -44,6 +46,7 @@ export interface FieldStatus {
   consistency: number
   settled: number
   flags: string[]
+  remeasure?: (number | undefined)[]
   reason?: string
   ms: number
   survey: SurveyItem[]
@@ -67,6 +70,7 @@ interface Props {
   evidenceKey: string
   blocked: boolean
   calibrated: boolean
+  alignmentPreview?: boolean
   /** The session's tape stock, and a calipered width that overrides its label. */
   stock: TapeStock
   customStock?: TapeStock
@@ -180,7 +184,7 @@ export default function FieldStage(p: Props) {
   }
 
   function loseFrame() {
-    clearFrame('Waiting for a fresh camera image')
+    clearFrame(tr("Waiting for a fresh camera image"))
     post({ type: 'reset' })
   }
 
@@ -228,7 +232,7 @@ export default function FieldStage(p: Props) {
       draw()
       publish()
     }
-    w.onerror = () => clearFrame('Camera processing stopped')
+    w.onerror = () => clearFrame(tr("Camera processing stopped"))
     const hide = () => { if (live && document.hidden) loseFrame() }
     document.addEventListener('visibilitychange', hide)
     const stop = () => { if (live) loseFrame() }
@@ -464,7 +468,7 @@ export default function FieldStage(p: Props) {
       // The encoded first corner rotates with the print. Keep the label above
       // its image bounds and entirely inside the visible camera region.
       const caption = props.current.scene.floorOnly && !t.rejected && t.status === 'surveyed' ? String(t.id)
-        : `Tag ${t.id} · ${t.rejected ? 'not used' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'start tag' : 'measured'}`
+        : `${tr('Tag')} ${t.id} · ${tr(t.rejected ? 'not used' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'start tag' : 'measured')}`
       const width = ctx.measureText(caption).width
       const left = (view.left - view.x0 + 4) / view.sx
       const right = (view.left + view.width - view.x0 - 4) / view.sx
@@ -525,6 +529,7 @@ export default function FieldStage(p: Props) {
         cssPx,
         moving: live && !room && !checkable,
         preview: !checkable || !P.calibrated,
+        alignmentPreview: P.alignmentPreview,
         checkable,
         memo: laneMemo.current,
       })
@@ -584,7 +589,8 @@ export default function FieldStage(p: Props) {
       rmsPx: r.sol?.rmsPx ?? NaN,
       consistency: r.consistency,
       settled: m.settled,
-      flags: keyWarnings(r, props.current.units),
+      flags: r.flags.map((message, index) => warningText(message, r.flagMessages?.[index], r.flagSizes?.[index], props.current.units)),
+      remeasure: r.flags.map((_, index) => r.flagMessages?.[index]?.remeasure),
       reason: r.reason,
       ms: m.ms,
       survey: m.survey,
@@ -606,7 +612,7 @@ export default function FieldStage(p: Props) {
     if (wrapRef.current) ro.observe(wrapRef.current)
     return () => ro.disconnect()
   }, [draw])
-  useEffect(() => { draw() }, [draw, p.lines, p.tolerance, p.units, p.trust])
+  useEffect(() => { draw() }, [draw, p.lines, p.tolerance, p.units, p.trust, p.alignmentPreview])
   // A still photo gets no new frames to refresh its measurement warnings.
   useEffect(() => { if (!live && lastRes.current?.res.flagSizes) publish() }, [live, p.units])
 
@@ -614,7 +620,7 @@ export default function FieldStage(p: Props) {
   const K = kRef.current
   return (
     <div className="absolute inset-0 flex flex-col">
-      <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none" aria-label="Camera view">
+      <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none" aria-label={tr("Camera view")}>
         <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-contain ${live ? '' : 'hidden'}`} />
         <canvas ref={baseRef} className={`absolute inset-0 h-full w-full object-contain ${live ? 'hidden' : ''}`} />
         {!p.blocked && p.showTwin && overlayPose && p.overlayMeshes.length > 0 && (
@@ -622,17 +628,17 @@ export default function FieldStage(p: Props) {
             <TwinOverlay meshes={p.overlayMeshes} pose={overlayPose.pose} K={overlayPose.K} aspect={videoAspect()} opacity={p.twinOpacity} />
           </Suspense>
         )}
-        <canvas ref={overRef} className="absolute inset-0 h-full w-full" onPointerUp={pickPoint} aria-label="Select a white ring to capture a tape check" />
+        <canvas ref={overRef} className="absolute inset-0 h-full w-full" onPointerUp={pickPoint} aria-label={tr("Select a white ring to capture a tape check")} />
         {camError && (
           <div className="plate absolute left-1/2 top-1/2 w-[min(28rem,90%)] -translate-x-1/2 -translate-y-1/2 border-l-[3px] border-l-[var(--bad)] p-3 text-[13px] leading-[19px]">
-            <div className="mb-1 font-semibold">Camera unavailable</div>
-            <div className="text-[var(--stage-text-2)]">{camError}. The camera works only on an HTTPS page, and only if the browser has permission. To align without a camera, select Photo.</div>
+            <div className="mb-1 font-semibold">{tr("Camera unavailable")}</div>
+            <div className="text-[var(--stage-text-2)]">{camError}{tr(". The camera works only on an HTTPS page, and only if the browser has permission. To align without a camera, select Photo.")}</div>
           </div>
         )}
         {needsMotion && live && (
           <div className="plate absolute z-20 bottom-4 left-1/2 w-[min(26rem,92%)] -translate-x-1/2 p-3 text-[13px] leading-[19px]">
-            <div className="mb-1 font-semibold">Use the motion sensors?</div>
-            <div className="mb-2.5 text-[var(--stage-text-2)]">Gravity shows the app which direction is down. With gravity, the app can tell a flat key from its mirror image and find the rotation of a circle. Without gravity, alignment works, but the 95% error is larger.</div>
+            <div className="mb-1 font-semibold">{tr("Use the motion sensors?")}</div>
+            <div className="mb-2.5 text-[var(--stage-text-2)]">{tr("Gravity shows the app which direction is down. With gravity, the app can tell a flat key from its mirror image and find the rotation of a circle. Without gravity, alignment works, but the 95% error is larger.")}</div>
             <div className="flex gap-1.5">
               <Button
                 variant="primary"
@@ -642,20 +648,20 @@ export default function FieldStage(p: Props) {
                   if (!ok) setMotionNote('You did not give motion access. Alignment continues without gravity. To use gravity, reload the page.')
                 }}
               >
-                Use motion sensors
+                {tr("Use motion sensors")}
               </Button>
-              <Button onClick={() => { setNeedsMotion(false); setMotionNote('The app does not use gravity now. To use gravity, reload the page.') }}>Not now</Button>
+              <Button onClick={() => { setNeedsMotion(false); setMotionNote('The app does not use gravity now. To use gravity, reload the page.') }}>{tr("Not now")}</Button>
             </div>
           </div>
         )}
         {motionNote && live && (
           <div className="plate absolute z-20 bottom-4 left-1/2 flex w-[min(26rem,92%)] -translate-x-1/2 items-start gap-2 p-2.5 text-[12.5px] leading-[18px]">
-            <span className="flex-1 text-[var(--stage-text-2)]">{motionNote}</span>
-            <Button size="sm" variant="ghost" ariaLabel="Dismiss" onClick={() => setMotionNote(null)}>OK</Button>
+            <span className="flex-1 text-[var(--stage-text-2)]">{tr(motionNote)}</span>
+            <Button size="sm" variant="ghost" ariaLabel={tr("Dismiss")} onClick={() => setMotionNote(null)}>OK</Button>
           </div>
         )}
         {p.source === 'photo' && !p.photo && (
-          <div className="absolute inset-0 grid place-items-center text-[13px] text-[var(--stage-text-2)]">No photo. Select Photo to choose a photo of the key.</div>
+          <div className="absolute inset-0 grid place-items-center text-[13px] text-[var(--stage-text-2)]">{tr("No photo. Select Photo to choose a photo of the key.")}</div>
         )}
       </div>
       <div className="stage-bar">

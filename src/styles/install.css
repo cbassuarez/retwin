@@ -1,0 +1,134 @@
+/* Quiet invitation on the public page. The browser owns the actual install. */
+.install-action, .new-layout {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin-top: 12px;
+  font-weight: 500;
+  text-align: left;
+  width: fit-content;
+  transition: color var(--dur-fast);
+}
+.install-action svg { width: 19px; height: 19px; flex: none; }
+:is(.install-action,.new-layout):is(:hover,:focus-visible,:active) { color: var(--retwin-citron); }
+.install-error { max-width: 34ch; margin-top: 16px; }
+
+.dlg.install-sheet {
+  width: 440px;
+  border: 0;
+  background: var(--retwin-paper);
+  color: #152e45;
+  font: 400 16px/1.45 'IBM Plex Sans', sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.install-sheet::backdrop { background: #001e46a8; }
+.install-heading {
+  display: grid;
+  grid-template-columns: 64px 1fr 44px;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 12px 24px 24px;
+  color: var(--retwin-paper);
+  background: var(--retwin-blueprint);
+}
+.install-heading img { border-radius: 22%; box-shadow: 0 3px 7px #00236361, 0 0 0 1px #ffffff47; }
+.install-heading h2 { font-size: 25px; font-weight: 500; letter-spacing: -.04em; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+.install-heading button { display:grid; place-items:center; height:44px; align-self: start; margin-top: -10px; }
+.install-heading button:hover { color: var(--retwin-citron); }
+.install-sheet ol { padding: 6px 24px; }
+.install-sheet li { display: grid; grid-template-columns: 24px 1fr; gap: 16px; padding: 16px 0; }
+.install-sheet li svg { color: var(--retwin-blueprint); }
+.install-sheet li + li { border-top: 1px solid #0059bd35; }
+.install-note { padding: 16px 24px; background: #0059bd0e; font-size: 14px; }
+.install-note p + p { margin-top: 8px; }
+@media (max-width: 540px) {
+  .dlg.install-sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px - env(safe-area-inset-top));
+  }
+  .install-heading { padding-left: 20px; gap: 12px; grid-template-columns: 56px 1fr 44px; }
+  .install-heading h2 { font-size: 23px; }
+  .install-sheet ol { padding-inline: 20px; }
+  .install-note { padding: 16px 20px max(22px, env(safe-area-inset-bottom)); }
+}
+
+/* Keep the splash color behind the safe areas. Only the prerendered home
+   is covered while the installed app checks its local project list. */
+@media (display-mode: standalone) and (scripting: enabled) {
+  #root[data-page="home"] > .welcome-home { visibility: hidden; }
+  body:has(.welcome-home, .installed-home) { background: var(--retwin-blueprint); }
+}
+.installed-home {
+  --grid-fade: linear-gradient(to left, transparent, #0059bdd6 14%, #0059bdbd 64%);
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+.installed-home > :is(header, main) { width: 100%; margin: 0 auto; }
+.installed-home > main { flex: 1; display: flex; flex-direction: column; }
+.installed-home :focus-visible { outline-color: currentColor; outline-offset: 3px; }
+.layout-intro { position: relative; display: flex; align-items: center; flex: 1; padding-block: clamp(48px, 10vh, 128px); }
+.layout-copy { width: 52%; overflow-wrap: anywhere; }
+.layout-copy h1 { font-size: clamp(46px, 5.8vw, 84px); margin-bottom: 28px; text-wrap: balance; }
+.layout-copy .lead { max-width: 32ch; text-wrap: pretty; }
+.layout-date { margin-bottom: 16px; font-size: 15px; font-weight: 500; }
+.layout-copy .callout { max-width: 37ch; color: #152e45; }
+.project-art { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+.project-art .about-grid { inset: -50% auto auto -50vw; height: 200%; width: 200vw; mask-image: linear-gradient(90deg, #0001 40%, black 68%); }
+.project-lines { position: absolute; right: 0; top: 50%; width: 44%; transform: translateY(-50%); }
+.layout-list { background: var(--retwin-paper); color: var(--retwin-blueprint); padding: 0 24px; }
+.layout-list h2 { font-size: 21px; padding-block: 20px 12px; font-weight: 500; letter-spacing: -.04em; }
+.layout-list button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid #0059bd42;
+  text-align: left;
+  padding-block: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.layout-list button:is(:hover,:focus-visible,:active) { background: #0059bd0d; outline-offset: -2px; }
+.layout-list small { font-size: 13px; font-weight: 400; }
+.layout-list + .layout-list { margin-top: 14px; }
+.installed-home .mitre { white-space: normal; text-align: center; line-height: 1.05; }
+.installed-home .mitre.launch { padding-inline: 36px 28px; }
+.installed-home .mitre.launch:lang(en) { white-space: nowrap; }
+.installed-home .mitre.import-action { padding: 0 12px; }
+.installed-home .home-art .projected-room { z-index: 1; }
+
+@media (max-width: 760px) {
+  .layout-intro { flex-direction: column; justify-content: center; align-items: stretch; padding: 8px 0 20px; }
+  .layout-copy { width: 100%; }
+  .layout-copy h1 { font-size: clamp(38px, 11vw, 60px); margin-bottom: 18px; }
+  .layout-copy .lead { margin: 0 0 24px; }
+  .installed-home button.mitre.launch { font-size: 14px; }
+  .installed-home .mitre.import-action:not(:lang(en)) { font-size: 13px; gap: 5px; }
+  .layout-date { margin-bottom: 10px; font-size: 14px; }
+  .layout-intro .home-art, .project-art { position: relative; flex: 1; min-height: 188px; max-height: min(48dvh, 97vw); margin: 10px 0 32px; }
+  .layout-intro .home-art svg { left: 50%; top: 50%; width: 100%; height: 100%; }
+  .layout-intro .home-art::after { inset: -40vh -50vw -70vh; background: linear-gradient(#0059bd 21%, transparent 34% 52%, #0059bded 68%); }
+  .project-art { max-height: min(34dvh, 71vw); }
+  .project-art:not(:has(.project-lines)) { min-height: 0; max-height: 0; }
+  .project-art .about-grid { width: 150vw; left: -25vw; top: -36%; height: 200%; mask-image: linear-gradient(transparent, black 36% 55%, transparent 86%); }
+  .project-lines { width: 100%; height: 100%; }
+  .layout-list { padding: 0 16px; }
+  .layout-list button { grid-template-columns: auto 1fr auto; gap: 2px 12px; }
+  .layout-list small { grid-column: 2; }
+  .layout-list button > svg { grid-row: 1 / 3; }
+  .layout-list button > svg:last-child { grid-column: 3; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .layout-intro { flex-direction: row-reverse; align-items: center; padding-block: 16px; }
+  .layout-intro .home-art, .project-art { flex: none; width: 38%; min-height: 190px; margin: 0; }
+  .layout-copy { width: 62%; }
+  .layout-copy h1 { font-size: 38px; }
+}

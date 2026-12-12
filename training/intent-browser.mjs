@@ -83,10 +83,8 @@ try {
   assert.equal(timing.filter(bytes => bytes > 500).length, 1, 'Only one full script transfer')
   console.log('Setup prefetched', distance, 'px before entry. Script transfer sizes', timing)
   await page.getByRole('button', { name: 'Try an example' }).click()
-  await page.getByRole('button', { name: 'Review plan' }).click()
-  const consent = page.locator('.setup-warning input')
-  if (await consent.count()) await consent.check()
-  await page.getByRole('button', { name: 'Save and open' }).click()
+  await page.getByRole('button', { name: 'Open workspace',exact:true }).click()
+  await page.getByRole('button',{name:'Open drawing'}).click()
   const sheet = page.locator('.desk-paper:enabled')
   const sheetResponse = page.waitForResponse(/\/FieldSheet-.*\.js$/)
   await sheet.hover()
@@ -99,7 +97,7 @@ try {
   await page.locator('footer a[href="#files"]').click()
   await page.waitForFunction(() => document.querySelector('#files')?.getBoundingClientRect().top < innerHeight)
   await page.getByRole('button', { name: 'Resume session' }).click()
-  await page.locator('.desk').waitFor()
+  await page.locator('.sp-work').waitFor()
   await page.close()
 
   for (const type of ['js', 'css']) {
@@ -133,14 +131,41 @@ try {
   await cached.waitForTimeout(130)
   assert.deepEqual(await marks(cached), [])
   const response = cached.waitForResponse(setup)
-  for (let i = 0; i < 4; i++) await cached.keyboard.press('Tab')
+  // The header can include language and installation controls.
+  for (let i = 0; i < 10 && !await cached.locator(cta + ':focus').count(); i++) await cached.keyboard.press('Tab')
+  assert.equal(await cached.locator(cta + ':focus-visible').count(), 1)
   assert.ok((await response).fromServiceWorker())
   assert.deepEqual(await marks(cached), ['retwin:preload:focus:setup'])
   await cached.context().setOffline(true)
   await activate(cached)
+  assert.equal(await cached.locator('.start-art').count(), 0, 'Reduced motion opens setup directly')
   await cached.close()
+
+  // Exercise the real ink pass as well as the reduced-motion route above.
+  const motion = await open()
+  await motion.setViewportSize({ width: 390, height: 844 })
+  await motion.emulateMedia({ reducedMotion: 'no-preference' })
+  await motion.evaluate(() => {
+    window.inkPositions = new Set()
+    function observe() {
+      const pass = document.getElementById('retwin-pass')
+      if (pass) window.inkPositions.add(pass.getAttribute('gradientTransform'))
+      if (pass || !window.inkPositions.size) requestAnimationFrame(observe)
+    }
+    observe()
+  })
+  await activate(motion)
+  await motion.waitForFunction(() => window.inkPositions.size > 1)
+  await motion.locator('.start-art').waitFor({ state: 'detached' })
+  assert.equal(await motion.locator('#retwin-pass').count(), 0)
+  assert.equal(await motion.locator('.page-0 .launch').isEnabled(), true)
+  await motion.goBack()
+  await motion.locator(cta).waitFor()
+  await motion.locator('.start-art').waitFor({ state: 'detached' })
+  assert.equal(await motion.locator('.projection-settled').count(), 1)
+  await motion.close()
   assert.deepEqual(errors, [])
-  console.log('Passed negative traces, guide deduplication, failed hints, Save-Data, keyboard and offline activation')
+  console.log('Passed negative traces, guide deduplication, failed hints, Save-Data, keyboard, offline activation and the mobile start transition')
 } finally {
   await browser.close()
 }

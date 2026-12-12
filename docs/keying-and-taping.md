@@ -32,7 +32,7 @@ drawn in.
 3. **Free layout from marks → tape the edge you measured to, and say which.** Lay one tape edge on
    the pencil, chalk or laser mark. Put the tape on the side that is allowed to be covered
    (`keepClear`). The default is tape outside the mark (`edge: 'inner'`).
-4. **Never centre tape on a line by eye.** That adds 1–2 mm per side of placement error, and
+4. **Never center tape on a line by eye.** That adds 1–2 mm per side of placement error, and
    neither edge is then on the mark. `center` exists for tape that is already down that way.
 
 `recommendKey` also warns when:
@@ -43,7 +43,7 @@ drawn in.
 - dark tape is going on a dark surface
 - the roll is unmeasured, so the label tolerance applies
 
-## 2. Inside, centre, outside
+## 2. Inside, center, outside
 
 `TapeShape.edge` says which edge of the tape sits on the nominal outline. The other edge is a tape
 width w away:
@@ -51,11 +51,11 @@ width w away:
 | `edge` | Words in the app | κ | Inner edge at | Outer edge at |
 |---|---|---|---|---|
 | `inner` | Tape outside | 0 | the mark | mark + w |
-| `center` | Centred | −½ | mark − w/2 | mark + w/2 |
+| `center` | Centered | −½ | mark − w/2 | mark + w/2 |
 | `outer` | Tape inside | −1 | mark − w | the mark |
 
 Offsets are along the outward normal. In code this is `EDGE_KAPPA`, and every edge sample carries
-`dw` (κ for the inner edge, κ + 1 for the outer edge). `dw` is how far that edge moves per metre of
+`dw` (κ for the inner edge, κ + 1 for the outer edge). `dw` is how far that edge moves per meter of
 tape-width error, so 0 marks the reference edge.
 
 Polarity follows from the contrast. For tape darker than the wall, going outward the inner edge
@@ -118,7 +118,7 @@ The far edge sits at ref ± w, where w is the roll's real width. A "48 mm" roll 
    The width is the gap between them, with the pose's own scale taken out (below). The data's
    information accumulates over frames, up to a floor (`widthFloor`, 0.15 mm).
 3. **Use.** Far-edge samples are moved to the estimated width before matching.
-4. **Marginalisation.** cov += B σ_ŵ² Bᵀ, where B = ∂pose/∂w is computed numerically (far edges
+4. **Marginalization.** cov += B σ_ŵ² Bᵀ, where B = ∂pose/∂w is computed numerically (far edges
    moved 0.5 mm, pose re-solved). The pose uncertainty therefore includes "the tape may be a bit
    wider or narrower than we think".
 
@@ -147,7 +147,7 @@ The user declares an edge, but the engine checks it every frame (`analyzeBands`,
   tag scale prior. A wrong hypothesis needs an impossible width or scale.
 - **Posterior.** The declared edge has a prior of 0.8. Evidence accumulates over frames with a
   decay of 0.9 and a cap per frame.
-- **Mismatch.** The engine reports a mismatch when, after `edgeVerdictFrames` analysed frames, the
+- **Mismatch.** The engine reports a mismatch when, after `edgeVerdictFrames` analyzed frames, the
   declared edge is below 2 % and another is above 98 %. The result says which (`bands[].best`) and
   a flag tells the user: "set as tape outside the mark, but it looks like tape inside the mark (99 %).
   Change the key edge or re-tape." The app offers the one-tap fix.
@@ -193,17 +193,17 @@ one disagrees with the setting, a flag says so.
 
 ## 5. Lanes: the tape you lay down, at its real width
 
-A layout line is not drawn as a centreline. It is drawn as the **lane** the tape will occupy: the
+A layout line is not drawn as a centerline. It is drawn as the **lane** the tape will occupy: the
 real width of the chosen stock, on the chosen side (`LaneSide`: inside, outside, left, right or
-centred). The line itself is the lane's reference edge.
+centered). The line itself is the lane's reference edge.
 
 | Element | Drawing |
 |---|---|
-| Reference edge (on the line; align the tape edge to it) | Solid, heat-coloured by its 95 % radius against the tolerance (green, yellow, red). Dashed where red: don't tape to it yet |
+| Reference edge (on the line; align the tape edge to it) | Solid, heat-colored by its 95 % radius against the tolerance (green, yellow, red). Dashed where red: don't tape to it yet |
 | Far edge (where the other side of the tape will land) | Dashed and neutral. It depends on the roll, not on the key |
-| Band | Filled in the stock's colour, fainter where the key is less sure |
+| Band | Filled in the stock's color, fainter where the key is less sure |
 | Error corridor | Faint, around the reference edge; its half-width is the 95 % radius |
-| Centred lane | Both edges dashed, plus a thin heat-coloured centreline |
+| Centered lane | Both edges dashed, plus a thin heat-colored centerline |
 | Open lines | End ticks across the band at both ends |
 | Label plate | The line's name, its ±95 % radius, the side and the stock width |
 
@@ -237,7 +237,7 @@ the roll width. Where the reference edge is yellow or red, move closer or add ta
 - floor marking
 - chart tape
 
-Each stock has its width and label, `widthSigma`, `edgeRag`, colour, finish, core and roll size,
+Each stock has its width and label, `widthSigma`, `edgeRag`, color, finish, core and roll size,
 and uses. Labels are nominal: "1 in" gaffer is really 24 mm, and the catalog stores the real
 width.
 
@@ -267,7 +267,7 @@ Where they go:
    enter the measured width.
 3. **Mark the outline** you measured: pencil, chalk or laser.
 4. **Pick the side.** Lay the tape on the side that may be covered. Tracing a feature that must
-   stay clear: tape outside it, inner edge against it. Never centre on the line.
+   stay clear: tape outside it, inner edge against it. Never center on the line.
 5. **Lay the reference edge on the mark.** Work in short runs. Butt the tape against a feature when
    there is one. Press the edge down; leave the far edge alone.
 6. **Tell the app which side** (tape outside / inside). Lock, walk the arc, and watch the edge
@@ -331,7 +331,7 @@ pose error, so 30 trials are about 30 independent samples, not 210.
 A seed tag placed by hand 21 mm, −16 mm and 0.03 rad off, and a new floor tag (id 10), over a
 40-frame arc at 960×720:
 
-| Tag | Views | Centre error | Angle error | σ | Measured side |
+| Tag | Views | Center error | Angle error | σ | Measured side |
 |---|---|---|---|---|---|
 | 0 (seed, wall) | 41 | 0.28 mm | 0.015° | 0.80 mm | 149.95 ± 0.37 mm (printed 150) |
 | 10 (new, floor) | 40 | 1.08 mm | 0.039° | 3.06 mm | 150.07 ± 0.36 mm |

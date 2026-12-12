@@ -1,10 +1,11 @@
+import { t, displayMeasure, locale } from '../../i18n'
 import { Add, Reset, TrashCan } from '../icons'
 import { useState } from 'react'
 import { fieldTolerance, physicalLimit, grade, lineLength, profileLines } from '../../lib/layout'
 import { v3, type Vec3 } from '../../lib/linalg'
 import { centringError, laneSideWords, stockById, type LaneSide } from '../../lib/tape'
 import { formatTape } from '../../lib/units'
-import { LaneSidePicker, TapePreview } from '../TapeStock'
+import { LaneSidePicker, TapePreview, rollColor } from '../TapeStock'
 import { uid } from '../../lib/session'
 import { fromM, toM, type AppCtx } from '../ctx'
 import { Badge, Disclosure, Button, Field, fmtLen, Lamp, NumberInput, Section, Segmented } from '../ui'
@@ -41,14 +42,18 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
 
   return (
     <>
-      <Section title="Tape lines" aside={`${lines.length} lines`}>
+      <Section title={t('Tape lines')} aside={t('{count} lines', { count: lines.length })}>
         <div className="mb-3 flex items-center gap-2.5 text-[12.5px] text-[var(--text-2)]">
           <TapePreview stock={stock} units={units} />
           <span className="min-w-0 flex-1">
-            Each line uses {stock.colorName.toLowerCase()} {stock.family.toLowerCase()} tape <span className="num">{formatTape(tapeW, units)}</span> wide. To change the tape, go to Advanced settings.
+            {t('Each line uses {color} {family} tape {width} wide. To change the tape, go to Advanced settings.', {
+              color: locale().startsWith('en-') && stock.modelId ? rollColor(stock).toLowerCase() : rollColor(stock),
+              family: locale().startsWith('en-') ? stock.family.toLowerCase() : t(stock.family),
+              width: displayMeasure(formatTape(tapeW, units)),
+            })}
           </span>
         </div>
-        {lines.length === 0 && <p className="hint">No lines. Align a twin and cut a floor section, or add a line below.</p>}
+        {lines.length === 0 && <p className="hint">{t('No lines. Align a twin and cut a floor section, or add a line below.')}</p>}
         <ul>
           {lines.map((l) => {
             const st = status?.lines[l.id]
@@ -58,24 +63,24 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
             return (
               <li key={l.id} className="border-t border-[var(--border)] py-2 first:border-t-0">
               <div className="flex items-center gap-2.5">
-                <Lamp state={g ?? 'off'} label={g ? (g === 'ok' ? 'Green, in tolerance' : g === 'warn' ? 'Yellow, near the limit' : 'Red, outside tolerance') : 'Not in view'} />
-                <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : l.id)} title="Choose the tape side for this line">
+                <Lamp state={g ?? 'off'} label={g ? (g === 'ok' ? t('Green, in tolerance') : g === 'warn' ? t('Yellow, near the limit') : t('Red, outside tolerance')) : t('Not in view')} />
+                <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : l.id)} title={t('Choose the tape side for this line')}>
                   <span className="block truncate text-[13px]">{l.label}</span>
                   <span className="block text-[12px] text-[var(--text-3)]">
-                    {l.plane === 'wall' ? 'Wall' : 'Floor'} · <span className="num">{fmtLen(lineLength(l.pts), units, 1)}</span> {units}
-                    {st?.visible ? <> · largest <span className="num">±{fmtLen(st.max, units)} {units}</span></> : ' · not in view'}
-                    {' · '}{side === 'center' ? 'tape centred' : `tape ${side}`}
+                    {l.plane === 'wall' ? t('Wall') : t('Floor')} · <span className="num">{fmtLen(lineLength(l.pts), units, 1)}</span> {units}
+                    {st?.visible ? <> · {t('largest')} <span className="num">±{fmtLen(st.max, units)} {units}</span></> : ' · ' + t('not in view')}
+                    {' · '}{t(`tape ${side === 'center' ? 'centered' : side}`)}
                   </span>
                 </button>
-                <Badge tone="neutral">{SOURCE_LABEL[l.source]}</Badge>
-                <Button size="sm" variant="ghost" ariaLabel={`Delete ${l.label}`} onClick={() => patch((d) => (d.features.layout.properties.lines = d.features.layout.properties.lines.filter((x) => x.id !== l.id)))}>
+                <Badge tone="neutral">{t(SOURCE_LABEL[l.source])}</Badge>
+                <Button size="sm" variant="ghost" ariaLabel={t('Delete {name}', { name: l.label })} onClick={() => patch((d) => (d.features.layout.properties.lines = d.features.layout.properties.lines.filter((x) => x.id !== l.id)))}>
                   <TrashCan />
                 </Button>
               </div>
               {expanded && (
                 <div className="mt-2 space-y-1.5 pl-5">
                   <LaneSidePicker value={side} onChange={(v) => setSide(l.id, v)} closed={isClosed(l.pts)} hasTowards={!!l.lane?.towards} />
-                  <p className="hint">{side === 'center' ? `Centring tape by eye adds about ${centringError(units)} of error on each side. Select a side. Then put the tape edge on the solid line.` : `Put the tape edge on the solid line, with the tape ${laneSideWords(side)}. The dashed line shows where the other edge goes.`}</p>
+                  <p className="hint">{side === 'center' ? t('Centering tape by eye adds about {error} of error on each side. Select a side. Then put the tape edge on the solid line.', { error: displayMeasure(centringError(units)) }) : t('Put the tape edge on the solid line, with the tape {side}. The dashed line shows where the other edge goes.', { side: t(laneSideWords(side)) })}</p>
                 </div>
               )}
               </li>
@@ -84,22 +89,22 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
         </ul>
         <div className="mt-2">
           <Button size="sm" onClick={() => patch((d) => { const have = new Set(d.features.layout.properties.lines.map((x) => x.id)); for (const l of profileLines({ ...profile, scene: ctx.scene })) if (!have.has(l.id)) d.features.layout.properties.lines.push(l) })}>
-            <Reset /> Restore check lines
+            <Reset /> {t('Restore check lines')}
           </Button>
         </div>
       </Section>
 
-      <Disclosure title="Tolerance" aside="Field limits">
+      <Disclosure title={t('Tolerance')} aside={t('Field limits')}>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Green target" unit={units}>
-            <NumberInput ariaLabel="Green tolerance" value={fromM(physicalLimit(tol.green), units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => {
+          <Field label={t('Green target')} unit={units}>
+            <NumberInput ariaLabel={t('Green tolerance')} value={fromM(physicalLimit(tol.green), units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => {
               const t = d.features.key.properties.tolerance
               t.green = physicalLimit(Math.max(0.0002, toM(v, units)))
               t.yellow = Math.max(t.green, t.yellow)
             })} />
           </Field>
-          <Field label="Yellow up to" unit={units}>
-            <NumberInput ariaLabel="Yellow tolerance" value={fromM(tol.yellow, units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => (d.features.key.properties.tolerance.yellow = Math.max(d.features.key.properties.tolerance.green, toM(v, units))))} />
+          <Field label={t('Yellow up to')} unit={units}>
+            <NumberInput ariaLabel={t('Yellow tolerance')} value={fromM(tol.yellow, units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => (d.features.key.properties.tolerance.yellow = Math.max(d.features.key.properties.tolerance.green, toM(v, units))))} />
           </Field>
         </div>
         <div className="ryg mt-3" aria-hidden />
@@ -109,33 +114,32 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
           <span>{fmtLen(tol.yellow, units)} {units}</span>
         </div>
         <p className="hint mt-2">
-          The label shows the estimated 95% alignment error. Green keeps an extra margin so the model’s 99% radius fits the target.
-          Check the floor height and scan dimensions separately.
-          Green is capped at {formatTape(.00635, units)}. Tape checks adjust the estimate (now ×{trust.toFixed(2)}). Pale points are outside tolerance.
-          Tape them from nearer, or put floor tags near them.
+          {t('The label shows the estimated 95% alignment error. Green keeps an extra margin so the model’s 99% radius fits the target. Check the floor height and scan dimensions separately. Green is capped at {limit}. Tape checks adjust the estimate (now ×{factor}). Pale points are outside tolerance. Tape them from nearer, or put floor tags near them.', {
+            limit: displayMeasure(formatTape(.00635, units)), factor: displayMeasure(trust.toFixed(2)),
+          })}
         </p>
       </Disclosure>
 
-      <Disclosure title="Add a floor line" aside="Key axes">
+      <Disclosure title={t('Add a floor line')} aside={t('Key axes')}>
         <div className="grid grid-cols-4 gap-1.5">
-          {([['x1', 'Start x'], ['z1', 'Start z'], ['x2', 'End x'], ['z2', 'End z']] as const).map(([k, label]) => (
+          {([['x1', t('Start x')], ['z1', t('Start z')], ['x2', t('End x')], ['z2', t('End z')]] as const).map(([k, label]) => (
             <Field key={k} label={label}>
               <NumberInput ariaLabel={label} value={fromM(draft[k], units)} digits={units === 'in' ? 3 : 1} step={units === 'in' ? 1 : 10} onChange={(v) => setDraft((s) => ({ ...s, [k]: toM(v, units) }))} />
             </Field>
           ))}
         </div>
-        <p className="hint mt-1">x is the distance to the right of the key centre. z is the distance from the wall into the room. Values are in {units}.</p>
+        <p className="hint mt-1">{t('x is the distance to the right of the key center. z is the distance from the wall into the room. Values are in {units}.', { units })}</p>
         <div className="mt-2">
-          <Button size="sm" onClick={addFloorLine}><Add /> Add line</Button>
+          <Button size="sm" onClick={addFloorLine}><Add /> {t('Add line')}</Button>
         </div>
       </Disclosure>
 
-      <Disclosure title="Units">
+      <Disclosure title={t('Units')}>
         <Segmented<'in' | 'mm'>
-          ariaLabel="Units"
+          ariaLabel={t('Units')}
           value={units}
           onChange={(u) => patch((d) => (d.attributes.units = u))}
-          options={[{ value: 'in', label: 'Inches' }, { value: 'mm', label: 'Millimetres' }]}
+          options={[{ value: 'in', label: t('Inches') }, { value: 'mm', label: t('Millimeters') }]}
         />
       </Disclosure>
     </>

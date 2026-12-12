@@ -1,16 +1,18 @@
-// A 20-unit grid for the navigation and 32 units for the title block.
-// Each moving part sits inside the same bounds at both ends of its travel.
+// The footer shows the same curved wall twice, as a mesh and as a tape path.
+const section = 'M7 21C8 8 48 20 49 7'
+const sheet = 'M6 18 28 7h4l18 9-24 12Z'
+
 const symbols = {
   book: <>
-    <path d="M10 5 2 3v12l8 2 8-2V3l-8 2v12" />
-    <path className="guide-detail" d="m4.5 7 3 .75m-3 2.25 3 .75M12.5 7.75l3-.75m-3 3.75 3-.75" />
+    <path d="M2 5.5 7.5 3l5 2.5L18 3v11.5L12.5 17l-5-2.5L2 17Z" />
+    <path className="guide-detail" d="M7.5 3v11.5l5 2.5V5.5Z" />
   </>,
   files: <>
-    <path d="M2 16V4h6l2 2h7v3" />
-    <path className="guide-detail" d="m2 16 2-7h14.5l-2 7Z" />
+    <path className="guide-detail" d="M14 13v4.5H3.5v-12H8" />
+    <path d="M7 2.5h6l4 4V14H7ZM13 3v4h4M9.5 10.5h5" />
   </>,
   home: <>
-    <path d="m1.5 10 8.5-8 8.5 8M4 8v9h12V8" />
+    <path d="M2 9.5 10 2l8 7.5M4 8v9h12V8" />
     <path className="guide-detail" d="M8 17v-6h4v6" />
   </>,
   layout: <>
@@ -22,24 +24,36 @@ const symbols = {
     <path className="guide-detail" d="M8 12 17 3m-6 0h6v6" />
   </>,
   model: <>
-    <path className="guide-shade" d="m16 16 11-6v12l-11 6Z" />
-    <path className="guide-section" d="m5 10 11-6 11 6-11 6Z" />
-    <path d="M5 10v12l11 6 11-6V10M16 16v12" />
-    <path className="guide-detail" d="m5 10 11-6 11 6-11 6Z" />
+    <path d="M7 37v7m42-21v7" strokeWidth="1" strokeDasharray="1.5 1.5" />
+    <g transform="translate(0 23)" strokeWidth="3">
+      <path d={section} opacity=".22" />
+      <path className="guide-tape" d={section} pathLength="1" />
+    </g>
+    <g className="guide-detail">
+      <path className="guide-tint" d={`${section}v18C48 38 8 26 7 39Z`} />
+      <g strokeWidth="1">
+        {[6, 12].map(y => <path key={y} transform={`translate(0 ${y})`} d={section} />)}
+        <path d="M9 17.2v18m4-19.8v18m5.5-18.6v18M25 14v18m6-18v18m6.5-18.6v18M43 12.7v18m4-19.9v18" />
+      </g>
+    </g>
   </>,
   storage: <>
-    <path className="guide-detail" d="M9 16V4h10l4 4v8M19 4v5h4M12 12h6" />
-    <path d="M9 11H7l-3 8v8h24v-8l-3-8h-2" />
-    <path className="guide-shade" d="M4 19h8l2 2h4l2-2h8v8H4Z" />
+    <path className="guide-plans" d={sheet} transform="translate(0 16)" />
+    <path className="guide-plans" d={sheet} transform="translate(0 8)" />
+    <g className="guide-detail">
+      <path className="guide-plans" d={sheet} />
+      <path className="guide-tint" d={sheet} stroke="none" />
+      <path strokeWidth="1.2" d="m21 21-6-3 14-7 12 6-14 7-2-1M22 14.5l6 3-3 1.5m6-3 4-2" />
+    </g>
   </>,
 }
 
 export function GuideIcon({ name }: { name: keyof typeof symbols }) {
   const footer = name === 'model' || name === 'storage'
   return (
-    <svg className={`guide-icon guide-${name}`} viewBox={footer ? '0 0 32 32' : '0 0 20 20'}
-      width={footer ? 32 : 20} height={footer ? 32 : 20}
-      fill="none" stroke="currentColor" strokeWidth={footer ? 1.55 : 1.4} aria-hidden="true" focusable="false">
+    <svg className={`guide-icon guide-${name}`} viewBox={footer ? '0 0 56 48' : '0 0 20 20'}
+      width={footer ? 56 : 20} height={footer ? 48 : 20}
+      fill="none" stroke="currentColor" strokeWidth={footer ? 1.6 : 1.4} aria-hidden="true" focusable="false">
       {symbols[name]}
     </svg>
   )

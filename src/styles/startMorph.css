@@ -1,0 +1,63 @@
+/* The secondary action on the splash links to About. Session files stay
+   a single click away, including on the narrowest header. */
+.welcome-home nav > input[hidden] { display: none; }
+.welcome-home nav > .callout {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(350px, 86vw);
+  box-shadow: 0 4px 12px #00204d21;
+}
+.welcome-home > header { z-index: 2; }
+.welcome-home nav > .callout[data-tone="bad"] { color: #5c0a12; }
+.welcome-home nav > .callout[data-tone="info"] { color: #0f2f5e; }
+.welcome-home nav > .import-action { white-space: nowrap; }
+.welcome-home .mitre .guide-book { width: 19px; height: 19px; }
+/* Reserve the lamp and icon when a translated legend needs two lines. */
+html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.1;
+  font-size: 14px;
+  padding-inline: 40px 35px;
+}
+html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre.import-action {
+  padding-inline: 12px;
+  gap: 5px;
+}
+@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
+  html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre {
+    font-size: 13px;
+    padding-inline: 37px 31px;
+  }
+}
+@media (max-width: 374px) {
+  .welcome-home > header { gap: 6px; }
+  .welcome-home .dimension { display: none; }
+  .welcome-home nav > .import-action { white-space: normal; text-wrap: balance; line-height: 1.2; }
+}
+@media (max-width: 344px) {
+  .welcome-home nav > .import-action svg { display: none; }
+}
+
+/* Layer order stays the same in both directions. The blueprint supplies
+   the paper and full floor grid. The scan supplies all of the linework. */
+.welcome.start-art { position: fixed; z-index: 4; pointer-events: none; user-select: none; }
+.welcome.printing-home { z-index: 0; }
+.printing-home .projected-room { visibility: hidden; }
+.printing-home .raking-light { display: none; }
+.welcome.printing-setup {
+  background: transparent;
+  z-index: 1;
+  overflow: clip;
+}
+.printing-setup:not(.start-art) { position: relative; }
+.printing-setup .section-drawing, .printing-home .home-art > svg { transform-origin: 0 0; }
+.printing-setup [data-ink="key"] { transform-box: fill-box; transform-origin: center; }
+.printing-setup .page-0 .launch-actions .mitre {
+  mask-image: linear-gradient(18deg, black 46%, transparent 54%);
+  mask-size: 100% 360%;
+  mask-repeat: no-repeat;
+}
+.printing-setup .room-leaders path { stroke-dasharray: 1; }
+.printing-setup .drop-scan { border-color: transparent; }

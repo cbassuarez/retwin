@@ -40,7 +40,13 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     private Uri source, frozenSource;
     private int shownRevision = -1, exporting = -1;
     private Button start, pick, match, confirm, save, retry, reference;
-    private CheckBox useMarks;
+    private CheckBox useMarks, surveyMode;
+    private View surveyActions, spatialActions;
+    private Button primary, previous, next, align, close, reset;
+    private TextView disclosure;
+    private SpatialGuide.Stage stage;
+    private boolean spatialMode, depth;
+    private int gesture=-1;
     private TextView marksSetup;
     private AimReticle reticle;
     private FieldCanvas.Projection touched;
@@ -48,9 +54,8 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     private FloorRenderer.Action captureAction;
     private AlertDialog measurement, approval;
     private final PendingReport report = new PendingReport();
-    private static final String UNSAVED = "Save before exiting. Unsaved readings are held in memory and will be lost if you exit or Android closes this app.";
     private TextView reportNotice;
-    private TextView summary, status;
+    private TextView summary, status, sourceWarning;
     private FieldPlan plan;
     private Session session;
     private boolean active, live, installing, requested, checking;
@@ -67,6 +72,10 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         surface.setEGLContextClientVersion(2);
         surface.setRenderer(renderer);
         surface.setOnTouchListener((v, event) -> {
+            if (spatialMode && stage==SpatialGuide.Stage.PLACE) {
+                position(event);
+                return true;
+            }
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 downX = event.getX();
                 downY = event.getY();
@@ -95,29 +104,44 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         surface.onPause();
         LinearLayout field = column();
         field.setBackgroundColor(0xe610151a);
-        status = text(field, "Move slowly over the floor.", 16, Color.WHITE);
-        text(field, "AR preview · Verify dimensions on site. Save before exit or readings will be lost.", 13, 0xffcbd4e0);
+        status = text(field, FieldText.MOVE_SLOWLY.text(), 16, Color.WHITE);
+        disclosure=text(field, "", 13, 0xffcbd4e0);
+        LinearLayout direct = new LinearLayout(this);
+        spatialActions=direct;
+        direct.setGravity(Gravity.CENTER_VERTICAL);
+        field.addView(direct);
+        previous=action(direct, FieldText.PREVIOUS.text(), ()->guide(-1));
+        align=action(direct,FieldText.ALIGN_WALL.text(),()->{
+            int revision=shownRevision;
+            surface.queueEvent(()->renderer.align(revision));
+        });
+        primary=action(direct, FieldText.PLACE_HERE.text(), ()->guide(0));
+        primary.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1.65f));
+        primary.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff0059bd));
+        primary.setTextColor(Color.WHITE);
+        next=action(direct, FieldText.NEXT.text(), ()->guide(1));
         LinearLayout actions = new LinearLayout(this);
+        surveyActions=actions;
         field.addView(actions);
-        reference = action(actions, FloorRenderer.Action.CENTRE.label, () -> {
+        reference = action(actions, FloorRenderer.Action.CENTRE.label.text(), () -> {
             FloorRenderer.Action target = captureAction;
             int revision = shownRevision;
             surface.queueEvent(() -> renderer.choose(revision, target));
         });
-        match = action(actions, "Find shared walls", () -> {
+        match = action(actions, FieldText.FIND_WALLS.text(), () -> {
             int revision = shownRevision;
             surface.queueEvent(() -> renderer.match(revision));
         });
-        confirm = action(actions, "Confirm position", this::askToConfirm);
-        save = action(actions, "Return field report", () -> {
+        confirm = action(actions, FieldText.CONFIRM_POSITION.text(), this::askToConfirm);
+        save = action(actions, FieldText.RETURN_REPORT.text(), () -> {
             int revision = shownRevision;
             surface.queueEvent(() -> renderer.report(revision));
         });
         save.setVisibility(View.GONE);
         LinearLayout extra = new LinearLayout(this);
         field.addView(extra);
-        action(extra, "Reset", () -> surface.queueEvent(renderer::reset));
-        action(extra, "Close camera", this::closeCamera);
+        reset=action(extra, FieldText.RESET.text(), () -> surface.queueEvent(renderer::reset));
+        close=action(extra, FieldText.CLOSE_CAMERA.text(), this::closeCamera);
         controls = field;
         controls.setVisibility(View.GONE);
         root.addView(field, new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
@@ -132,38 +156,63 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         LinearLayout.LayoutParams markLayout = new LinearLayout.LayoutParams(dp(44), dp(44));
         markLayout.setMargins(dp(6), dp(10), dp(6), dp(10));
         panel.addView(mark, markLayout);
-        text(panel, "Place a plan", 32, 0xff17212b);
-        text(panel, "On the computer, select Export for phone. Open the .plan.retwin.json file here.", 17, 0xff48525f);
-        summary = text(panel, "Please wait for the layout tools.", 16, 0xff154a99);
+        text(panel, FieldText.PLACE_IN_ROOM.text(), 32, 0xff17212b);
+        text(panel, FieldText.START_INTRO.text(), 17, 0xff48525f);
+        summary = text(panel, FieldText.LOADING_TOOLS.text(), 16, 0xff154a99);
+        sourceWarning = text(panel, "", 16, 0xff8c4200);
+        sourceWarning.setVisibility(View.GONE);
         reportNotice = text(panel, "", 17, 0xff9b281c);
         reportNotice.setVisibility(View.GONE);
-        retry = action(panel, "Save previous report again", this::chooseDestination);
+        retry = action(panel, FieldText.RESAVE_REPORT.text(), this::chooseDestination);
         retry.setVisibility(View.GONE);
-        pick = action(panel, "Open plan", () -> startActivityForResult(
+        pick = action(panel, FieldText.OPEN_PLAN.text(), () -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
+        start = action(panel, FieldText.START_CAMERA.text(), () -> protectReadings(false));
+        start.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff0059bd));
+        start.setTextColor(Color.WHITE);
+        text(panel, FieldText.FULL_SIZE_PREVIEW.text(), 16, 0xff48525f);
+        LinearLayout advanced=column();
+        Button options=action(panel, FieldText.ADVANCED_CHECKS.text(), () -> {
+            boolean expand=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(expand ? View.VISIBLE : View.GONE);
+            if (!expand) surveyMode.setChecked(false);
+        });
+        panel.addView(advanced);
+        advanced.setVisibility(View.GONE);
+        surveyMode=new CheckBox(this);
+        surveyMode.setText(FieldText.MANUAL_POSITION.text());
+        surveyMode.setMinHeight(dp(48));
+        advanced.addView(surveyMode);
         useMarks = new CheckBox(this);
-        useMarks.setText("Use two marks");
+        useMarks.setText(FieldText.USE_TWO_MARKS.text());
         useMarks.setTextSize(16);
         useMarks.setTextColor(0xff17212b);
         useMarks.setMinHeight(dp(48));
         useMarks.setVisibility(View.GONE);
-        panel.addView(useMarks);
-        marksSetup = text(panel, "", 16, 0xff154a99);
+        advanced.addView(useMarks);
+        marksSetup = text(advanced, "", 16, 0xff154a99);
         marksSetup.setVisibility(View.GONE);
-        start = action(panel, "Start camera", () -> protectReadings(false));
         pick.setEnabled(false);
         start.setEnabled(false);
-        TextView quickGuide = text(panel, "Aim at the floor where the centre of the plan belongs. Hold still and set the centre. Then aim along the plan’s right axis (+X). A span of 2 m or more helps. Check the guides before confirming.", 16, 0xff48525f);
-        TextView wallGuide = text(panel, "For the same room, show the walls from several positions. Select Find shared walls after you set the floor.", 16, 0xff48525f);
+        TextView quickGuide = text(advanced, FieldText.MANUAL_HELP.text(), 16, 0xff48525f);
+        TextView wallGuide = text(advanced, FieldText.WALL_HELP.text(), 16, 0xff48525f);
+        surveyMode.setOnCheckedChangeListener((view,checked)->{
+            if (!checked) useMarks.setChecked(false);
+            options.setText(checked ? FieldText.ADVANCED_CHECKS_ON.text() : FieldText.ADVANCED_CHECKS.text());
+            start.setText(checked ? FieldText.START_MEASURED.text() : FieldText.START_CAMERA.text());
+        });
         useMarks.setOnCheckedChangeListener((view, checked) -> {
+            if (checked) surveyMode.setChecked(true);
             marksSetup.setVisibility(checked ? View.VISIBLE : View.GONE);
             quickGuide.setVisibility(checked ? View.GONE : View.VISIBLE);
             wallGuide.setVisibility(checked ? View.GONE : View.VISIBLE);
         });
-        text(panel, "The solid line marks the guide. The shaded tape follows the width and side in the plan. Verify positions with independent marks.", 16, 0xff48525f);
-        text(panel, "Tap white points to record misses. A miss over the plan target or 6.35 mm stops guidance. A pause, reset or loss of tracking ends the placement and keeps a report ready to save. " + UNSAVED, 16, 0xff48525f);
+        text(advanced, FieldText.GUIDE_HELP.text(), 16, 0xff48525f);
+        text(advanced, FieldText.CHECKS_HELP.text() + " " + FieldText.UNSAVED_WARNING.text(), 16, 0xff48525f);
         TextView notice = text(panel, "", 14, 0xff48525f);
-        notice.setText(Html.fromHtml("Retwin uses <a href=\"https://play.google.com/store/apps/details?id=com.google.ar.core\">Google Play Services for AR</a> (ARCore). The <a href=\"https://policies.google.com/privacy\">Google Privacy Policy</a> applies to data that Google collects and processes.", Html.FROM_HTML_MODE_LEGACY));
+        notice.setText(Html.fromHtml(FieldText.GOOGLE_NOTICE.format(
+            "<a href=\"https://play.google.com/store/apps/details?id=com.google.ar.core\">",
+            "<a href=\"https://policies.google.com/privacy\">", "</a>"), Html.FROM_HTML_MODE_LEGACY));
         notice.setMovementMethod(LinkMovementMethod.getInstance());
         intro = scroll;
         root.addView(scroll);
@@ -185,13 +234,19 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 try {
                     String script = read(getAssets().open("registration.js"));
                     view.evaluateJavascript(script + "\n;['planBinding','recommend','nativeLanes','nativeReport'].every(k=>typeof RetwinRegistration[k]==='function')", value -> {
-                        if (!"true".equals(value)) { summary.setText("The layout tools did not start."); return; }
+                        if (!"true".equals(value)) { summary.setText(FieldText.TOOLS_FAILED.text()); return; }
                         pick.setEnabled(true);
-                        summary.setText("Choose a plan with floor lines.");
-                        if (Intent.ACTION_VIEW.equals(getIntent().getAction())) openFile(getIntent().getData());
+                        summary.setText(FieldText.CHOOSE_PLAN.text());
+                        Intent intent=getIntent();
+                        if (Intent.ACTION_VIEW.equals(intent.getAction())) openFile(intent.getData());
+                        else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+                            Object stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                            if (stream instanceof Uri) openFile((Uri)stream);
+                            else failedImport();
+                        }
                     });
                 } catch (IOException ex) {
-                    summary.setText("The layout tools are absent. Reinstall Retwin.");
+                    summary.setText(FieldText.TOOLS_MISSING.text());
                 }
             }
         });
@@ -216,7 +271,9 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         int request = ++fileGeneration;
         plan = null;
         source = null;
-        summary.setText("Check plan…");
+        sourceWarning.setVisibility(View.GONE);
+        summary.setText(FieldText.CHECK_PLAN.text());
+        surveyMode.setChecked(false);
         useMarks.setChecked(false);
         useMarks.setVisibility(View.GONE);
         start.setEnabled(false);
@@ -241,8 +298,16 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                                             useMarks.setVisibility(View.VISIBLE);
                                         }
                                         source = uri;
-                                        summary.setText(incoming.name + " · " + incoming.guides.size() + " tape lines");
+                                        summary.setText(incoming.name);
+                                        if (!incoming.reviewNote.isEmpty()) {
+                                            sourceWarning.setText(FieldText.SCAN_NOTE.format(incoming.reviewNote));
+                                            sourceWarning.setVisibility(View.VISIBLE);
+                                        }
                                         start.setEnabled(true);
+                                        // Only a fully validated import may request the camera.
+                                        // Keep permission, AR availability and unsaved report guards.
+                                        if (!isFinishing() && !report.pending() && !surveyMode.isChecked())
+                                            protectReadings(false);
                                     });
                                 } catch (Exception ex) {
                                     runOnUiThread(() -> { if (!isDestroyed() && request == fileGeneration) failedImport(); });
@@ -257,7 +322,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     }
 
     private void failedImport() {
-        summary.setText("Cannot open that file. Export a new plan with floor lines under 8 MB.");
+        summary.setText(FieldText.INVALID_PLAN.text());
         plan = null;
         start.setEnabled(false);
     }
@@ -308,12 +373,12 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         if (!live || !renderer.current(revision) || approval != null) return;
         FieldPlan snapshot = plan;
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle("Check " + snapshot.name)
-            .setMessage("Is this the actual floor? Check the position and direction against independent marks. " +
-                (snapshot.diamonds.isEmpty() ? "" : "Use the centre of each amber diamond. ") +
-                "AR gives no accuracy grade.")
-            .setNegativeButton("Go back", null)
-            .setPositiveButton("I checked both", (d, which) -> {
+            .setTitle(FieldText.CHECK_NAME.format(snapshot.name))
+            .setMessage(FieldText.CONFIRM_FLOOR.text() + " " +
+                (snapshot.diamonds.isEmpty() ? "" : FieldText.AMBER_DIAMONDS.text() + " ") +
+                FieldText.AR_UNGRADED.text())
+            .setNegativeButton(FieldText.BACK.text(), null)
+            .setPositiveButton(FieldText.BOTH_CHECKED.text(), (d, which) -> {
                 if (live && plan == snapshot && renderer.current(revision))
                     surface.queueEvent(() -> renderer.confirm(revision));
             }).create();
@@ -329,16 +394,84 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             if (!fresh && cover.getVisibility() != View.VISIBLE) {
                 dismissInputs();
                 cover.setVisibility(View.VISIBLE);
-                status.setText("No fresh camera image. Check tracking and place the plan again.");
+                status.setText(FieldText.STALE_FRAME.text());
                 reference.setEnabled(false);
                 confirm.setEnabled(false);
                 match.setEnabled(false);
                 save.setEnabled(false);
+                primary.setEnabled(false);
+                align.setEnabled(false);
+                previous.setEnabled(false);
+                next.setEnabled(false);
             }
             if (fresh && renderer.current(shownRevision)) cover.setVisibility(View.GONE);
             controls.postDelayed(this, 75);
         }
     };
+
+    private void position(MotionEvent e) {
+        int action=e.getActionMasked();
+        if (action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL ||
+                action==MotionEvent.ACTION_POINTER_UP || e.getPointerCount()>2) {
+            int captured=gesture;
+            gesture=-1;
+            surface.queueEvent(()->renderer.release(captured));
+            return;
+        }
+        boolean begin=action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN;
+        if (!begin && action!=MotionEvent.ACTION_MOVE) return;
+        FieldCanvas.Projection p=renderer.projection();
+        if (p==null || !renderer.current(p.revision) || p.revision!=shownRevision ||
+            android.os.SystemClock.uptimeMillis()-p.at>150) return;
+        if (begin) gesture=shownRevision;
+        if (gesture!=shownRevision) return;
+        boolean two=e.getPointerCount()==2;
+        float x=e.getX(), y=e.getY(), x2=two ? e.getX(1) : x, y2=two ? e.getY(1) : y;
+        surface.queueEvent(()->renderer.drag(p,begin,x,y,two,x2,y2));
+    }
+
+    private void guide(int step) {
+        int revision=shownRevision;
+        SpatialGuide.Stage current=stage;
+        if (live && spatialMode && current!=null && renderer.current(revision))
+            surface.queueEvent(()->renderer.guide(revision,current,step));
+    }
+
+    @Override public void spatial(int revision,String prompt,SpatialGuide.Stage current,
+                                  boolean ready,boolean hasPrevious,boolean hasNext,boolean canAlign) {
+        runOnUiThread(()->{
+            if (!live || !spatialMode || renderer.revision()!=revision) return;
+            if (stage!=current && current!=SpatialGuide.Stage.FIND)
+                controls.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            stage=current;
+            shownRevision=revision;
+            boolean placing=stage==SpatialGuide.Stage.PLACE;
+            boolean finding=stage==SpatialGuide.Stage.FIND;
+            boolean inspecting=stage==SpatialGuide.Stage.CHECK;
+            if (finding) gesture=-1;
+            status.setText(prompt);
+            cover.setVisibility(renderer.current(revision) ? View.GONE : View.VISIBLE);
+            reticle.setVisibility(finding || inspecting ? View.VISIBLE : View.GONE);
+            reticle.setActivated(false);
+            reticle.invalidate();
+            spatialActions.setVisibility(finding ? View.GONE : View.VISIBLE);
+            align.setVisibility(placing && canAlign ? View.VISIBLE : View.GONE);
+            align.setEnabled(placing && canAlign);
+            close.setText(inspecting ? FieldText.FINISH.text() : FieldText.CLOSE_CAMERA.text());
+            reset.setText(placing || finding ? FieldText.RESET.text() : FieldText.PLACE_AGAIN.text());
+            primary.setText(placing ? FieldText.PLACE_HERE.text() : inspecting ? FieldText.BACK_TO_TAPE.text() : FieldText.CHECK_TAPE.text());
+            primary.setEnabled(ready);
+            primary.setAlpha(ready ? 1f : .55f);
+            disclosure.setText(!plan.reviewNote.isEmpty() ? FieldText.VERIFY_SOURCE.text() :
+                inspecting ? FieldText.VISUAL_ONLY.text() :
+                placing || finding ? FieldText.FULL_SCALE.text() : FieldText.CHECK_REAL_MARKS.text());
+            boolean step=!placing && (hasPrevious || hasNext);
+            previous.setVisibility(step ? View.VISIBLE : View.GONE);
+            previous.setEnabled(ready && hasPrevious);
+            next.setVisibility(step ? View.VISIBLE : View.GONE);
+            next.setEnabled(ready && hasNext);
+        });
+    }
 
     @Override public void status(int revision, String message, boolean canMatch, boolean canConfirm, boolean confirmed,
                                  FloorRenderer.Action action, boolean ready) {
@@ -358,7 +491,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             reference.setVisibility(action == null ? View.GONE : View.VISIBLE);
             reference.setEnabled(ready);
             captureAction = action;
-            if (action != null) reference.setText(action.label);
+            if (action != null) reference.setText(action.label.text());
             match.setVisibility(canMatch && !canConfirm ? View.VISIBLE : View.GONE);
             confirm.setVisibility(canConfirm ? View.VISIBLE : View.GONE);
             save.setVisibility(confirmed ? View.VISIBLE : View.GONE);
@@ -379,11 +512,11 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             FieldPlan snapshot = plan;
             EditText input = new EditText(this);
             input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            input.setHint("Miss in mm");
+            input.setHint(FieldText.MISS_MM.text());
             AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(plan.captions.get(guide) + " · Point " + (index + 1))
-                .setMessage("Guide " + plan.ids.get(guide) + ". Measure the distance to an independent mark. This observation has no accuracy grade.")
-                .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Record", null).create();
+                .setTitle(FieldText.POINT_TITLE.format(plan.captions.get(guide), index + 1))
+                .setMessage(FieldText.CHECK_INSTRUCTION.format(plan.ids.get(guide)))
+                .setView(input).setNegativeButton(FieldText.CANCEL.text(), null).setPositiveButton(FieldText.RECORD.text(), null).create();
             measurement = dialog;
             dialog.setOnDismissListener(d -> { if (measurement == dialog) measurement = null; });
             dialog.show();
@@ -395,9 +528,9 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                     if (!Double.isFinite(mm) || mm < 0 || mm > 1e6) throw new NumberFormatException();
                     if (live && plan == snapshot && renderer.current(revision) && exporting == -1)
                         surface.queueEvent(() -> renderer.record(revision, guide, index, mm));
-                    else notice("Point expired. Check tracking again.");
+                    else notice(FieldText.POINT_EXPIRED.text());
                     dialog.dismiss();
-                } catch (NumberFormatException e) { input.setError("Enter a non-negative distance in mm."); }
+                } catch (NumberFormatException e) { input.setError(FieldText.INVALID_READING.text()); }
             });
         });
     }
@@ -421,7 +554,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
 
     private void showReport(FieldPlan snapshot, String label, String message) {
         frozenSource = source;
-        reportNotice.setText(message + " " + UNSAVED);
+        reportNotice.setText(message + " " + FieldText.UNSAVED_WARNING.text());
         reportNotice.setVisibility(View.VISIBLE);
         retry.setText(label + " · " + snapshot.name + " · " + snapshot.revision.substring(0,8));
         retry.setVisibility(View.VISIBLE);
@@ -444,10 +577,10 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                     String file = readReport(snapshot, value);
                     if (!renderer.current(revision) || !report.prepare(null, file)) return;
                     closeCamera();
-                    showReport(snapshot, "Save previous report again", "Ungraded report ready to save.");
+                    showReport(snapshot, FieldText.RESAVE_REPORT.text(), FieldText.REPORT_READY.text());
                     chooseDestination();
                 } catch (Exception e) {
-                    notice("Cannot create the report. Check the plan and position.");
+                    notice(FieldText.REPORT_FAILED.text());
                 }
             });
         });
@@ -472,7 +605,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 try {
                     if (report.prepare(snapshot, readReport(snapshot.plan, value)) && active) chooseDestination();
                 } catch (Exception ex) {
-                    notice("The report is still held in memory. Try saving again before exiting.");
+                    notice(FieldText.REPORT_MEMORY.text());
                 }
             });
             return;
@@ -483,7 +616,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
                 .putExtra(Intent.EXTRA_TITLE, "Retwin-android.report.retwin.json"), SAVE_REPORT);
-        } catch (Exception e) { notice("This device cannot open the file picker."); }
+        } catch (Exception e) { notice(FieldText.FILE_PICKER_FAILED.text()); }
     }
 
     @Override protected void onActivityResult(int id, int result, Intent data) {
@@ -492,9 +625,9 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         if (id == SAVE_REPORT && report.file() != null) {
             String snapshot = report.file();
             Uri uri = data == null ? null : data.getData();
-            if (result != RESULT_OK || uri == null) { notice("Report unsaved. Try again before exiting."); return; }
+            if (result != RESULT_OK || uri == null) { notice(FieldText.REPORT_UNSAVED.text()); return; }
             if (!"content".equals(uri.getScheme()) || uri.equals(frozenSource)) {
-                notice("Choose a new file for the report.");
+                notice(FieldText.NEW_REPORT_FILE.text());
                 return;
             }
             retry.setEnabled(false);
@@ -506,14 +639,14 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                     out.write(snapshot.getBytes(StandardCharsets.UTF_8));
                 } catch (Exception e) {
                     runOnUiThread(this::finishSaving);
-                    notice("The report did not save. Check available storage.");
+                    notice(FieldText.REPORT_STORAGE.text());
                     return;
                 }
                 runOnUiThread(() -> {
                     if (report.saved(snapshot)) hideReport();
                     finishSaving();
                 });
-                notice("Report saved. On the computer, select Import session.");
+                notice(FieldText.REPORT_SAVED.text());
             });
         }
     }
@@ -540,15 +673,15 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             return;
         }
         if (!retry.isEnabled()) {
-            notice("Wait for the report to finish saving.");
+            notice(FieldText.WAIT_SAVE.text());
             return;
         }
         new AlertDialog.Builder(this)
-            .setTitle(exit ? "Exit with an unsaved report?" : "Start over with an unsaved report?")
-            .setMessage(UNSAVED)
-            .setNegativeButton("Cancel", null)
-            .setNeutralButton("Save", (dialog,which) -> chooseDestination())
-            .setPositiveButton(exit ? "Discard and exit" : "Discard and restart", (dialog,which) -> {
+            .setTitle(exit ? FieldText.UNSAVED_EXIT.text() : FieldText.UNSAVED_RESTART.text())
+            .setMessage(FieldText.UNSAVED_WARNING.text())
+            .setNegativeButton(FieldText.CANCEL.text(), null)
+            .setNeutralButton(FieldText.SAVE.text(), (dialog,which) -> chooseDestination())
+            .setPositiveButton(exit ? FieldText.DISCARD_EXIT.text() : FieldText.DISCARD_RESTART.text(), (dialog,which) -> {
                 report.discard();
                 hideReport();
                 if (exit) finish();
@@ -560,7 +693,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         super.onRequestPermissionsResult(request, names, grants);
         if (request != CAMERA) return;
         if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) installAndOpen();
-        else error("Allow camera access in Settings to use the AR preview.");
+        else error(FieldText.ALLOW_CAMERA.text());
     }
 
     @Override protected void onResume() {
@@ -579,7 +712,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             checking = false;
             if (!requested || !active || isDestroyed()) return;
             if (!availability.isSupported()) {
-                error(availability.isUnknown() ? "Cannot check AR support. Try again." : "This device does not support ARCore.");
+                error(availability.isUnknown() ? FieldText.AR_CHECK_FAILED.text() : FieldText.NO_ARCORE.text());
                 return;
             }
             try {
@@ -596,9 +729,11 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 Config config = new Config(session);
                 config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
                 config.setFocusMode(Config.FocusMode.AUTO);
+                depth=session.isDepthModeSupported(Config.DepthMode.RAW_DEPTH_ONLY);
+                if (depth) config.setDepthMode(Config.DepthMode.RAW_DEPTH_ONLY);
                 session.configure(config);
                 resumeCamera();
-            } catch (Exception e) { error("Check Google Play Services for AR and camera permission. Try again."); }
+            } catch (Exception e) { error(FieldText.ARCORE_ERROR.text()); }
         }));
     }
 
@@ -609,13 +744,26 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             intro.setVisibility(View.GONE);
             controls.setVisibility(View.VISIBLE);
             boolean measured = useMarks.isChecked() && plan.marks != null;
-            renderer.open(session, plan, measured);
-            status(renderer.revision(), "Move slowly over the floor.", false, false, false,
+            spatialMode=!surveyMode.isChecked() && !measured;
+            stage=null;
+            touched=null;
+            gesture=-1;
+            surveyActions.setVisibility(spatialMode ? View.GONE : View.VISIBLE);
+            spatialActions.setVisibility(View.GONE);
+            reset.setText(FieldText.RESET.text());
+            close.setText(FieldText.CLOSE_CAMERA.text());
+            disclosure.setText(plan.reviewNote.isEmpty() ? FieldText.SAVE_FIRST.text() :
+                FieldText.VERIFY_AND_SAVE.text());
+            boolean animate=android.os.Build.VERSION.SDK_INT>=26 && android.animation.ValueAnimator.areAnimatorsEnabled();
+            renderer.open(session,plan,measured,spatialMode,depth,animate);
+            if (spatialMode) spatial(renderer.revision(),FieldText.LOOK_AROUND.text(),
+                SpatialGuide.Stage.FIND,false,false,false,false);
+            else status(renderer.revision(), FieldText.MOVE_SLOWLY.text(), false, false, false,
                 measured ? FloorRenderer.Action.MARK_A : FloorRenderer.Action.CENTRE, false);
             surface.onResume();
             controls.post(guard);
             surface.setKeepScreenOn(true);
-        } catch (Exception e) { error("The camera is unavailable. Close other camera apps and try again."); }
+        } catch (Exception e) { error(FieldText.CAMERA_UNAVAILABLE.text()); }
     }
 
     private void pauseCamera() {
@@ -634,7 +782,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         if (report.hold(snapshot)) {
             requested = installing = false;
             showLobby();
-            showReport(snapshot.plan, snapshot.stopsGuidance() ? "Save stopped report" : "Save field report", snapshot.explanation());
+            showReport(snapshot.plan, snapshot.stopsGuidance() ? FieldText.SAVE_STOPPED.text() : FieldText.SAVE_FIELD_REPORT.text(), snapshot.explanation());
         }
     }
 

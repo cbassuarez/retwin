@@ -4,13 +4,24 @@ The [never events and stop rules](never-events.md) apply to each workflow and re
 
 ## Current acceptance target
 
+**Phone LiDAR** · A person with a phone scan should be able to tell which edges are usable, identify a scale or shape conflict and check the result before putting tape down. Preserve a direct route to camera preview. The [capture tests and field protocol](phone-lidar.md) separate repeatability, source accuracy and placement accuracy. Physical acceptance is open.
+
 A first-time operator can take a plan to another room, place it at full scale and return independent measurements linked to the correct revision. The room may share no fixtures with the source. Wrong or ambiguous matches must lead to a new observation or an explicit placement choice. Verification of a design, acceptance of a placement and the measured tape result are separate decisions.
 
 The [registration guide](registration.md) covers reproducible model, browser and native bridge checks. Software tests cover handoff, recovery and exclusion of stale checks. Real device tracking, installation and a timed trial against independently surveyed marks remain open. Keep the [commercial proposal](field-service.md) in free preview during these trials.
 
+### Current field measurement criteria
+
+The [field check](../src/lib/checks.ts) applies to independent measurements from the current job, setup, placement, calibration and check series. A pass covers only the locations checked. Corrections to the source and ungraded AR observations cannot earn a pass.
+
+- Check every guide. On each surface, cover both outer fifths of each axis spanning at least 400 mm. Use at least five distinct floor locations if the plan includes floor work, otherwise five wall locations.
+- Retwin [groups readings](../src/lib/session.ts) in the order recorded. Each location stays anchored at its first mark. A reading less than 100 mm from an anchor in 3D joins the first matching group, even across guides. At least 90% of locations must have every reading within its own original displayed 95% radius.
+- At least one calibrated reading must qualify as green under both the original and current settings. It must be on the floor for floor work.
+- **Every measured miss**, regardless of grade, must be within the tightest of the limit at capture, the current limit and 6.35 mm (¼ in). A wide predicted radius or a later zero cannot erase a miss.
+
 ## Original shared-wall trial
 
-**Goal.** Someone who has never used retwin is in the shop with an iPhone (Safari) and the in-app guide. In under 30 minutes they key the MBA cave twin to the taped 84 in bezel and tape the cave footprint on the floor. Every line the app shows as green must be within ¼ in of where the twin puts it, as checked with a tape measure. This particular trial covers a shared bezel.
+The original goal was for a first-time operator using an iPhone (Safari) and the in-app guide to key the MBA cave twin to the taped 84 in bezel and tape the cave footprint in under 30 minutes. That trial specified a maximum error of ¼ in on green lines. The current field criteria above apply to every measured miss, including in a repeat of this trial.
 
 A criterion counts only when its check has run and passed. "Looks right" does not count.
 
@@ -34,7 +45,7 @@ Status:
 - [ ] Taped key coverage must stay between 90% and 98% for each edge. The [latest paired test](never-events.md#calibration-release-check) missed the upper bound on the exact inner edge. Keep this open. The wrong-edge alarm has its own test.
 - [x] A printed tag's depth is right: median 0.68%, 95th percentile 2.1% for a 150 mm tag at 2.4–4.4 m seen obliquely. The closed-form estimate used before was 6.2% / 28% and made the band analysis misname the MBA's taped edge in 7 of 16 frames. (`pose.test.ts`)
 - [x] Focal length is right in portrait and landscape. One stored field of view is defined across the long side. (`camera.test.ts`)
-- [~] Shop test: 5 or more held-out tape checks, at least 90% inside the predicted radius, every green line ≤ ¼ in. ([shop-test.md](shop-test.md))
+- [~] The [shop test](shop-test.md) requires a physical trial against the [current field measurement criteria](#current-field-measurement-criteria). Keep this open until the independent readings and stability results are recorded and reviewed.
 - [x] Simulated 5-minute walk with an unknown camera: no frame says *locked* with green lines that are wrong. (`keying.soak.test.ts`, section E)
 - [~] With the phone held still, line jitter is under 1 mm at the label. Lines are still green after 5 minutes of walking.
 - [~] While the phone turns faster than 2.5°/s (gyro, or the camera's own pose without a gyro), lines go grey and ungraded: a rolling shutter moves them more than the error model covers. Simulated; the real readout is checked in the shop.
@@ -153,6 +164,6 @@ LIMIT cases are beyond the engine's prior for one frame: before the calibration 
 
 **Full suite, final run:** 17 files, 104 tests, all passing.
 
-**Real scans** (local only). Both cave scans use proper rotations with the room in front. The gallery scan lacks room-side evidence. The new surface checks rejected an opposite-wall false match on scan 2. The two estimates of the height from the floor to the bezel centre are 58.82 in and 60.43 in. Check with a plumb measurement at the installation. See the [model card](model-card.md).
+**Real scans** (local only). Both cave scans use proper rotations with the room in front. The gallery scan lacks room-side evidence. Surface checks rejected an opposite-wall false match on scan 2. The automatic floor-to-center estimates are 1487.73 and 1503.29 mm. Measure this height plumb on the cave side. The [model card](model-card.md) also records an earlier experiment with a known diameter.
 
 **Not checkable here**: WebKit (no Playwright build installed, none downloaded), a real iPhone's rolling-shutter readout and gyro noise, and everything marked [~]. See [shop-test.md](shop-test.md).

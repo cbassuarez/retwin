@@ -4,13 +4,13 @@ import * as m from 'framer-motion/m'
 import { useReducedMotion } from './motion'
 
 type Action = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'title' | 'onClick'>
-type Props = { children: ReactNode } & ({ href: string } | (Action & { secondary?: boolean }))
+type Props = { children: ReactNode; secondary?: boolean } & ({ href: string } | Action)
 
 const follow = { stiffness: 1050, damping: 36, mass: 0.25 }
 
-/** A fixed ceramic face. Only the mask over the second Blender exposure moves. */
+/** A fixed ceramic face with separate Blender exposures for the LED states. */
 export function Mitre({ children, ...action }: Props) {
-  const secondary = 'secondary' in action && action.secondary
+  const secondary = action.secondary
   const still = useReducedMotion()
   const x = useSpring(50, follow)
   const y = useSpring(50, follow)
@@ -31,10 +31,22 @@ export function Mitre({ children, ...action }: Props) {
     }
   }
 
+  // Touch browsers can defer :active until release. Light the cap on
+  // contact and let the browser cancel the contact when a scroll starts.
+  function endContact(e: PointerEvent<HTMLElement>) {
+    if (e.isPrimary) e.currentTarget.removeAttribute('data-touch')
+  }
+
   const surface = {
     className: secondary ? 'mitre import-action' : 'mitre launch',
     onPointerEnter: aim,
-    onPointerDown: aim,
+    onPointerDown(e: PointerEvent<HTMLElement>) {
+      aim(e)
+      if (e.isPrimary && e.pointerType === 'touch') e.currentTarget.setAttribute('data-touch', '')
+    },
+    onPointerUp: endContact,
+    onPointerCancel: endContact,
+    onLostPointerCapture: endContact,
     onPointerMove: aim,
     onFocus(e: React.FocusEvent<HTMLElement>) {
       if (e.currentTarget.matches(':focus-visible')) {

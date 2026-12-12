@@ -420,36 +420,62 @@ export function massSideOf(m: Pick<MeshSamples, 'P' | 'A'>, center: Vec3, normal
 }
 
 /**
- * The twin's own floor, from up-facing surface area in key coordinates: the lowest level holding
- * at least 40% of the largest level's area, refined to the area-weighted mean height within 3 cm.
+ * The twin's own floor, from horizontal surface area in key coordinates. Find the lowest
+ * band holding at least 40% of the strongest level's area, then refine its center.
  * Returns key-frame y (m; negative = below the key centre) or null when there is too little floor.
  * Inputs are surfels: positions P, normals N (sign ignored) and areas A.
  */
 export function floorLevel(P: ArrayLike<number>, N: ArrayLike<number>, A: ArrayLike<number>, opts: { below?: number; minArea?: number } = {}): { y: number; area: number } | null {
   const below = opts.below ?? -0.3, minArea = opts.minArea ?? 0.3
-  const bins = new Map<number, number>()
-  const ys: number[] = [], as: number[] = []
+  const rows: number[] = []
+  const height = (i: number) => P[rows[i] * 3 + 1]
   for (let i = 0; i < A.length; i++) {
-    const y = P[i * 3 + 1]
-    if (y >= below || Math.abs(N[i * 3 + 1]) < 0.9 || !(A[i] > 0)) continue
-    const b = Math.round(y * 100)
-    bins.set(b, (bins.get(b) ?? 0) + A[i])
-    ys.push(y); as.push(A[i])
+    const y = P[i * 3 + 1], up = Math.abs(N[i * 3 + 1])
+    if (Number.isFinite(y) && y < below && Number.isFinite(up) && up >= .9 &&
+        Number.isFinite(A[i]) && A[i] > 0) rows.push(i)
   }
-  if (!ys.length) return null
-  // 5 cm windows centred on each 1 cm bin.
-  const win = new Map<number, number>()
-  for (const b of bins.keys()) {
-    let s = 0
-    for (let k = -2; k <= 2; k++) s += bins.get(b + k) ?? 0
-    win.set(b, s)
+  if (!rows.length) return null
+  rows.sort((i, j) => P[i * 3 + 1] - P[j * 3 + 1])
+
+  // Slide a 5 cm window over the actual heights. Both ends advance only
+  // once through the data. Rounding heights to absolute bins made the
+  // result depend on the coordinate origin, even for identical geometry.
+  // Two rounded coordinates can straddle an inclusive boundary by a
+  // fraction of a micron at room scale. Keep this guard independent of
+  // distant outliers, and do not relax the area or normal thresholds.
+  const rounding = P instanceof Float32Array ? 1e-6 : 1e-12
+  const radius = .025 + rounding
+  const support = new Float64Array(rows.length)
+  let lo = 0, hi = 0, mass = 0, peak = 0
+  for (let i = 0; i < rows.length; i++) {
+    const y = height(i)
+    while (lo < i && y - height(lo) > radius) mass -= A[rows[lo++]]
+    while (hi < rows.length && height(hi) - y <= radius) mass += A[rows[hi++]]
+    support[i] = mass
+    peak = Math.max(peak, mass)
   }
-  const max = Math.max(...win.values())
-  if (max < minArea) return null
-  const y0 = Math.min(...[...win.entries()].filter(([, s]) => s >= 0.4 * max).map(([b]) => b)) / 100
-  let sy = 0, sa = 0
-  for (let i = 0; i < ys.length; i++) if (Math.abs(ys[i] - y0) <= 0.03) { sy += ys[i] * as[i]; sa += as[i] }
-  return sa >= minArea ? { y: sy / sa, area: sa } : null
+  if (!Number.isFinite(peak) || peak < minArea) return null
+
+  // The first crossing often lies on the low fringe of a noisy floor.
+  // Find the strongest support in that band, stopping at the next gap.
+  const threshold = .4 * peak
+  let best = support.findIndex(s => s >= threshold)
+  for (let i = best + 1; i < rows.length; i++) {
+    if (support[i] < threshold || height(i) - height(i - 1) > radius) break
+    if (support[i] > support[best]) best = i
+  }
+  // Center the final 3 cm trim on the area median of the window. A single
+  // low sample can otherwise move the cutoff even if its area is tiny.
+  let middle = best, remaining = support[best] / 2
+  while (middle > 0 && height(best) - height(middle - 1) <= radius) middle--
+  while (middle < rows.length - 1 && (remaining -= A[rows[middle]]) > 0) middle++
+  const center = height(middle)
+  let delta = 0, area = 0
+  for (const i of rows) {
+    const d = P[i * 3 + 1] - center
+    if (Math.abs(d) <= .03 + rounding) { delta += d * A[i]; area += A[i] }
+  }
+  return area >= minArea && Number.isFinite(area) && Number.isFinite(delta) ? { y: center + delta / area, area } : null
 }
 
 /** floorLevel for a flat triangle soup (9 floats per triangle, key coordinates). */
@@ -466,7 +492,9 @@ export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; m
     P[i * 3] = (a[0] + b[0] + c[0]) / 3; P[i * 3 + 1] = (a[1] + b[1] + c[1]) / 3; P[i * 3 + 2] = (a[2] + b[2] + c[2]) / 3
   }
   const level = floorLevel(P, N, A, opts)
-  if (!level || opts?.below != null) return level
+  if (!level) return level
+  // The search ceiling selects the floor. It must not suppress the
+  // variation check for wall references, which always supply a ceiling.
   // Independent of triangulation density. Show physical height variation,
   // not a confidence interval for the estimated floor.
   const near: number[] = []

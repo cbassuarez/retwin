@@ -1,5 +1,5 @@
-import { floorContours } from './footprint'
-import { type Vec3, v3 } from './linalg'
+import { floorContours, sourceLevel } from './footprint'
+import type { Vec3 } from './linalg'
 import type { Placement } from './preparation'
 
 export interface CutProbe {
@@ -11,16 +11,26 @@ export interface CutProbe {
   delta: number
 }
 
+// Rim frames carry an already scaled spread. A wall retains its raw file
+// endpoints and spread. Its vertical axis stays upright through scaling.
+export function floorVariation(choice: Placement) {
+  return choice.wallFit && choice.wallFloorSpread != null
+    ? choice.wallFloorSpread * Math.abs(choice.toKey[5])
+    : choice.keyFit?.floorSpread ?? 0
+}
+
 /** A deliberate change in height, not a confidence interval for the floor. */
 export function floorProbe(choice: Placement, section: { cut: number; sourceHeight?: number }) {
-  const { wallFit, keyFit, toKey } = choice
-  // The source wall's foot is below its own datum. The shop height may have
-  // changed after this transform was created and must not shift the test cut.
-  const floor = wallFit
-    ? v3.dot(wallFit.start, [toKey[4], toKey[5], toKey[6]]) + toKey[7]
-    : section.sourceHeight != null ? -section.sourceHeight : keyFit?.floorY
-  const halfSpread = (keyFit?.floorSpread ?? 0) / 2
+  const floor = sourceLevel({ ...choice, section }, choice.contours[0]?.[0]?.[1])
+  const halfSpread = floorVariation(choice) / 2
   return { floor, cut: section.cut, delta: Math.max(10, Math.ceil(halfSpread * 1000)) / 1000 }
+}
+
+/** Intersect in the original frame, then project onto the destination floor. */
+export function recutSource(choice: Placement, section: { cut: number; sourceHeight?: number },
+  shopY: number, triangles: (toKey: number[]) => Float32Array) {
+  const { floor } = floorProbe(choice, section)
+  return floor == null ? [] : floorContours(triangles(choice.toKey), floor, shopY, section.cut)
 }
 
 const tolerance = .00635

@@ -136,6 +136,14 @@ export interface BandReport {
   sizeCheck?: 'ok' | 'off-nominal' | 'off-twin' | 'no-scale'
 }
 
+// Dynamic warnings keep their display arguments separate from field notes and shape names.
+// Worker messages remain serializable and retain the original English diagnostic in flags.
+export interface KeyWarning {
+  template: string
+  values: Record<string, string | number>
+  remeasure?: number
+}
+
 export interface KeyResult {
   ok: boolean
   sol: Solution | null
@@ -148,6 +156,7 @@ export interface KeyResult {
   flipRatio: number
   usedGravity: boolean
   flags: string[]
+  flagMessages?: Record<number, KeyWarning>
   /** Unrounded measurements in metres, keyed by the warning's position. */
   flagSizes?: Record<number, { measured: number; declared?: number }>
   /** Reason when not ok. */
@@ -312,6 +321,12 @@ export class KeyTracker {
     const K = this.K
     const flags: string[] = []
     let flagSizes: KeyResult['flagSizes']
+    let flagMessages: KeyResult['flagMessages']
+    function warn(template: string, values: KeyWarning['values'], remeasure?: number) {
+      flagMessages ??= {}
+      flagMessages[flags.length] = { template, values, remeasure }
+      flags.push(template.replace(/\{(\w+)\}/g, (_, key) => String(values[key])))
+    }
     const known = new Map(this.scene.tags.map((t) => [t.id, t]))
     // A round key has no clocking edge. With gravity available, approximate wall
     // tags provide a starting pose only. Fitting their guessed centres as four
@@ -435,18 +450,22 @@ export class KeyTracker {
       const sh = this.shapeById.get(b.shapeId)
       const name = sh?.label ?? b.shapeId
       if (b.mismatch) {
-        flags.push(`${name}: the setting is ${edgeWords(b.declared)}, but the camera sees ${edgeWords(b.best)} (${(b.accumulated[b.best] * 100).toFixed(0)}%). Change the key edge setting, or tape the key again.`)
+        warn('{name}: the setting is {declared}, but the camera sees {seen} ({pct}%). Change the key edge setting, or tape the key again.',
+          { name, declared: edgeWords(b.declared), seen: edgeWords(b.best), pct: (b.accumulated[b.best] * 100).toFixed(0) })
       }
       const declaredContrast = sh?.contrast ?? 'darker'
       if (b.style === 'taped' && b.contrastSeen !== 'unknown' && b.contrastSeen !== declaredContrast) {
-        flags.push(`${name}: the tape is ${b.contrastSeen} than the surface, not ${declaredContrast}. Change the contrast setting.`)
+        warn('{name}: the tape is {seen} than the surface, not {declared}. Change the contrast setting.',
+          { name, seen: b.contrastSeen, declared: declaredContrast })
       }
       if (b.sizeCheck === 'off-nominal' || b.sizeCheck === 'off-twin') {
         if (b.measuredSize != null) {
           flagSizes ??= {}
           flagSizes[flags.length] = { measured: b.measuredSize, declared: b.sizeCheck === 'off-twin' ? sh?.twinSize : sh?.size }
         }
-        flags.push(`${name} differs from the ${b.sizeCheck === 'off-twin' ? 'twin' : 'design size'}. Check the key size and the print scale of the tags.`)
+        warn(b.sizeCheck === 'off-twin'
+          ? '{name} differs from the twin. Check the key size and the print scale of the tags.'
+          : '{name} differs from the design size. Check the key size and the print scale of the tags.', { name })
       }
     }
 
@@ -466,7 +485,7 @@ export class KeyTracker {
         pointObs = tagObs.filter((t) => !rejected.has(t.id)).flatMap((t) => t.obs)
         const s = refinePose([...pointObs, ...edgeObs, ...gravityObs], K, sol.pose)
         if (s) sol = s
-        for (const id of rejected) flags.push(`Tag ${id} does not agree with the key (more than 4σ). The app does not use this tag. If the tag moved, measure it again.`)
+        for (const id of rejected) warn('Tag {id} does not agree with the key (more than 4σ). The app does not use this tag. If the tag moved, measure it again.', { id }, id)
       }
     }
 
@@ -538,12 +557,12 @@ export class KeyTracker {
         if (chk?.off) {
           flagSizes ??= {}
           flagSizes[flags.length] = { measured: chk.measured, declared: chk.declared }
-          flags.push(`Tag ${d.id} is the wrong size. Check the print scale.`)
+          warn('Tag {id} is the wrong size. Check the print scale.', { id: d.id })
         }
       }
       this.lastObs = [...pointObs, ...edgeObs, ...gravityObs]
     } else this.lastObs = []
-    return { ok: true, sol, tags: tagsOut, edges: edgeReports, consistency, flipRatio, usedGravity: !!gravityDown, flags, flagSizes, bands }
+    return { ok: true, sol, tags: tagsOut, edges: edgeReports, consistency, flipRatio, usedGravity: !!gravityDown, flags, flagSizes, flagMessages, bands }
   }
 
   private keyShapes() {
@@ -1188,7 +1207,7 @@ function shapeSignature(s: TapeShape) {
 
 /** Plain words for which edge is on the mark (UI and flags). */
 export function edgeWords(e: EdgeRef) {
-  return e === 'inner' ? 'tape outside the mark' : e === 'outer' ? 'tape inside the mark' : 'tape centred on the mark'
+  return e === 'inner' ? 'tape outside the mark' : e === 'outer' ? 'tape inside the mark' : 'tape centered on the mark'
 }
 
 function accPosterior(acc: Record<EdgeRef, number>, declared: EdgeRef, priorDeclared = 0.8): Record<EdgeRef, number> {

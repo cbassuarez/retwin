@@ -1,0 +1,18 @@
+.field-license {
+  display: grid;
+  gap: 10px;
+  padding-block: 16px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.field-license strong { color: var(--text); font-weight: 600; }
+.field-license .badge { margin-inline-start: 8px; }
+.field-license-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.field-license form { display: grid; gap: 8px; }
+.field-license .field-input { display: block; margin-top: 4px; }
+.field-license .btn { min-height: 42px; justify-self: start; text-decoration: none; }
+.field-license .btn[aria-expanded="true"] { color: var(--accent-strong); border-color: var(--accent); }
+.field-license [role="status"] { color: var(--accent-strong); }
+.field-license [role="status"]:empty, .field-license-actions span:empty { display: none; }
+.sec > .field-license { padding-block: 0; }

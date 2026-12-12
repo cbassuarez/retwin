@@ -1,3 +1,4 @@
+import { t, formatNumber, displayMeasure } from '../i18n'
 // Manual fallback for keying a twin: when the feature finder cannot see the rim (no texture, an
 // unusual feature, heavy clutter), the user taps points on the rim in a 3D view of the scan and a
 // least-squares circle is fitted through them. Same fit as the automatic path (fitCircle3D), so the
@@ -162,7 +163,11 @@ export function ScanPicker({
   let problem = ''
   if (onWall && pts.length === 2) {
     try { span = wallDatum(pts[0], pts[1], 0, units).span }
-    catch (e) { problem = (e as Error).message }
+    catch (e) {
+      const message = (e as Error).message
+      const distance = message.match(/\d+(?:\.\d+)? (?:mm|in)/)?.[0]
+      problem = distance ? t(message.replace(distance, '{distance}'), { distance: displayMeasure(distance) }) : t(message)
+    }
   }
   const sizeOff = fit && expectedDiameter ? (fit.radius * 2 - expectedDiameter) / expectedDiameter : null
   const spreadOk = fit ? fit.coverageDeg >= 120 : false
@@ -171,44 +176,43 @@ export function ScanPicker({
     <Dialog labelledBy="picker-title" className="modal modal-wide" onClose={onClose}>
       <>
         <div className="modal-head">
-          <h2 id="picker-title" className="text-[15px] font-semibold">{onWall ? 'Select a wall on' : 'Select rim points on'} {name}</h2>
-          <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><Close /></Button>
+          <h2 id="picker-title" className="text-[15px] font-semibold">{t(onWall ? 'Select a wall on {name}' : 'Select rim points on {name}', {name})}</h2>
+          <Button size="sm" variant="ghost" ariaLabel={t('Close')} onClick={onClose}><Close /></Button>
         </div>
         <div className="picker-body">
           <div className="picker-view" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-            <canvas ref={canvasRef} className="block h-full w-full" aria-label="Scan view. Drag to turn the view. Scroll to zoom. Tap to add a point." />
+            <canvas ref={canvasRef} className="block h-full w-full" aria-label={t('Scan view. Drag to turn the view. Scroll to zoom. Tap to add a point.')} />
           </div>
           <div className="picker-side">
             {onWall ? <>
-              <p className="hint">Face the wall from inside the scan. Select two points where the wall meets the floor, from left to right. Drag to turn. Pinch or scroll to zoom.</p>
-              <strong>{pts.length === 0 ? 'Select the left point' : pts.length === 1 ? 'Select the right point' : 'Check the span'}</strong>
+              <p className="hint">{t('Face the wall from inside the scan. Select two points where the wall meets the floor, from left to right. Drag to turn. Pinch or scroll to zoom.')}</p>
+              <strong>{pts.length === 0 ? t('Select the left point') : pts.length === 1 ? t('Select the right point') : t('Check the span')}</strong>
               {problem && <div className="callout">{problem}</div>}
               {span != null && <>
                 <p className="num text-lg">{fmtLen(span, units)} {units}</p>
-                <p className="hint">Compare this distance with a known dimension. The app puts the midpoint directly below the square centre. It keeps the scan scale.</p>
+                <p className="hint">{t('Compare this distance with a known dimension. The app puts the midpoint directly below the square center. It keeps the scan scale.')}</p>
               </>}
             </> : <>
             <p className="hint">
-              Tap 4 or more points around all of the rim. Put each point on the edge that the tape edge touches. Drag to turn the view.
-              Scroll or pinch to zoom. The app fits a circle by least squares, as the automatic search does.
+              {t('Tap 4 or more points around all of the rim. Put each point on the edge that the tape edge touches. Drag to turn the view. Scroll or pinch to zoom. The app fits a circle by least squares, as the automatic search does.')}
             </p>
             <dl className="picker-readout">
-              <dt>Points</dt><dd className="num">{pts.length}</dd>
-              <dt>Diameter</dt><dd className="num">{fit ? `${fmtLen(fit.radius * 2, units, 2)} ${units}` : '—'}</dd>
-              {sizeOff !== null && <><dt>Difference from profile</dt><dd className="num">{(sizeOff * 100).toFixed(1)}%</dd></>}
-              <dt>Residual</dt><dd className="num">{fit ? `${fmtLen(fit.rms, units, units === 'in' ? 2 : 1)} ${units}` : '—'}</dd>
-              <dt>Spread</dt><dd className="num">{fit ? `${fit.coverageDeg.toFixed(0)}°` : '—'}</dd>
+              <dt>{t('Points')}</dt><dd className="num">{pts.length}</dd>
+              <dt>{t('Diameter')}</dt><dd className="num">{fit ? `${fmtLen(fit.radius * 2, units, 2)} ${units}` : '—'}</dd>
+              {sizeOff !== null && <><dt>{t('Difference from profile')}</dt><dd className="num">{formatNumber(sizeOff * 100, 1)}%</dd></>}
+              <dt>{t('Residual')}</dt><dd className="num">{fit ? `${fmtLen(fit.rms, units, units === 'in' ? 2 : 1)} ${units}` : '—'}</dd>
+              <dt>{t('Spread')}</dt><dd className="num">{fit ? `${fit.coverageDeg.toFixed(0)}°` : '—'}</dd>
             </dl>
-            {fit && !spreadOk && <div className="callout">The points are on only one part of the rim. To find the centre accurately, add points on the other side.</div>}
-            {sizeOff !== null && Math.abs(sizeOff) > 0.03 && <div className="callout">The fitted size is {(Math.abs(sizeOff) * 100).toFixed(1)}% different from the profile. Make sure that all points are on the same edge.</div>}
+            {fit && !spreadOk && <div className="callout">{t('The points are on only one part of the rim. To find the center accurately, add points on the other side.')}</div>}
+            {sizeOff !== null && Math.abs(sizeOff) > 0.03 && <div className="callout">{t('The fitted size is {error}% different from the profile. Make sure that all points are on the same edge.', {error: formatNumber(Math.abs(sizeOff) * 100, 1)})}</div>}
             </>}
             <div className="mt-auto flex flex-wrap gap-1.5">
-              <Button size="sm" onClick={() => setPts((p) => p.slice(0, -1))} disabled={!pts.length}><Undo /> Undo</Button>
-              <Button size="sm" variant="ghost" onClick={() => setPts([])}>Clear</Button>
+              <Button size="sm" onClick={() => setPts((p) => p.slice(0, -1))} disabled={!pts.length}><Undo /> {t('Undo')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setPts([])}>{t('Clear')}</Button>
               <span className="flex-1" />
-              {onWall ? <Button size="sm" variant="primary" disabled={span == null} onClick={() => onWall(pts[0], pts[1])}>Use wall and cut</Button> :
-              <Button size="sm" variant="primary" disabled={!ready} onClick={() => fit && onPick(fit, pts)} title={ready ? undefined : 'Select 4 or more points around the rim'}>
-                <Checkmark /> Align to this circle
+              {onWall ? <Button size="sm" variant="primary" disabled={span == null} onClick={() => onWall(pts[0], pts[1])}>{t('Use wall and cut')}</Button> :
+              <Button size="sm" variant="primary" disabled={!ready} onClick={() => fit && onPick(fit, pts)} title={ready ? undefined : t('Select 4 or more points around the rim')}>
+                <Checkmark /> {t('Align to this circle')}
               </Button>}
             </div>
           </div>

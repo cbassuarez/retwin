@@ -14,15 +14,16 @@ import javax.microedition.khronos.opengles.GL10;
 /** All placement state and anchor access belongs to the GL thread. */
 final class FloorRenderer implements GLSurfaceView.Renderer {
     enum Action {
-        CENTRE("Set centre"), DIRECTION("Set direction"), ADJUST("Change direction"),
-        MARK_A("Set A"), MARK_B("Set B"), AGAIN_A("Check A"), AGAIN_B("Check B"), RETAKE("Redo marks");
-        final String label;
-        Action(String label) { this.label = label; }
+        CENTRE(FieldText.SET_CENTER), DIRECTION(FieldText.SET_DIRECTION), ADJUST(FieldText.CHANGE_DIRECTION),
+        MARK_A(FieldText.SET_A), MARK_B(FieldText.SET_B), AGAIN_A(FieldText.CHECK_A), AGAIN_B(FieldText.CHECK_B), RETAKE(FieldText.REDO_MARKS);
+        final FieldText label;
+        Action(FieldText label) { this.label = label; }
     }
 
     interface Callbacks {
         void status(int revision, String message, boolean canMatch, boolean canConfirm, boolean confirmed,
                     Action action, boolean ready);
+        void spatial(int revision, String prompt, SpatialGuide.Stage stage, boolean ready, boolean previous, boolean next, boolean align);
         void infer(int generation, String walls);
         void measure(int revision, int guide, int index);
         void export(int revision, String observation);
@@ -36,8 +37,10 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     private Session session;
     private FieldPlan plan;
     private TwoMarks marks;
+    private SpatialGuide spatial;
     private float[] secondA;
     private FieldCanvas canvas;
+    private FloorGrid grid;
     private final FloorAim aim = new FloorAim();
     private Anchor provisional, origin, direction;
     private Plane floor;
@@ -58,10 +61,12 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
 
     FloorRenderer(Callbacks ui) { this.ui = ui; }
 
-    void open(Session next, FieldPlan layout, boolean useMarks) {
+    void open(Session next, FieldPlan layout, boolean useMarks, boolean quick, boolean depth, boolean animate) {
         TwoMarks selected = useMarks ? layout.marks : null;
         if (session != next || plan != layout || marks != selected) reset();
         marks = selected;
+        spatial = quick && selected==null ? new SpatialGuide(layout,depth) : null;
+        if (spatial!=null) spatial.animate=animate;
         clock.restart();
         session = next;
         plan = layout;
@@ -82,6 +87,8 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     private void releasePlacement() {
+        if (grid!=null) grid.clear();
+        if (spatial!=null) spatial.reset();
         state.lost();
         clock.invalidate();
         renderedRevision = -1;
@@ -96,17 +103,49 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
         instruction = "";
     }
 
+    void drag(FieldCanvas.Projection frame, boolean begin, float x, float y, boolean two, float x2, float y2) {
+        if (spatial==null || !current(frame.revision) || !clock.steady(SystemClock.elapsedRealtime()) ||
+            SystemClock.uptimeMillis()-frame.at>180) return;
+        if (begin) spatial.release();
+        float[] placement=spatial.drag(begin,frame.hit(x,y,true),two ? frame.hit(x2,y2,true) : null,two);
+        // Keep one revision during a gesture. No delayed confirmation may
+        // carry across the release, which proposes the final transform.
+        if (Alignment.upright(placement)) state.placement=placement;
+    }
+
+    void release(int revision) {
+        if (spatial==null || !spatial.dragging || revision!=state.revision()) return;
+        spatial.release();
+        state.propose(state.placement,0);
+    }
+
+    void align(int revision) {
+        if (spatial==null || !current(revision) || !clock.steady(SystemClock.elapsedRealtime())) return;
+        float[] proposal=spatial.align();
+        if (Alignment.upright(proposal)) state.propose(proposal,0);
+    }
+
+    void guide(int revision, SpatialGuide.Stage expected, int step) {
+        if (spatial==null || !current(revision) || spatial.stage!=expected ||
+            !clock.steady(SystemClock.elapsedRealtime()) || state.placement==null) return;
+        if (spatial.advance(expected,step)) state.propose(state.placement,0);
+    }
+
     void tap(FieldCanvas.Projection frame, float x, float y, float radius) {
+        if (spatial!=null) {
+            if (current(frame.revision) && spatial.select(frame.hit(x,y,false))) state.propose(state.placement,0);
+            return;
+        }
         if (!current(frame.revision) || !state.confirmed || state.waiting) return;
         int[] vertex = FieldCanvas.nearest(plan, frame, new float[]{x,y}, radius);
-        if (vertex == null) ui.notice("Move closer and tap one distinct white floor point.");
+        if (vertex == null) ui.notice(FieldText.APPROACH_POINT.text());
         else ui.measure(state.revision(), vertex[0], vertex[1]);
     }
 
     void record(int revision, int guide, int index, double missMm) {
         if (!current(revision) || !state.record(revision, plan, guide, index, missMm, canvas.worldPose())) {
             if (state.interrupted() != null) reset();
-            ui.notice("The point expired. Check the position again.");
+            ui.notice(FieldText.EXPIRED_CHECK.text());
             return;
         }
         if (state.stopped() != null) reset();
@@ -116,11 +155,11 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
         if (!current(revision) || origin == null || floor == null || floor.getTrackingState() != TrackingState.TRACKING ||
                 (direction != null && direction.getTrackingState() != TrackingState.TRACKING) ||
                 origin.getTrackingState() != TrackingState.TRACKING) {
-            ui.notice("Check the position again.");
+            ui.notice(FieldText.CHECK_POSITION.text());
             return;
         }
         try { ui.export(revision, state.report(revision, canvas.worldPose())); }
-        catch (JSONException ex) { ui.notice("Confirm the position again."); }
+        catch (JSONException ex) { ui.notice(FieldText.RECONFIRM_POSITION.text()); }
     }
 
     void confirm(int revision) {
@@ -133,43 +172,44 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             long now = SystemClock.elapsedRealtime();
             JSONObject observations = survey.observations(now);
             if (observations.getJSONArray("walls").length() < 3) {
-                ui.notice("Walk sideways to show three walls, or set the direction by hand.");
+                ui.notice(FieldText.SHOW_WALLS.text());
                 return;
             }
             releaseDirection();
             clearAim();
             ui.infer(state.request(now), observations.toString());
         } catch (JSONException e) {
-            ui.notice("Check the walls again.");
+            ui.notice(FieldText.RECHECK_WALLS.text());
         }
     }
 
     void answer(int request, JSONObject candidate) {
         long now = SystemClock.elapsedRealtime();
         if (!fresh() || !state.accept(request, now)) return;
-        if (!survey.current(now)) {
-            ui.notice("The wall views expired. Show the walls again.");
+        if (!survey.current(now) || survey.expanded()) {
+            ui.notice(FieldText.EXPIRED_WALLS.text());
             return;
         }
         if (candidate != null && "match".equals(candidate.optString("state")) && candidate.optInt("count") >= 3) {
             state.propose(FieldPlan.placement(candidate.optDouble("x"), candidate.optDouble("z"), candidate.optDouble("angle")),
                 candidate.optInt("count"));
             if (state.placement != null) {
-                instruction = candidate.optInt("count") + " shared corners. Check the position and direction against independent marks.";
+                instruction = FieldText.SHARED_CORNERS.format(candidate.optInt("count"));
                 return;
             }
         }
-        ui.notice(candidate == null ? "No result. Set the direction by hand." : candidate.optString("reason", "Check the walls again."));
+        ui.notice(candidate == null ? FieldText.NO_MATCH.text() : FieldText.registrationReason(candidate.optString("reason", FieldText.RECHECK_WALLS.text())));
     }
 
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
         try {
             reset();
             canvas = new FieldCanvas();
+            grid = new FloorGrid();
             rotation = -1;
         } catch (RuntimeException ex) {
             canvas = null;
-            message("This device cannot draw the camera image.");
+            message(FieldText.NO_CAMERA_IMAGE.text());
         }
     }
 
@@ -197,13 +237,18 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             Frame frame = session.update();
             long now = SystemClock.elapsedRealtime();
             if (!clock.advance(frame.getTimestamp(), now)) {
-                loss("No fresh camera image. Hold still.");
+                loss(FieldText.NO_FRAME.text());
                 return;
             }
             canvas.camera(frame);
             Camera camera = frame.getCamera();
             if (camera.getTrackingState() != TrackingState.TRACKING) {
-                loss("Tracking unavailable. Move slowly over a textured floor.");
+                loss(switch (camera.getTrackingFailureReason()) {
+                    case EXCESSIVE_MOTION -> FieldText.SLOW_DOWN.text();
+                    case INSUFFICIENT_LIGHT -> FieldText.MORE_LIGHT.text();
+                    case INSUFFICIENT_FEATURES -> FieldText.SHOW_TEXTURE.text();
+                    default -> FieldText.KNOWN_CORNER.text();
+                });
                 return;
             }
             if (floor != null) floor = activePlane(floor);
@@ -213,53 +258,105 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
                     !floor.isPoseInPolygon(origin.getPose()) ||
                     raisedSurface(camera.getPose().ty(), origin.getPose().ty()) ||
                     Math.abs(floor.getCenterPose().ty() - origin.getPose().ty()) > .02f)) {
-                loss("Floor alignment lost. Place the plan again.");
+                loss(FieldText.FLOOR_LOST.text());
                 return;
             }
             state.tracking = true;
-            if (state.expire(now)) ui.notice("Match expired. Show the walls again or set the direction.");
+            if (state.expire(now)) ui.notice(FieldText.EXPIRED_MATCH.text());
             if (!state.waiting && state.placement == null) findFloor(frame, camera);
+            if (spatial!=null && origin==null && provisional!=null && candidate!=null && clock.steady(now)) {
+                Pose at=provisional.getPose().compose(Pose.makeTranslation(candidate));
+                if (floor.isPoseInPolygon(at)) {
+                    origin=grid.acquire(floor,at);
+                    Pose base=origin.getPose();
+                    spatial.observe(session,base,floor,frame,now);
+                    float[] placement=spatial.start(base,camera,at);
+                    // This independent world anchor monitors map distortion,
+                    // never an external check of the requested location.
+                    baseline=new float[]{1.5f*placement[0],0,1.5f*placement[2]};
+                    direction=session.createAnchor(base.compose(Pose.makeTranslation(baseline)));
+                    state.propose(placement,0);
+                    clearAim();
+                }
+            }
+            if (spatial!=null && FloorGrid.visible(spatial.stage)) drawGrid(camera,now);
+            else if (grid.plane()!=null) grid.clear();
             if (origin != null) {
                 Pose pose = origin.getPose();
                 if (direction != null && directionLost(pose)) {
-                    loss(marks == null ? "The direction moved. Place the plan again." : "The marks moved. Start again at A.");
+                    loss(marks == null ? FieldText.DIRECTION_CHANGED.text() : FieldText.MARKS_MOVED.text());
                     return;
                 }
-                if (!state.confirmed && marks == null) survey.update(frame, pose.inverse(), now);
+                if (spatial!=null) {
+                    float[] refined=spatial.observe(session,pose,floor,frame,now);
+                    if (refined!=null) state.propose(refined,0);
+                }
+                else if (!state.confirmed && marks == null) {
+                    survey.update(frame, pose.inverse(), now);
+                    if (survey.expanded() && state.discardSharedMatch()) {
+                        // Keep the origin and observations for a fresh shared-wall solve.
+                        instruction = "";
+                        ui.notice(FieldText.RECHECK_WALLS.text());
+                    }
+                }
                 if (state.placement != null && direction == null &&
                         (!survey.supported() || (!state.confirmed && !survey.current(now)))) {
-                    loss("Shared walls lost. Place the plan again.");
+                    loss(FieldText.WALLS_LOST.text());
                     return;
                 }
                 // Keep all virtual cues off the physical marks until both independent repeats are complete.
                 if (marks == null || state.placement != null)
-                    canvas.overlay(camera, pose, state.placement, plan, state.confirmed, direction != null, preview, marks == null);
+                    canvas.overlay(camera, pose, state.placement, plan, state.confirmed, direction != null, preview, marks == null, spatial);
+                if (spatial!=null && spatial.lostSupport()) {
+                    loss(FieldText.CLEARANCE_CHANGED.text());
+                    return;
+                }
+                if (spatial!=null) spatial.orient(canvas);
+                if (spatial!=null && spatial.stage==SpatialGuide.Stage.CHECK)
+                    spatial.inspect(frame,canvas,canvas.aim(0,1-2*aimY(width,height)/height),now);
                 if (state.placement != null && !Alignment.upright(canvas.worldPose())) {
-                    loss("The floor pose changed. Place the plan again.");
+                    loss(FieldText.POSE_CHANGED.text());
                     return;
                 }
             }
             if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-                loss("Cannot draw the guides. Close and restart the camera.");
+                loss(FieldText.GUIDES_FAILED.text());
                 return;
             }
             clock.presented();
             renderedRevision = state.revision();
-            projection = state.confirmed ? canvas.projection(renderedRevision, width, height, SystemClock.uptimeMillis()) : null;
-            if (state.confirmed) message("Position confirmed. Tap a white floor point to record a miss. Marks · " + state.markCount());
-            else if (state.waiting) message("Checking for shared corners…");
+            projection = (state.confirmed || spatial!=null && state.placement!=null) ? canvas.projection(renderedRevision, width, height, SystemClock.uptimeMillis()) : null;
+            if (spatial!=null && origin!=null) message(spatial.prompt());
+            else if (state.confirmed) message(FieldText.POSITION_CONFIRMED.format(state.markCount()));
+            else if (state.waiting) message(FieldText.FIND_CORNERS.text());
             else if (state.placement != null) message(instruction);
             else message(hint);
         } catch (CameraNotAvailableException | RuntimeException ex) {
-            loss("Camera interrupted. Close the camera and try again.");
+            loss(FieldText.CAMERA_INTERRUPTED.text());
         }
+    }
+
+    // Keep previously acquired floor in view as the aim moves away. The
+    // preview uses the same plane as placement and excludes raised surfaces.
+    private void drawGrid(Camera camera,long now) {
+        Plane p=floor;
+        if (p==null && grid.plane()!=null) p=activePlane(grid.plane());
+        float eye=camera.getPose().ty();
+        if (p==null || p.getTrackingState()!=TrackingState.TRACKING ||
+                (origin==null && raisedSurface(eye,p.getCenterPose().ty()))) {
+            grid.clear();
+            return;
+        }
+        Pose seed=origin!=null ? origin.getPose() :
+            provisional!=null ? provisional.getPose() : p.getCenterPose();
+        grid.draw(camera,p,seed,origin!=null,now,spatial.animate);
     }
 
     private boolean directionLost(Pose pose) {
         if (direction.getTrackingState() != TrackingState.TRACKING) return true;
         Pose endpoint = direction.getPose();
         float[] live = pose.inverse().transformPoint(endpoint.getTranslation());
-        if (marks == null) return FloorAim.drifted(baseline, live, plan.radius);
+        if (marks == null) return FloorAim.drifted(baseline, live, spatial==null ? plan.radius : spatial.driftRadius());
         return !floor.isPoseInPolygon(endpoint) || marks.moved(baseline, live);
     }
 
@@ -297,9 +394,9 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     private void findFloor(Frame frame, Camera camera) {
-        hint = origin == null ? "Move slowly to reveal a clear patch of floor." :
-            marks != null ? "Keep both marks on the same clear floor. Move slowly." :
-            "Follow the same floor toward the right side of the plan (+X).";
+        hint = origin == null ? FieldText.SHOW_FLOOR.text() :
+            marks != null ? FieldText.SAME_FLOOR.text() :
+            FieldText.RIGHT_AXIS.text();
         for (HitResult hit : frame.hitTest(width * .5f, aimY(width, height))) {
             if (!(hit.getTrackable() instanceof Plane)) continue;
             Plane p = activePlane((Plane)hit.getTrackable());
@@ -308,7 +405,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             // Do not aim through the nearest surface at a hidden floor.
             if (p.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING ||
                 !FloorAim.supported(camera.getPose().ty() - at.ty(), hit.getDistance(), p.getExtentX(), p.getExtentZ())) {
-                hint = "Stand over the floor. Aim down at a larger clear patch.";
+                hint = FieldText.LARGER_FLOOR.text();
                 break;
             }
             if (origin != null && !floor.equals(p)) break;
@@ -323,33 +420,37 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             if (base.getTrackingState() != TrackingState.TRACKING) break;
             float[] point = base.getPose().inverse().transformPoint(at.getTranslation());
             if (marks == null && origin != null && FieldPlan.direction(point) == null) {
-                hint = "Aim at least 0.5 m along the floor to the right (+X). Try for 2 m.";
+                hint = FieldText.MINIMUM_SPAN.text();
                 break;
             }
             candidate = aim.add(frame.getTimestamp(), point);
             if (origin == null && candidate != null && raisedSurface(camera.getPose().ty(), at.ty())) {
-                hint = "That surface looks raised. Aim at the lower floor.";
+                hint = FieldText.RAISED_SURFACE.text();
                 candidate = null;
+                return;
+            }
+            if (spatial!=null) {
+                hint=FieldText.HOLD_FOR_OUTLINE.text();
                 return;
             }
             if (marks != null) {
                 String go = switch (action()) {
-                    case MARK_A -> "1/4 · Aim at A. B should be " + TwoMarks.mm(marks.span) + " away.";
-                    case MARK_B -> "2/4 · Aim at B, " + TwoMarks.mm(marks.span) + " from A.";
-                    case AGAIN_A -> "3/4 · Move to a new viewpoint. Aim at A again.";
-                    default -> "4/4 · Aim at B again from your new viewpoint.";
+                    case MARK_A -> FieldText.AIM_A.format(TwoMarks.mm(marks.span));
+                    case MARK_B -> FieldText.AIM_B.format(TwoMarks.mm(marks.span));
+                    case AGAIN_A -> FieldText.REPEAT_A.text();
+                    default -> FieldText.REPEAT_B.text();
                 };
-                hint = go + (candidate == null ? " Hold still." : "");
+                hint = go + (candidate == null ? " " + FieldText.HOLD_STILL.text() : "");
                 return;
             }
             if (origin != null) preview = point;
             if (candidate != null && origin != null && FieldPlan.direction(candidate) == null) candidate = null;
-            if (origin == null) hint = candidate == null ? "Aim at the centre of the footprint. Hold still." :
-                "Check the target is on the floor at the centre of the plan.";
+            if (origin == null) hint = candidate == null ? FieldText.AIM_CENTER.text() :
+                FieldText.VERIFY_CENTER.text();
             else {
                 double metres = Math.round(10 * Math.hypot(point[0], point[2])) / 10.0;
-                hint = metres + " m to the right (+X). " + (metres < 2 ? "Try for 2 m. " : "") +
-                    (candidate == null ? "Hold still." : "Set the direction.");
+                hint = FieldText.DISTANCE_RIGHT.format(FieldText.decimal(metres)) + " " + (metres < 2 ? FieldText.TRY_TWO_METERS.text() + " " : "") +
+                    (candidate == null ? FieldText.HOLD_STILL.text() : FieldText.APPLY_DIRECTION.text());
             }
             return;
         }
@@ -357,7 +458,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     private static String span(float[] point) {
-        return Math.round(100 * Math.hypot(point[0],point[2])) / 100.0 + " m";
+        return FieldText.decimal(Math.round(100 * Math.hypot(point[0],point[2])) / 100.0) + " m";
     }
 
     private Action action() {
@@ -383,7 +484,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             return;
         }
         if (candidate == null || !clock.steady(SystemClock.elapsedRealtime())) {
-            ui.notice("Hold the target still and try again.");
+            ui.notice(FieldText.RETRY_STILL.text());
             return;
         }
         Anchor base = origin == null ? provisional : origin;
@@ -401,23 +502,23 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
                 direction = session.createAnchor(target);
                 baseline = candidate;
                 state.propose(plan.centredDirection(baseline), 0);
-                instruction = span(baseline) + " span. " + (Math.hypot(baseline[0],baseline[2]) < 2 ?
-                    "A longer span improves direction. " : "") + "Check the amber guides before confirming.";
+                instruction = FieldText.SPAN.format(span(baseline)) + " " + (Math.hypot(baseline[0],baseline[2]) < 2 ?
+                    FieldText.SPAN_ADVICE.text() + " " : "") + FieldText.AMBER_GUIDES.text();
             }
             clearAim();
         } catch (RuntimeException ex) {
-            loss("Cannot hold this floor point. Scan the floor again.");
+            loss(FieldText.HOLD_FAILED.text());
         }
     }
 
     private void captureMark(Action requested, Pose target) {
         if (!floor.isPoseInPolygon(target)) {
-            loss("The target left the floor. Start again at A.");
+            loss(FieldText.OFF_FLOOR.text());
             return;
         }
         if (requested == Action.MARK_B) {
             if (!marks.acceptsB(candidate)) {
-                ui.notice("Spacing disagrees. Measure " + TwoMarks.mm(marks.span) + " and aim at B again.");
+                ui.notice(FieldText.BAD_SPACING.format(TwoMarks.mm(marks.span)));
                 return;
             }
             direction = session.createAnchor(target);
@@ -425,7 +526,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             state.propose(null, 0);
         } else if (requested == Action.AGAIN_A) {
             if (!marks.acceptsReturn(baseline, candidate)) {
-                loss("A did not repeat. Check both physical marks and start again.");
+                loss(FieldText.BAD_A.text());
                 return;
             }
             secondA = candidate;
@@ -433,12 +534,12 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
         } else if (requested == Action.AGAIN_B) {
             float[] fit = marks.fit(baseline, secondA, candidate);
             if (fit == null || !Alignment.upright(fit)) {
-                loss("B or the spacing changed. Check both marks and start again.");
+                loss(FieldText.BAD_B.text());
                 return;
             }
             state.propose(fit, 0);
-            instruction = plan.diamonds.isEmpty() ? "Both marks repeated. Check a separate point." :
-                "Both marks repeated. Use the web plan to check the amber diamond centres.";
+            instruction = plan.diamonds.isEmpty() ? FieldText.CONFIRM_SEPARATE.text() :
+                FieldText.CONFIRM_DIAMONDS.text();
         }
     }
 
@@ -450,6 +551,17 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     private void message(String text) {
+        if (spatial!=null) {
+            boolean ready=spatial.stage!=SpatialGuide.Stage.FIND &&
+                (spatial.stage!=SpatialGuide.Stage.PLACE || spatial.ready());
+            boolean align=spatial.canAlign();
+            String key=state.revision()+text+spatial.stage+ready+align;
+            if (!key.equals(lastMessage)) {
+                lastMessage=key;
+                ui.spatial(state.revision(),text,spatial.stage,ready,spatial.previous(),spatial.next(),align);
+            }
+            return;
+        }
         boolean placing = state.tracking && origin != null && !state.waiting && !state.confirmed;
         boolean canMatch = placing && marks == null;
         boolean canConfirm = placing && state.placement != null;

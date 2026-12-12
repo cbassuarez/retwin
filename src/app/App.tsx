@@ -1,5 +1,12 @@
 import { Brand, Welcome } from './Welcome'
+import { LanguageMenu } from './LanguageMenu'
+import { coverageHintText, fieldIssueText } from '../i18n/field'
+import { useSyncExternalStore } from 'react'
+import { t as tr, languagePreference, subscribeLanguage, displayMeasure } from '../i18n'
 import { route } from './publicPages'
+import { followPages } from './navigation'
+import { PageTurn } from './PageTurn'
+import { sourceNotice } from './sourceNotice'
 import { canCapture, captureCheck, checkResult, type PendingCheck } from '../lib/checks'
 import { Book, Connect, SettingsAdjust, View, ViewOff } from './icons'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +20,9 @@ import { screenAngle } from '../lib/gravity'
 import { DEFAULT_CONFIG } from '../lib/keying'
 import { importTransfer } from '../lib/transfer'
 import { floorScene } from '../lib/floorMap'
-import { fieldAccess } from '../lib/fieldAccess'
+import { planId } from '../lib/lineage'
+import { FieldLicense, FieldStart } from './FieldLicense'
+import { fieldConfig } from './FieldLicenseClient'
 import { ReportReview } from './ReportReview'
 import { needsExport, newSession, requestPersistence, storageErrorMessage, store, SessionWriter, twinOverlay, type SessionThing, type TwinOverlaySetting } from '../lib/session'
 import type { AppCtx, LiveScan } from './ctx'
@@ -44,6 +53,8 @@ function freshSession(profileId: string) {
 }
 
 export default function App() {
+  // Rerender in place. Remounting would discard unsaved drafts and active camera state.
+  const language = useSyncExternalStore(subscribeLanguage, languagePreference, languagePreference)
   const [page, setPage] = useState(route)
   useEffect(() => {
     const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -58,6 +69,10 @@ export default function App() {
     return () => device.removeEventListener('change', resize)
   }, [device])
   const [session, setSession] = useState<SessionThing | null>(null)
+  const report = session?.attributes.handoff?.kind === 'report'
+  useEffect(() => {
+    if (page === 'work' && !report) document.title = tr('retwin · Workspace')
+  }, [page, language, report])
   const [sessions, setSessions] = useState<SessionThing[]>([])
   const [persistent, setPersistent] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -72,6 +87,7 @@ export default function App() {
   const [photo, setPhoto] = useState<File | null>(null)
   const [status, setStatus] = useState<FieldStatus | null>(null)
   const [stageMode, setStageMode] = useState<'field' | 'plan'>('plan')
+  const [activePlan, setActivePlan] = useState<string>()
   const [scans, setScansState] = useState<LiveScan[]>([])
   const [sheet, setSheet] = useState(false)
   // The step to go back to when the tag sheet closes (the sheet is a full page, so the step dialog closes under it).
@@ -110,29 +126,24 @@ export default function App() {
 
   const changeView = (mode: 'field' | 'plan') => {
     if (stageMode === mode) return
-    if (mode === 'field' && !fieldAccess(session).allowed) { setFlow('save'); return }
     setStageMode(mode)
     setStatus(null)
     setCamFailed(false)
     setDetails(false)
   }
 
-  useEffect(() => {
-    const navigate = () => {
-      setPage(route())
-      setStageMode('plan')
-      setDetails(false)
-      setStatus(null)
-      setCamFailed(false)
-      setGuide(false)
-      setDepthOpen(false)
-      setSheet(false)
-      if (route() !== 'work') setFlow(null)
-      else document.title = 'retwin · Workspace'
-    }
-    window.addEventListener('hashchange', navigate)
-    return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  useEffect(() => followPages(next => {
+    setPage(next)
+    setStageMode('plan')
+    setDetails(false)
+    setStatus(null)
+    setCamFailed(false)
+    setGuide(false)
+    setDepthOpen(false)
+    setSheet(false)
+    if (next === 'home') void refreshList().catch(e=>setSaveError(storageErrorMessage(e)))
+    if (next !== 'work') setFlow(null)
+  }), [refreshList])
 
   const generation = useRef(0)
   const pendingSave = useRef(false)
@@ -145,7 +156,7 @@ export default function App() {
   const commit = useCallback<AppCtx['commit']>(async (change, files) => {
     const source = sessionRef.current
     if (!source || !writer.current || source.attributes.handoff?.kind === 'report' || committing.current) {
-      throw Error('Wait for the current save to finish.')
+      throw Error(tr("Wait for the current save to finish."))
     }
     const copy = structuredClone(source)
     change(copy)
@@ -173,7 +184,7 @@ export default function App() {
     }
   }, [])
   const openSession = useCallback(async (s: SessionThing, initialStep: StepId | null = null, prepared?: LiveScan) => {
-    if (committing.current) { setSaveError('Finish saving the current reading first.'); return false }
+    if (committing.current) { setSaveError(tr("Finish saving the current reading first.")); return false }
     const ticket = ++generation.current
     const previous = sessionRef.current
     if (pendingSave.current && previous && writer.current && previous.thingId !== s.thingId) {
@@ -193,6 +204,7 @@ export default function App() {
     writer.current = new SessionWriter(s)
     stored.current = structuredClone(s)
     setSession(stored.current)
+    setPage('work')
     setSaveError(null)
     location.hash = 'work'
     void requestPersistence().then(setPersistent)
@@ -211,7 +223,7 @@ export default function App() {
         if (ticket !== generation.current) return
         setScansState((all) => (all.some((x) => x.meta.id === meta.id) ? all : [...all, { meta, object: loaded.object }]))
       } catch (e) {
-        console.warn('scan reload failed', meta.name, e)
+        console.warn(tr("scan reload failed"), meta.name, e)
       }
     }
   }, [])
@@ -229,9 +241,9 @@ export default function App() {
     const copy = await importTransfer(t, session ? [session,...sessions] : sessions, async (id) => !!(await store.getBlob(id)))
     const existing = sessions.find(s => s.thingId === copy.thingId)
     if (existing && (committing.current || (pendingSave.current && session?.thingId === copy.thingId)))
-      throw Error('Finish saving this job before replacing it.')
+      throw Error(tr("Finish saving this job before replacing it."))
     if (existing &&
-      !confirm('Replace this local session with the file? Export the local session first to keep both versions.')) return
+      !confirm(tr("Replace this local session with the file? Export the local session first to keep both versions."))) return
     await store.saveSession(copy, existing)
     await refreshList()
     await openSession(copy)
@@ -246,13 +258,17 @@ export default function App() {
       if (cancelled) return
       setSessions(list)
       setReady(true)
-      if (route() === 'work' && !sessionRef.current) {
-        if (list[0]) void openSession(list[0])
-        else location.replace('#start')
-      }
     })
     return () => { cancelled = true }
-  }, [openSession])
+  }, [])
+
+  // A direct #work visit and Resume from a separately loaded About page
+  // both need the stored layout before the workspace can be shown.
+  useEffect(() => {
+    if (page !== 'work' || !ready || session || stored.current) return
+    if (sessions[0]) void openSession(sessions[0])
+    else location.replace('#start')
+  }, [page, ready, session, sessions, openSession])
 
   useEffect(() => { if (flow !== 'check') setCaptured(null) }, [flow])
 
@@ -346,8 +362,8 @@ export default function App() {
     if (!s) return
     const f = st.focal
     const cam = s.features.camera.properties
-    // Intrinsics self-calibration (focal length, optical centre), applied round by round with an
-    // honest claim: see calibrationUpdate. The optical centre is calibrated on the live camera
+    // Intrinsics self-calibration (focal length, optical center), applied round by round with an
+    // honest claim: see calibrationUpdate. The optical center is calibrated on the live camera
     // only; a significant step clears "calibrated" until it settles.
     const src = sourceRef.current
     if (!f || checking.current || committing.current || src === 'photo' || performance.now() - focalApplied.current < 3000) return
@@ -376,21 +392,22 @@ export default function App() {
 
   const checks = useMemo(() => session && checkResult(session), [session])
   if (page !== 'work') {
-    return <Welcome page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
+    return <PageTurn scene={page}><Welcome page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
+      storageError={saveError}
       onResume={() => {
         if (session) location.hash = 'work'
         else if (sessions[0]) void openSession(sessions[0])
       }}
       onImport={importSession}
       onLayout={openSession}
-      onNew={(id) => void createSession(id)} />
+      onNew={(id) => void createSession(id)} /></PageTurn>
   }
   if (!ready || !session || !scene || !checks) {
-    return <div className="grid min-h-[100dvh] place-items-center text-[13px] text-[var(--text-3)]">Wait for the session.</div>
+    return <PageTurn scene="loading"><div className="grid min-h-[100dvh] place-items-center text-[13px] text-[var(--text-3)]">{tr("Wait for the session.")}</div></PageTurn>
   }
 
-  if (session.attributes.handoff?.kind === 'report') return <ReportReview session={session} sessions={sessions}
-    onOpen={s=>void openSession(s)} onClose={()=>{ location.hash='home' }} />
+  if (session.attributes.handoff?.kind === 'report') return <PageTurn scene="report" project={session.thingId}><ReportReview session={session} sessions={sessions}
+    onOpen={s=>void openSession(s)} onClose={()=>{ location.hash='home' }} /></PageTurn>
   const units = session.attributes.units
   const profile = profileById(session.attributes.profileId, units)
   const tol = fieldTolerance(session.features.key.properties.tolerance)
@@ -424,90 +441,98 @@ export default function App() {
   const preview = source === 'photo' || (status?.state === 'locked' && !cam.calibrated)
   const lockState: LockState = stageMode === 'plan' ? 'idle' : blocked ? 'lost' :
     preview ? 'settling' : status?.state ?? 'idle'
-  const checkHint = checks.coverageHint || (checks.needsGreen ? (checks.floor ? 'Include a green floor point.' : 'Include a green point.') : 'Tap a white ring at a new location.')
+  const checkHint = coverageHintText(checks.coverageHint || '', tr) || (checks.needsGreen ? (checks.floor ? tr("Include a green floor point.") : tr("Include a green point.")) : tr("Tap a white ring at a new location."))
   const layoutReady = lines.some((l) => l.source !== 'profile')
   const practice = profile.id === 'tutorial'
   const twinKeyed = session.features.twin.properties.scans.some((m) => m.toKey)
+  const sourceNote = sourceNotice(session)
   const exportDue = needsExport(session, persistent)
   const lamps: Record<StepId, LampState> = {
     key: blocked ? 'bad' : lockState === 'locked' ? 'ok' : status?.state === 'room' ? 'info' : status?.state === 'lost' ? 'bad' : status?.state === 'settling' ? 'info' : 'off',
-    twin: twinKeyed ? 'ok' : 'off',
+    twin: sourceNote ? 'warn' : twinKeyed ? 'ok' : 'off',
     lines: visible.length ? (counts.bad ? 'bad' : counts.warn ? 'warn' : 'ok') : 'off',
     check: checks.fail ? 'bad' : checks.pass ? 'ok' : checks.count ? 'warn' : 'off',
     save: saveError ? 'bad' : exportDue ? 'warn' : 'off',
   }
 
   const tags = scene.tags
+  const fieldPending = !!fieldConfig && stageMode === 'field' && !practice && source !== 'photo' && activePlan !== planId(session)
+  const aligned = () => !flow && !sheet && !guide && !depthOpen && !blocked && !camFailed && layoutReady &&
+    cam.calibrated && counts.ok > 0 && !counts.bad && canCapture(source, status) &&
+    (scene.floorOnly || (!!cam.principal?.calibrated && cam.principal.angle === screenAngle() &&
+      tags.every(t => t.status === 'surveyed')))
   // What to do now, in one sentence, and the step that does it.
   const nextStep = (): { text: string; place?:boolean; step?: StepId; label?: string; run?: () => void } | null => {
-    if (saveError) return { text: 'Saving stopped. Preserve your work before continuing.', step: 'save', label: 'Open session' }
-    if (checks.issue) return {text: checks.issue, step:'key',label:'Review setup'}
-    if (checks.fail) return { text: 'Stop. Check the measurements and correct the setup before taping.', step:'check', label:'Review checks' }
+    if (saveError) return { text: tr("Saving stopped. Preserve your work before continuing."), step: 'save', label: tr("Open session") }
+    if (checks.issue) return {text: fieldIssueText(checks.issue, tr), step:'key',label:tr("Review setup")}
+    if (checks.fail) return { text: tr("Stop. Check the measurements and correct the setup before taping."), step:'check', label:tr("Review checks") }
     if (stageMode === 'plan') {
-      if (checks.pass && session.attributes.handoff?.kind==='field') return {text:'The measured checks passed. Return this record to the planner.',step:'save',label:'Return field report'}
-      if (checks.count) return { text: checks.pass ? 'Sampled points passed. Verify each mark on site.' : checks.points >= 5 ? checkHint : `${checks.points} of 5 points checked.`, step: 'check', label: 'Review checks' }
+      if (checks.pass && session.attributes.handoff?.kind==='field') return {text:tr("The measured checks passed. Return this record to the planner."),step:'save',label:tr("Return field report")}
+      if (checks.count) return { text: checks.pass ? tr("Sampled points passed. Verify each mark on site.") : checks.points >= 5 ? checkHint : tr('{count} of 5 points checked.', { count: checks.points }), step: 'check', label: tr("Review checks") }
       if (!practice && !layoutReady) {
-        if (twinKeyed && scans.length) return { text: 'Confirm the floor and cut the section.', step: 'twin', label: 'Cut section' }
-        return { text: scans.length ? (profile.id === 'wall' ? 'Select the bottom edge of a wall.' : 'Select the matching rim in the scan.') : 'Load a scan to make the floor outline.', step: 'twin', label: scans.length ? 'Align twin' : 'Load scan' }
+        if (twinKeyed && scans.length) return { text: tr("Confirm the floor and cut the section."), step: 'twin', label: tr("Cut section") }
+        return { text: scans.length ? (profile.id === 'wall' ? tr("Select the bottom edge of a wall.") : tr("Select the matching rim in the scan.")) : tr("Load a scan to make the floor outline."), step: 'twin', label: scans.length ? tr("Align twin") : tr("Load scan") }
       }
-      if (scene.floorOnly) return {text:'Check your placement and keep four measured floor tags in view.',label:'Start camera',run:()=>changeView('field')}
-      if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:'Preview the fit or mark the floor with a tape measure. No printing needed.',place:true,label:'Place in room'}
-      if (phone || practice) return { text: 'Check the centre height and place the printed tags.', label: 'Start camera', run: () => changeView('field') }
-      return { text: 'Send this layout to your phone or print a field sheet.', step: 'save', label: 'Send plan' }
+      if (scene.floorOnly) return {text:tr("Check your placement and keep four measured floor tags in view."),label:tr("Start camera"),run:()=>changeView('field')}
+      if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:'Placement tools'}
+      if (phone || practice) return { text: tr("Check the center height and place the printed tags."), label: tr("Start camera"), run: () => changeView('field') }
+      return { text: tr("Open the layout on your phone to place the tape in the room."), step: 'save', label: tr("Send plan") }
     }
-    if (source === 'photo') return { text: photo ? 'Photo preview. Use the camera for tape checks.' : 'Choose a photo of the key.', label: 'Choose photo', run: () => photoRef.current?.click() }
-    if (camFailed) return { text: 'Check camera permission or select Photo.', label: 'Retry camera', run: () => setCameraAttempt((i) => i + 1) }
-    if (!status || status.state === 'idle') return { text: 'Wait for the camera.' }
-    if (status.imu === 'mismatch') return { text: 'Camera and motion sensors disagree. Restart the camera and check a fixed mark.' }
-    if (status.rejectedTags.length) return { text: 'A reference moved or disagrees with the others. Check it before continuing.', step: 'key', label: 'Check reference' }
+    if (source === 'photo') return { text: photo ? tr("Photo preview. Use the camera for tape checks.") : tr("Choose a photo of the key."), label: tr("Choose photo"), run: () => photoRef.current?.click() }
+    if (camFailed) return { text: tr("Check camera permission or select Photo."), label: tr("Retry camera"), run: () => setCameraAttempt((i) => i + 1) }
+    if (!status || status.state === 'idle') return { text: tr("Wait for the camera.") }
+    if (status.imu === 'mismatch') return { text: tr("Camera and motion sensors disagree. Restart the camera and check a fixed mark.") }
+    if (status.rejectedTags.length) return { text: tr("A reference moved or disagrees with the others. Check it before continuing."), step: 'key', label: tr("Check reference") }
     if (scene.floorOnly) {
-      if (status.state==='lost' || status.state==='searching') return {text: status.reason || 'Stand back to see four measured floor tags.'}
-      if (status.state==='holding' || status.state==='room') return {text:'Bring the floor tags back into view before measuring.'}
-      if (status.state!=='locked' || status.moving) return {text:status.flags[0] || 'Hold still with the floor tags in view.'}
-      if(!cam.calibrated) return {text:'Walk around the floor tags. Pause at each new angle to calibrate.'}
-      if(!checks.pass) return {text:checkHint,step:'check',label:'Record a check'}
-      return {text:'Verify each corner against the drawing.',step:'save',label:'Return field report'}
+      if (status.state==='lost' || status.state==='searching') return {text: status.reason ? tr(status.reason) : tr("Stand back to see four measured floor tags.")}
+      if (status.state==='holding' || status.state==='room') return {text:tr("Bring the floor tags back into view before measuring.")}
+      if (status.state!=='locked' || status.moving) return {text:status.flags[0] || tr("Hold still with the floor tags in view.")}
+      if(!cam.calibrated) return {text:tr("Walk around the floor tags. Pause at each new angle to calibrate.")}
+      if(!checks.pass) return {text:checkHint,step:'check',label:tr("Record a check")}
+      return {text:tr("Verify each corner against the drawing."),step:'save',label:tr("Return field report")}
     }
-    if (status.state === 'searching') return { text: status.tagsSeen ? 'Move back until all of the key is in view.' : 'Point the camera at the key and a start tag.' }
-    if (status.state === 'holding') return { text: 'Something blocks the view. Hold the phone still.' }
-    if (status.state === 'room') return { text: 'Preview only. Bring the reference back into view before measuring.' }
-    if (status.state === 'lost') return { text: status.reason ? `${status.reason}. Keep a tag and the key in view.` : 'Keep a tag and the key in view.' }
+    if (status.state === 'searching') return { text: status.tagsSeen ? tr("Move back until all of the key is in view.") : tr("Point the camera at the key and a start tag.") }
+    if (status.state === 'holding') return { text: tr("Something blocks the view. Hold the phone still.") }
+    if (status.state === 'room') return { text: tr("Preview only. Bring the reference back into view before measuring.") }
+    if (status.state === 'lost') return { text: status.reason ? tr('{reason}. Keep a tag and the key in view.', { reason: tr(status.reason) }) : tr("Keep a tag and the key in view.") }
     if (status.state === 'settling') {
-      if (status.flags.length) return { text: status.flags[0], step: 'key', label: 'Check key' }
-      return { text: 'Hold the phone still.' }
+      if (status.flags.length) return { text: status.flags[0], step: 'key', label: tr("Check key") }
+      return { text: tr("Hold the phone still.") }
     }
-    if (status.moving) return { text: 'Hold still. If the view stays unstable, move to one side of the key.' }
-    if (tags.some((t) => t.status !== 'surveyed')) return { text: 'Walk slowly around the key. Stop at each step. This adds the start tags to the tag map.' }
-    if (!cam.calibrated || !(cam.principal?.calibrated && cam.principal.angle === screenAngle())) return { text: 'Continue to walk around the key. Stop at each step. This calibrates the camera.' }
-    if (counts.bad) return { text: 'Red lines are outside tolerance. Move closer, or put floor tags near them.' }
-    if (!practice && !layoutReady) return { text: 'Make the floor outline from the scan.', step: 'twin', label: twinKeyed ? 'Cut section' : 'Align twin' }
-    if (!visible.length) return { text: 'Move a tape line into view.' }
-    if (!checks.pass) return { text: `${checks.points} distinct points checked. ${checkHint}`, step: 'check', label: 'Record a check' }
-    if (!counts.ok) return { text: 'Move closer until a line is green.' }
-    if (exportDue) return { text: 'Export this session before you stop.', step: 'save', label: 'Export' }
-    return { text: 'Use green guides. Verify each corner against the plan.' }
+    if (status.moving) return { text: tr("Hold still. If the view stays unstable, move to one side of the key.") }
+    if (tags.some((t) => t.status !== 'surveyed')) return { text: tr("Walk slowly around the key. Stop at each step. This adds the start tags to the tag map.") }
+    if (!cam.calibrated || !(cam.principal?.calibrated && cam.principal.angle === screenAngle())) return { text: tr("Continue to walk around the key. Stop at each step. This calibrates the camera.") }
+    if (counts.bad) return { text: tr("Red lines are outside tolerance. Move closer, or put floor tags near them.") }
+    if (!practice && !layoutReady) return { text: tr("Make the floor outline from the scan."), step: 'twin', label: twinKeyed ? tr("Cut section") : tr("Align twin") }
+    if (!visible.length) return { text: tr("Move a tape line into view.") }
+    if (!checks.pass) return { text: tr('{count} distinct points checked. {hint}', { count: checks.points, hint: checkHint }), step: 'check', label: tr("Record a check") }
+    if (!counts.ok) return { text: tr("Move closer until a line is green.") }
+    if (exportDue) return { text: tr("Export this session before you stop."), step: 'save', label: tr("Export") }
+    if (sourceNote) return { text: tr("Verify each corner against the drawing.") }
+    return { text: tr("Use green guides. Verify each corner against the plan.") }
   }
   const next = nextStep()
+  const spatial=stageMode==='plan' && !practice && !scene.floorOnly && lines.some(l=>l.plane==='floor' && l.pts.length>1)
 
   const panel = (
     <>
-      {flow === 'key' && (scene.floorOnly ? <Section title="Floor placement">
-        <p>Using {tags.length} measured tags. Return to Plan and choose Edit placement to check the map or use the wall instead.</p>
-        <Button onClick={()=>{setFlow(null);changeView('plan')}}>Return to plan</Button>
+      {flow === 'key' && (scene.floorOnly ? <Section title={tr("Floor placement")}>
+        <p>{tr('Using {n} measured tags. Return to Plan and choose Edit placement to check the map or use the wall instead.', { n: tags.length })}</p>
+        <Button onClick={()=>{setFlow(null);changeView('plan')}}>{tr("Return to plan")}</Button>
       </Section> : <KeyPanel ctx={ctx} />)}
       {flow === 'twin' && (
         <>
-          <Suspense fallback={<p className="text-[13px] text-muted">Loading…</p>}>
+          <Suspense fallback={<p className="text-[13px] text-muted">{tr("Loading…")}</p>}>
             <TwinPanel ctx={ctx} />
           </Suspense>
           {scans.length > 0 && (
-            <Section title="Twin overlay">
+            <Section title={tr("Twin overlay")}>
               <div className="flex items-center gap-3">
                 <label className="flex items-center gap-2 text-[13px]">
                   <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={overlay.show} onChange={() => setOverlay({ show: !overlay.show })} />
-                  Show
+                  {tr("Show")}
                 </label>
-                <input aria-label="Twin opacity" type="range" min={0.05} max={0.9} step={0.05} value={overlay.opacity} onChange={(e) => setOverlay({ opacity: Number(e.currentTarget.value) })} className="flex-1 accent-[var(--accent)]" />
+                <input aria-label={tr("Twin opacity")} type="range" min={0.05} max={0.9} step={0.05} value={overlay.opacity} onChange={(e) => setOverlay({ opacity: Number(e.currentTarget.value) })} className="flex-1 accent-[var(--accent)]" />
                 <span className="num w-10 text-right text-[12px]">{Math.round(overlay.opacity * 100)}%</span>
               </div>
             </Section>
@@ -516,12 +541,13 @@ export default function App() {
       )}
       {flow === 'lines' && <LinesPanel ctx={ctx} />}
       {flow === 'check' && <CheckPanel ctx={ctx} captured={captured} onRetake={() => setFlow(null)} />}
+      {flow === 'save' && fieldConfig && !saveError && <div className="sec"><FieldLicense config={fieldConfig} /></div>}
       {flow === 'save' && (
         <SessionPanel
           ctx={ctx}
           sessions={sessions}
           persistent={persistent}
-          saveError={saveError}
+          saveError={saveError && tr(saveError)}
           onOpen={(s) => void openSession(s)}
           onNew={(id) => void createSession(id)}
           onDelete={async (s) => {
@@ -537,30 +563,34 @@ export default function App() {
   )
 
   return (
+    <PageTurn scene={stageMode} project={session.thingId}>
     <div className="app-shell">
       <header className="app-header">
         <Brand />
         <span className="app-header-sep" aria-hidden />
-        <button type="button" className="app-desc app-session" onClick={() => setFlow('save')} title="Session">{session.attributes.name}</button>
-        <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />
+        <button type="button" className="app-desc app-session" onClick={() => setFlow('save')} title={tr("Session")}>{session.attributes.name}</button>
+        {spatial?<Button size="sm" variant="ghost" onClick={()=>setFlow('key')}><SettingsAdjust/> {tr("Advanced")}</Button>:
+          <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />}
         <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel="Guide"><Book /> <span className="hide-sm">Guide</span></Button>
+        <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel={tr("Guide")}><Book /> <span className="hide-sm">{tr("Guide")}</span></Button>
+        <LanguageMenu />
       </header>
       {saveError && (
         <div className="app-alert" role="alert">
-          <span>{saveError}</span>
-          <Button size="sm" onClick={() => setFlow('save')}>Open session</Button>
+          <span>{saveError.startsWith('The app cannot save: ') ? tr('The app cannot save: {detail}', {detail:saveError.slice('The app cannot save: '.length)}) : tr(saveError)}</span>
+          <Button size="sm" onClick={() => setFlow('save')}>{tr("Open session")}</Button>
         </div>
       )}
 
       <div className="app-body">
-        <main className="stage" aria-label="Work view">
+        <main className="stage" aria-label={tr("Work view")}>
           {stageMode === 'field' ? (
             <FieldStage
               key={session.thingId + (source === 'photo' ? '-photo' : '-live') + cameraAttempt}
               evidenceKey={checks.evidenceKey}
               blocked={blocked}
               calibrated={cam.calibrated}
+              alignmentPreview={fieldPending}
               stock={stock}
               customStock={site.customStock}
               tapeWidth={site.measuredTapeWidth ?? site.tapeWidth}
@@ -590,23 +620,27 @@ export default function App() {
               onSurveyed={onSurveyed}
             />
           ) : (
-            <PlanDesk key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={setFlow} start={() => changeView('field')} />
+            <PlanDesk spatial={spatial} key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={setFlow} start={() => changeView('field')} />
           )}
 
           {stageMode === 'field' && <>
           <div className="stage-status" data-mode={stageMode} data-expanded={details || undefined}>
             <StatusCard
               state={lockState}
-              title={blocked ? 'Stop · Review setup' : camFailed ? 'No camera' : source === 'photo' ? 'Photo preview' :
-                preview ? 'Tracking · Uncalibrated' : LOCK_TITLE[lockState]}
-              aside={stageMode === 'field' && Number.isFinite(worst) ? <span className="num">largest ±{fmtLen(worst, units)} {units}</span> : undefined}
-              hint={next?.text}
-              action={next?.run ? <Button size="sm" onClick={next.run}>{next.label}</Button> : next?.step && flow !== next.step ? <Button size="sm" onClick={() => setFlow(next.step!)}>{next.label}</Button> : undefined}
+              title={blocked ? tr("Stop · Review setup") : camFailed ? tr("No camera") : source === 'photo' ? tr("Photo preview") :
+                preview ? tr("Tracking · Uncalibrated") : tr(LOCK_TITLE[lockState])}
+              aside={stageMode === 'field' && Number.isFinite(worst) ? <span className="num">{tr("largest ±")}{displayMeasure(fmtLen(worst, units))} {units}</span> : undefined}
+              hint={sourceNote && !blocked ? [sourceNote, next?.text].filter(Boolean).join(' ') : next?.text}
+              action={<>
+                {next?.run ? <Button size="sm" onClick={next.run}>{next.label}</Button> : next?.step && flow !== next.step ? <Button size="sm" onClick={() => setFlow(next.step!)}>{next.label}</Button> : undefined}
+                {fieldPending && fieldConfig && <FieldStart key={planId(session)} config={fieldConfig} session={session}
+                  aligned={aligned} onStarted={() => setActivePlan(planId(session))} onLicense={() => setFlow('save')} />}
+              </>}
               rows={[
-                ['Reference', scene.floorOnly ? 'Measured floor' : scene.shapes.find((x) => x.key)?.label ?? '—'],
-                ['Tags', status ? `${status.tagsKnown} measured, ${status.tagsSeen} in view` : '—'],
-                ['Line colours', visible.length ? <span className="num">{counts.ok} green · {counts.warn} yellow · {counts.bad} red</span> : '—'],
-                ['Camera', <span className="num">Focal length ±{(cam.focalSigma * 100).toFixed(cam.calibrated ? 1 : 0)}% {cam.calibrated ? 'calibrated' : 'estimated'}{source !== 'photo' ? <>, centre {cam.principal?.angle === screenAngle() ? `±${(cam.principal.sigma * 960).toFixed(1)}` : `±${(DEFAULT_CONFIG.principalSigma * 960).toFixed(0)} estimated`} px</> : null}</span>],
+                [tr("Reference"), scene.floorOnly ? tr("Measured floor") : scene.shapes.find((x) => x.key)?.label ?? '—'],
+                [tr("Tags"), status ? tr('{n} measured, {seen} in view', { n: status.tagsKnown, seen: status.tagsSeen }) : '—'],
+                [tr("Line colors"), visible.length ? <span className="num">{counts.ok} {tr("green ·")} {counts.warn} {tr("yellow ·")} {counts.bad} {tr("red")}</span> : '—'],
+                [tr("Camera"), <span className="num">{tr("Focal length ±")}{(cam.focalSigma * 100).toFixed(cam.calibrated ? 1 : 0)}% {tr(cam.calibrated ? 'calibrated' : 'estimated')}{source !== 'photo' ? <>{tr(", center")} {cam.principal?.angle === screenAngle() ? `±${(cam.principal.sigma * 960).toFixed(1)}` : `±${(DEFAULT_CONFIG.principalSigma * 960).toFixed(0)} ${tr('estimated')}`} px</> : null}</span>],
               ]}
               expanded={stageMode === 'field' && details}
               onToggle={stageMode === 'field' ? () => setDetails((d) => !d) : undefined}
@@ -616,25 +650,25 @@ export default function App() {
 
           <div className="stage-controls">
             <span className="stage-setup">
-              <Button size="sm" onClick={() => setFlow('key')} title="Key, twin, lines, checks and session">
-                <SettingsAdjust /> Advanced
+              <Button size="sm" onClick={() => setFlow('key')} title={tr("Key, twin, lines, checks and session")}>
+                <SettingsAdjust /> {tr("Advanced")}
               </Button>
             </span>
             <Segmented<'field' | 'plan'>
-              ariaLabel="View"
+              ariaLabel={tr("View")}
               value={stageMode}
               onChange={changeView}
-              options={[{ value: 'field', label: 'Field', title: 'Live aligned view' }, { value: 'plan', label: 'Plan', title: 'Plan with dimensions' }]}
+              options={[{ value: 'field', label: tr("Field"), title: tr("Live aligned view") }, { value: 'plan', label: tr("Plan"), title: tr("Plan with dimensions") }]}
             />
             {stageMode === 'field' && (
               <Segmented<Source>
-                ariaLabel="Mode"
+                ariaLabel={tr("Mode")}
                 value={source}
                 onChange={(v) => { if (v !== source) { setSource(v); setStatus(null); setDetails(false) } if (v === 'photo') photoRef.current?.click() }}
                 options={[
-                  { value: 'camera', label: 'Live', title: 'Live camera, aligned on the key' },
-                  { value: 'free', label: 'Free', title: 'Live camera that follows the room after it aligns on the key' },
-                  { value: 'photo', label: 'Photo', title: 'Align to a photo' },
+                  { value: 'camera', label: tr("Live"), title: tr("Live camera, aligned on the key") },
+                  { value: 'free', label: tr("Free"), title: tr("Live camera that follows the room after it aligns on the key") },
+                  { value: 'photo', label: tr("Photo"), title: tr("Align to a photo") },
                 ]}
               />
             )}
@@ -644,14 +678,14 @@ export default function App() {
                 pressed={overlay.show && overlayMeshes.length > 0}
                 disabled={!overlayMeshes.length}
                 onClick={() => setOverlay({ show: !overlay.show })}
-                title={overlayMeshes.length ? 'Show or hide the 3D twin on the view' : 'Align a twin in step 2 to show it on the view'}
+                title={overlayMeshes.length ? tr("Show or hide the 3D twin on the view") : tr("Align a twin in step 2 to show it on the view")}
               >
-                {overlay.show && overlayMeshes.length ? <View /> : <ViewOff />} Twin
+                {overlay.show && overlayMeshes.length ? <View /> : <ViewOff />} {tr("Twin")}
               </Button>
             )}
             {stageMode === 'field' && source === 'free' && (
-              <Button size="sm" pressed={depthState.status === 'open'} onClick={() => setDepthOpen(true)} title="Connect a depth camera or LiDAR">
-                <Connect /> Depth
+              <Button size="sm" pressed={depthState.status === 'open'} onClick={() => setDepthOpen(true)} title={tr("Connect a depth camera or LiDAR")}>
+                <Connect /> {tr("Depth")}
               </Button>
             )}
             <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) { setStatus(null); setPhoto(f) } e.currentTarget.value = '' }} />
@@ -659,7 +693,7 @@ export default function App() {
           </>}
 
           {stageMode === 'field' && <div className="plate stage-legend px-3 py-2 text-[11px]">
-            <div className="mb-1.5 flex justify-between text-[var(--stage-text-2)]"><span>95% error</span><span>{units}</span></div>
+            <div className="mb-1.5 flex justify-between text-[var(--stage-text-2)]"><span>{tr("95% error")}</span><span>{units}</span></div>
             <div className="ryg" />
             <div className="num mt-1 flex justify-between"><span>0</span><span>{fmtLen(tol.green, units)}</span><span>{fmtLen(tol.yellow, units)}</span></div>
           </div>}
@@ -672,7 +706,7 @@ export default function App() {
         )}
       </div>
 
-      <FlowStepper variant="dock" current={flow} lamps={lamps} onOpen={setFlow} />
+      {!spatial&&<FlowStepper variant="dock" current={flow} lamps={lamps} onOpen={setFlow} />}
 
       {guide && <GuideModal floorGuide={stageMode==='plan' && !practice && !scene.floorOnly && lines.some(l=>l.plane==='floor')} floorOnly={scene.floorOnly} profile={profile} onClose={() => setGuide(false)} />}
       {depthOpen && <DepthDialog units={units} kind={depthKind} onKind={setDepthKind} onClose={() => setDepthOpen(false)} />}
@@ -684,5 +718,6 @@ export default function App() {
         if (ret) setTimeout(() => setFlow(ret), 0)
       }} />}
     </div>
+    </PageTurn>
   )
 }
