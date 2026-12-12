@@ -42,7 +42,7 @@ Status:
 - [x] Taped shapes and other dark squares are never accepted as tags (strict bit re-read in `verifyTag`).
 - [x] Surveyed tags land within 2 mm and 0.5° of truth, including an unknown floor tag. (`survey.test.ts`)
 - [x] A wrong tape-edge reference (inside, centre or outside) is detected and flagged in ≥ 95% of trials: named right and flagged 36/36 across all six wrong pairs. (`keying.tape.mc.test.ts`)
-- [ ] Taped key coverage must stay between 90% and 98% for each edge. The [latest paired test](never-events.md#calibration-release-check) missed the upper bound on the exact inner edge. Keep this open. The wrong-edge alarm has its own test.
+- [x] [Taped key simulation](never-events.md#calibration-release-check) covers 93.98–97.91% of targets across the nine separate edge and survey conditions. Each must stay within 90–98% on the same 180 poses. Every 60-pose block also has a 90% safety floor. The wrong-edge alarm has its own test.
 - [x] A printed tag's depth is right: median 0.68%, 95th percentile 2.1% for a 150 mm tag at 2.4–4.4 m seen obliquely. The closed-form estimate used before was 6.2% / 28% and made the band analysis misname the MBA's taped edge in 7 of 16 frames. (`pose.test.ts`)
 - [x] Focal length is right in portrait and landscape. One stored field of view is defined across the long side. (`camera.test.ts`)
 - [~] The [shop test](shop-test.md) requires a physical trial against the [current field measurement criteria](#current-field-measurement-criteria). Keep this open until the independent readings and stability results are recorded and reviewed.

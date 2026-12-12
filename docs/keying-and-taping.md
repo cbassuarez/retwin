@@ -279,7 +279,7 @@ Where they go:
 
 ## 8. Test results
 
-Numbers as the tests printed them on 2026-12-10. Simulator: 960×540, 68° horizontal field of view,
+Reference results from 2026-12-10. The tape simulation was rerun on 2026-12-12. Simulator: 960×540, 68° horizontal field of view,
 pixel noise σ 2.5, 3 frames per trial, gravity σ 0.006 rad, focal error 0.5 %. The simulated camera
 has no principal-point or distortion error, so the tape Monte Carlo sets `principalSigma` and
 `k1Sigma` to 0.
@@ -288,21 +288,31 @@ has no principal-point or distortion error, so the tape Monte Carlo sets `princi
 
 The real tape is 47.2 mm on a "48 mm" label, with ragged edges (0.25 mm, 6 mm wavelength) and hand
 wobble (0.8 mm amplitude, 0.15 m wavelength). Coverage is the share of check points (out to 8 ft on
-the floor) whose true error lies inside the 95 % radius; the pass band is 90–98 %. 30 trials per
-case.
+the floor) whose true error lies inside the 95% radius. The [release check](never-events.md#calibration-release-check)
+uses the same 180 camera poses per edge and checks the 90–98% band separately for each survey.
+All nine runs locked and named the edge correctly on 180/180 poses with zero false alarms.
 
-| Declared = true edge | Locks | Coverage | Floor error at 8 ft, median | Edge named right | False alarms | Width estimate |
-|---|---|---|---|---|---|---|
-| inner (tape outside) | 30/30 | 96.6 % (n = 207) | 0.441 in | 30/30 | 0 | 47.37 mm (σ ≈ 0.28) |
-| center | 30/30 | 95.7 % (n = 207) | 0.577 in | 30/30 | 0 | 47.38 mm (σ ≈ 0.23) |
-| outer (tape inside) | 30/30 | 96.7 % (n = 210) | 0.605 in | 30/30 | 0 | 47.34 mm (σ ≈ 0.22) |
+| Declared = true edge | Survey | Coverage | Median floor error at 8 ft | Width estimate |
+|---|---|---:|---:|---:|
+| Inner (tape outside) | Exact | 97.91% | 0.440 in | 47.38 mm |
+| Inner | Nominal | 97.75% | 0.468 in | 47.37 mm |
+| Inner | Noisy | 95.66% | 0.569 in | 47.38 mm |
+| Center | Exact | 97.35% | 0.504 in | 47.38 mm |
+| Center | Nominal | 97.19% | 0.538 in | 47.38 mm |
+| Center | Noisy | 93.98% | 0.638 in | 47.38 mm |
+| Outer (tape inside) | Exact | 97.75% | 0.515 in | 47.33 mm |
+| Outer | Nominal | 97.43% | 0.528 in | 47.33 mm |
+| Outer | Noisy | 94.06% | 0.673 in | 47.32 mm |
 
-**Wrong declared edge**, 6 trials for each of the 6 wrong pairs: the real edge was named in 36/36
-and flagged in 36/36. Every pair was 6/6 for both.
+The floor median uses the two targets at a horizontal distance of about 8 ft from the key.
+It follows the physical target even when a different point cannot be projected.
+These errors exceed the 0.25 in field limit. An accurate prediction of the uncertainty
+does not qualify the layout for physical use.
 
-**Reference: trusting the label width** (the old model, outer, 12 trials): coverage 92.9 %
-(n = 84), but the floor error at 8 ft has a median of 0.942 in, against 0.607 in when the width is
-estimated.
+**Wrong declared edge.** The test runs six trials for each of the six wrong pairs.
+The real edge was named and flagged in 36/36 trials.
+
+**Reference.** The old model trusts the label width. This separate outer-edge diagnostic uses 12 trials.
 
 How coverage moved while the model was fixed (outer unless stated):
 
