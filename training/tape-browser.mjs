@@ -18,9 +18,9 @@ const picker = page.locator('.tape-stock-picker')
 const selected = picker.locator('.width-picks [aria-pressed=true]')
 
 async function example() {
+  // The mobile preparation route keeps tape selection available; desktop sends directly.
+  await page.setViewportSize({width:390,height:844})
   await button('Try an example').click()
-  await page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"] .rc-exit').click()
-  await button('Send to phone').click()
   await picker.waitFor()
 }
 
@@ -66,7 +66,9 @@ try {
   await button('Use measured width').click()
   assert.match(await selected.innerText(), /0\.93 in/)
   await page.setViewportSize({width:1280, height:844})
-  await button('Show QR code').click()
+  await button('Send to phone').click()
+  await page.locator('dialog.phone-handoff[open]').waitFor()
+  assert.equal(await page.locator('dialog.tape-gate[open]').count(),0)
   await page.locator('.phone-symbol svg').waitFor()
   await button('Download plan').waitFor()
   await button('Close').click()
@@ -74,11 +76,14 @@ try {
   await button('Open workspace').click()
   await page.waitForSelector('.sp-work')
   await button('Send to phone').click()
-  await page.locator('dialog.tape-gate[open]').waitFor()
+  await page.locator('dialog.phone-handoff[open]').waitFor()
+  assert.equal(await page.locator('dialog.tape-gate[open]').count(),0)
+  await button('Close').click()
+  await page.locator('.desk-stock').click()
+  await picker.waitFor()
   await checkLayout()
   assert.match(await selected.innerText(), /0\.93 in/)
 
-  await page.locator('.tape-gate > header button').click()
   await page.goto(new URL('./?lang=en-US#start', url).href)
   await example()
   assert.match(await selected.innerText(), /0\.93 in/)

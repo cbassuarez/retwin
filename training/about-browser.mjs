@@ -85,7 +85,8 @@ async function checkTape(page) {
 async function downloadPlan(page) {
   const button = name => page.getByRole('button', { name, exact: true })
   await button('Send to phone').click()
-  await button('Show QR code').click()
+  await page.locator('dialog.phone-handoff[open] .phone-symbol svg').waitFor()
+  assert.equal(await page.locator('dialog.tape-gate[open]').count(),0)
   const pending = page.waitForEvent('download')
   await button('Download plan').click()
   const plan = JSON.parse(await readFile(await (await pending).path(), 'utf8'))
@@ -235,7 +236,7 @@ async function checkRoomKey(page, js) {
     assert.ok(bounds.height >= 44 && bounds.width >= 44)
     await pin.click()
     await current(id)
-    if (id === 'phone') assert.match(await answer.innerText(), /Send to phone.*Show QR code.*Import session/s)
+    if (id === 'phone') assert.match(await answer.innerText(), /Send to phone.*scan.*Import session/s)
   }
   await key.locator('#faq-offline').press('ArrowRight')
   await current('example')

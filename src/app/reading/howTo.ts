@@ -98,12 +98,12 @@ export default {
       title: ['Take the plan to the room', 'Den Plan mitnehmen', 'Emporter le plan sur place', '図面を現場に持っていく', 'Lleva el plano a la sala', 'Leve a planta ao local'],
       paragraphs: [
         [
-          'Already on your phone? Skip to placement. On a computer, select [[Show QR code]] and scan it with your phone. Check that the codes on both screens match before you tap [[Open layout]].',
-          'Schon am Handy? Fahren Sie mit der Platzierung fort. Wählen Sie am Computer „[[Show QR code]]“ und scannen Sie den Code mit dem Handy. Vergleichen Sie die Codes auf beiden Bildschirmen, bevor Sie auf „[[Open layout]]“ tippen.',
-          'Déjà sur votre téléphone ? Passez à la mise en place. Sur l’ordinateur, choisissez « [[Show QR code]] » et scannez le code avec le téléphone. Vérifiez que les deux écrans affichent le même code avant de toucher « [[Open layout]] ».',
-          'すでにスマートフォンをお使いの場合は配置に進みます。パソコンで「[[Show QR code]]」を選び、スマートフォンで読み取ります。両方の画面のコードが一致することを確認し、「[[Open layout]]」をタップします。',
-          '¿Ya estás en el teléfono? Pasa a la colocación. En la computadora, elige [[Show QR code]] y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan antes de pulsar [[Open layout]].',
-          'Já está no celular? Passe para o posicionamento. No computador, selecione [[Show QR code]] e leia o código com o celular. Confira se os códigos nas duas telas são iguais antes de tocar em [[Open layout]].',
+          'Already on your phone? Skip to placement. On a computer, select [[Send to phone]] and scan it with your phone. Check that the codes on both screens match before you tap [[Open layout]].',
+          'Schon am Handy? Fahren Sie mit der Platzierung fort. Wählen Sie am Computer „[[Send to phone]]“ und scannen Sie den Code mit dem Handy. Vergleichen Sie die Codes auf beiden Bildschirmen, bevor Sie auf „[[Open layout]]“ tippen.',
+          'Déjà sur votre téléphone ? Passez à la mise en place. Sur l’ordinateur, choisissez « [[Send to phone]] » et scannez le code avec le téléphone. Vérifiez que les deux écrans affichent le même code avant de toucher « [[Open layout]] ».',
+          'すでにスマートフォンをお使いの場合は配置に進みます。パソコンで「[[Send to phone]]」を選び、スマートフォンで読み取ります。両方の画面のコードが一致することを確認し、「[[Open layout]]」をタップします。',
+          '¿Ya estás en el teléfono? Pasa a la colocación. En la computadora, elige [[Send to phone]] y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan antes de pulsar [[Open layout]].',
+          'Já está no celular? Passe para o posicionamento. No computador, selecione [[Send to phone]] e leia o código com o celular. Confira se os códigos nas duas telas são iguais antes de tocar em [[Open layout]].',
         ],
         [
           'If the plan is too large for a QR code, choose [[Download plan]]. Transfer the file to your phone and select [[Import session]] on the home page. The original scan stays on the computer.',

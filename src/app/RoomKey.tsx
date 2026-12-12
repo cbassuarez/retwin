@@ -32,7 +32,7 @@ function questions() {
     {
       id: 'phone', tag: t('Phone'), side: 'right', top: '56%', path: 'M450 248H401L362 219', x: 362, y: 219,
       title: t('How do I move a plan to my phone?'),
-      answer: commands('Choose {send} on your computer. Pick your tape, select {show} and scan the code with your phone. For large plans, transfer the file and choose {open}.', { send: 'Send to phone', show: 'Show QR code', open: 'Import session' }),
+      answer: commands('Choose {send} on your computer and scan the code with your phone. Check that the codes on both screens match, then choose {layout}. For large plans, transfer the file and choose {open}.', { send: 'Send to phone', layout: 'Open layout', open: 'Import session' }),
     },
     {
       id: 'offline', tag: t('Offline'), side: 'left', top: '86%', path: 'M40 380H114L183 291', x: 183, y: 291,

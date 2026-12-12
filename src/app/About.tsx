@@ -85,7 +85,7 @@ export function About({ home, start }: { home: string; start: string }) {
         </div>
         <div className="file-tips">
           <h3>{t('Take a plan to your phone')}</h3>
-          <p>{commands('Choose {send}, pick your tape and select {show}. Scan the code with your phone. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.', { send: 'Send to phone', show: 'Show QR code', open: 'Import session' })}</p>
+          <p>{commands('Choose {send} on your computer and scan the code with your phone. Check that the codes on both screens match, then choose {layout}. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.', { send: 'Send to phone', layout: 'Open layout', open: 'Import session' })}</p>
           <h3>{t('Work offline')}</h3>
           <p>{commands('Open the site and your plan online first. Test them offline before you leave. For a paper copy, open {settings} → {advanced} → {drawing} in the workspace, then choose {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.', { settings: 'Settings', advanced: 'Advanced', drawing: 'Floor plan', sheet: 'Field sheet', report: 'Return field report' })}</p>
           <h3>{t('Keep a copy')}</h3>

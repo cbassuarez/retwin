@@ -67,12 +67,12 @@ export default {
     '¿Cómo paso un plano al teléfono?',
     'Como transfiro um plano para o celular?',
   ],
-  'Choose {send} on your computer. Pick your tape, select {show} and scan the code with your phone. For large plans, transfer the file and choose {open}.': [
-    'Wählen Sie am Computer „{send}“. Wählen Sie das Klebeband und dann „{show}“. Scannen Sie den Code mit dem Handy. Bei großen Plänen übertragen Sie die Datei und wählen „{open}“.',
-    'Sur l’ordinateur, choisissez « {send} ». Choisissez le ruban, puis « {show} ». Scannez le code avec le téléphone. Pour les grands plans, transférez le fichier et choisissez « {open} ».',
-    'パソコンで「{send}」を選びます。テープを選んで「{show}」を押し、スマートフォンでコードを読み取ります。プランが大きい場合はファイルを転送し、「{open}」を選びます。',
-    'En el ordenador, elige {send}. Selecciona la cinta, pulsa {show} y escanea el código con el teléfono. Si el plano es grande, transfiere el archivo y elige {open}.',
-    'No computador, selecione {send}. Escolha a fita, selecione {show} e leia o código com o celular. Para planos grandes, transfira o arquivo e selecione {open}.',
+  "Choose {send} on your computer and scan the code with your phone. Check that the codes on both screens match, then choose {layout}. For large plans, transfer the file and choose {open}.": [
+    "Wählen Sie am Computer „{send}“ und scannen Sie den Code mit dem Handy. Prüfen Sie, ob die Codes auf beiden Bildschirmen übereinstimmen, und wählen Sie dann „{layout}“. Bei großen Plänen übertragen Sie die Datei und wählen „{open}“.",
+    "Sur l’ordinateur, choisissez « {send} » et scannez le code avec le téléphone. Vérifiez que les codes sur les deux écrans correspondent, puis choisissez « {layout} ». Pour les grands plans, transférez le fichier et choisissez « {open} ».",
+    "パソコンで「{send}」を選び、スマートフォンでコードを読み取ります。両方の画面のコードが一致することを確認し、「{layout}」を選びます。プランが大きい場合はファイルを転送し、「{open}」を選びます。",
+    "En la computadora, elige {send} y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan y elige {layout}. Si el plano es grande, transfiere el archivo y elige {open}.",
+    "No computador, selecione {send} e leia o código com o celular. Confira se os códigos nas duas telas são iguais e selecione {layout}. Para planos grandes, transfira o arquivo e selecione {open}.",
   ],
   'Can I work without a signal?': [
     'Kann ich ohne Netz arbeiten?',
@@ -102,12 +102,12 @@ export default {
     'En la vista de cámara, toca el rollo para cambiar de cinta, incluso después de fijar el modelo en su sitio.',
     'Na visualização da câmera, toque no rolo para trocar a fita, mesmo depois de fixar a posição do modelo.',
   ],
-  'Choose {send}, pick your tape and select {show}. Scan the code with your phone. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.': [
-    'Wählen Sie „{send}“, das Klebeband und dann „{show}“. Scannen Sie den Code mit dem Handy. Ist der Plan zu groß, übertragen Sie die Plandatei und wählen Sie auf dem Handy „{open}“. Der ursprüngliche Scan bleibt auf diesem Gerät.',
-    'Choisissez « {send} », le ruban, puis « {show} ». Scannez le code avec le téléphone. Si le plan est trop volumineux, transférez le fichier du plan et choisissez « {open} » sur le téléphone. Le scan original reste sur cet appareil.',
-    '「{send}」でテープを選び、「{show}」を押します。スマートフォンでコードを読み取ります。プランが大きすぎる場合は、プランのファイルを転送し、スマートフォンで「{open}」を選びます。元のスキャンはこの端末に残ります。',
-    'Elige {send}, selecciona la cinta y pulsa {show}. Escanea el código con el teléfono. Si el plano es demasiado grande, transfiere el archivo del plano y elige {open} en el teléfono. El escaneo original se queda en este dispositivo.',
-    'Selecione {send}, escolha a fita e selecione {show}. Leia o código com o celular. Se o plano for muito grande, transfira o arquivo do plano e selecione {open} no celular. O escaneamento original fica neste dispositivo.',
+  "Choose {send} on your computer and scan the code with your phone. Check that the codes on both screens match, then choose {layout}. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.": [
+    "Wählen Sie am Computer „{send}“ und scannen Sie den Code mit dem Handy. Prüfen Sie, ob die Codes auf beiden Bildschirmen übereinstimmen, und wählen Sie dann „{layout}“. Ist der Plan zu groß, übertragen Sie die Plandatei und wählen Sie auf dem Handy „{open}“. Der ursprüngliche Scan bleibt auf diesem Gerät.",
+    "Sur l’ordinateur, choisissez « {send} » et scannez le code avec le téléphone. Vérifiez que les codes sur les deux écrans correspondent, puis choisissez « {layout} ». Si le plan est trop volumineux, transférez le fichier du plan et choisissez « {open} » sur le téléphone. Le scan original reste sur cet appareil.",
+    "パソコンで「{send}」を選び、スマートフォンでコードを読み取ります。両方の画面のコードが一致することを確認し、「{layout}」を選びます。プランが大きすぎる場合は、プランのファイルを転送し、スマートフォンで「{open}」を選びます。元のスキャンはこの端末に残ります。",
+    "En la computadora, elige {send} y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan y elige {layout}. Si el plano es demasiado grande, transfiere el archivo del plano y elige {open} en el teléfono. El escaneo original se queda en este dispositivo.",
+    "No computador, selecione {send} e leia o código com o celular. Confira se os códigos nas duas telas são iguais e selecione {layout}. Se o plano for muito grande, transfira o arquivo do plano e selecione {open} no celular. O escaneamento original fica neste dispositivo.",
   ],
   'Try a sample layout.': ['Probieren Sie ein Beispiel aus.', 'Essayez un exemple.', 'サンプルを試す。', 'Prueba un diseño de ejemplo.', 'Teste um layout de exemplo.'],
   'Choose {example} to place a sample splat on the grid and tape its outline. For the five-wall room in the drawing, download the OBJ above.': [

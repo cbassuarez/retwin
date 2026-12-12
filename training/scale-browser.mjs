@@ -81,7 +81,8 @@ try {
     } else {
       assert.match(await record.innerText(),/agrees within 0.25 in/)
       await button('Send to phone').click()
-      await button('Show QR code').click()
+      await page.locator('dialog.phone-handoff[open]').waitFor()
+      assert.equal(await page.locator('dialog.tape-gate[open], .setup .page-1').count(),0)
     }
     const pending=page.waitForEvent('download')
     await (error ? page.getByRole('button',{name:'Use Retwin Field'}) : button('Download plan')).click()

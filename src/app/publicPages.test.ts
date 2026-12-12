@@ -102,7 +102,9 @@ describe('public HTML without a browser or session', () => {
       expect(key).toContain('id="faq-' + name + '-answer"')
     }
     expect(key).toContain('Send to phone')
-    expect(key).toContain('Show QR code')
+    expect(key).toContain('Open layout')
+    expect(key).not.toContain('Show QR code')
+    expect(key).not.toContain('Pick your tape')
     expect(key).not.toContain('about-drawing')
     const ids = [...about.matchAll(/\sid="([^"]+)"/g)].map(match => match[1])
     expect(new Set(ids).size).toBe(ids.length)
