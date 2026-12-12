@@ -1,0 +1,396 @@
+--- a/src/app/PlanDesk.tsx
++++ b/src/app/PlanDesk.tsx
+@@ -28,6 +28,7 @@
+ import type { LaneSide,TapeStock } from '../lib/tape'
+ const SpatialTwin=lazy(()=>import('./SpatialTwin'))
+ 
++import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
+ const DirectCamera=lazy(()=>import('./RoomGuide').then(m=>({default:m.DirectCamera})))
+ const RoomGuide = lazy(() => import('./RoomGuide').then(m=>({default:m.RoomGuide})))
+ const RoomPlacement = lazy(() => import('./RoomPlacement').then(m=>({default:m.RoomPlacement})))
+@@ -55,6 +56,7 @@
+   // Replacing a roll retires checks made against the old tape. Keep an
+   // already open camera mounted until its picker is actually closed.
+   const [cameraOpen, setCameraOpen]=useState(false)
++  function saveRoom(room:RoomOutline) {patch(d=>recordRoom(d,room))}
+   function setTape(st:TapeStock) {patch(d=>replaceLayoutStock(d,st));rememberRoll(st)}
+   function edge(side:LaneSide){
+     patch(s=>{
+@@ -110,7 +112,7 @@
+       {f.twin.properties.scans.map(scan => <SourceRecord key={scan.id} scan={scan} units={units} lines={lines} />)}
+       {!blocked&&<div className="sp-action">
+         {(primaryPlacement||checks.count>0||cameraOpen)&&<Suspense fallback={<span>{t('Preparing camera…')}</span>}>
+-          <DirectCamera session={session} scan={scan} onStock={setTape} onPicker={setCameraOpen}/>
++          <DirectCamera session={session} scan={scan} onRoom={saveRoom} onStock={setTape} onPicker={setCameraOpen}/>
+         </Suspense>}
+         {!primaryPlacement&&!checks.count&&!cameraOpen&&<TransferActions session={session} report={false} onStock={setTape}/>}
+       </div>}
+@@ -198,7 +200,7 @@
+         <div>
+           <button className="desk-paper crepe" {...paperContact} disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> {t('Field sheet')}</button>
+           {primaryPlacement ? <Suspense fallback={<span>{t('Preparing camera…')}</span>}>
+-            <DirectCamera session={session} scan={scan} onStock={setTape} disabled={blocked}/>
++            <DirectCamera session={session} scan={scan} onRoom={saveRoom} onStock={setTape} disabled={blocked}/>
+           </Suspense> : next?.send ? <TransferActions drawing session={session} onStock={setTape} report={false} disabled={unsaved}/> :
+             next?.label && <button className="desk-go crepe crepe-primary" {...paperContact} onClick={next.run ?? (() => next.step && step(next.step))}>{next.label}<ArrowRight aria-hidden /></button>}
+         </div>
+--- a/src/app/RoomGuide.tsx
++++ b/src/app/RoomGuide.tsx
+@@ -1,3 +1,4 @@
++import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
+ import { CameraControls, cameraNodes } from './CameraControls'
+ import { createPortal } from 'react-dom'
+ import { t as msg, displayMeasure } from '../i18n'
+@@ -138,16 +139,17 @@
+ const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
+ 
+ type PickerState = {onPicker?:(open:boolean)=>void}
+-export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker}:CameraTape & PickerState & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
++type Capture = {onRoom?:(room:RoomOutline)=>void}
++export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker,onRoom}:CameraTape & PickerState & Capture & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+   const plan=useMemo(()=>roomGuide(session),[session])
+   const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
+   return plan?<div className="sp-direct">
+-    <CameraEntry session={session} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
++    <CameraEntry session={session} onRoom={onRoom} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+       scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
+   </div>:null
+ }
+ 
+-type EntryProps = CameraTape & {
++type EntryProps = CameraTape & Capture & {
+   session:SessionThing; direct?:boolean; onLaunch?:()=>void; disabled?:boolean
+   plan:Plan; unit:AppCtx['units']; scan:SpatialOverlay['scan']; floorY:number; measured:boolean
+ }
+@@ -169,7 +171,10 @@
+   </>
+ }
+ 
+-function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady}:EntryProps) {
++function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom}:EntryProps) {
++  // Tape can change while the original async XR session stays open.
++  const capture = useRef(onRoom)
++  capture.current = onRoom
+   const [apple] = useState(()=>document.createElement('a').relList.supports?.('ar') ?? false)
+   const [xr, setXR] = useState<boolean>()
+   const [unlocked,unlock]=useState<Plan>()
+@@ -240,7 +245,8 @@
+       if(measured)await placeXR(plan,{root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!},controller.current.signal,true)
+       else {
+         const nodes=cameraNodes(root)
+-        await placeXR(plan,{...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}},controller.current.signal)
++        const room = await placeXR(plan,{...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}},controller.current.signal)
++        if (room) capture.current?.(room)
+       }
+     } catch {
+       markBlocked(plan)
+@@ -318,7 +324,7 @@
+       {plan ? <>
+         {mixed && <p>{msg("Showing floor lines only. Use Advanced for walls.")}</p>}
+         {note&&<p className="sp-notice">{note}</p>}
+-        <CameraEntry session={session} plan={plan} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
++        <CameraEntry session={session} plan={plan} onRoom={room=>ctx.patch(d=>recordRoom(d,room))} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
+           scan={scan&&meta?{object:scan.object,meta}:undefined}/>
+         <details>
+           <summary>{msg("Use Retwin Field on a phone")}</summary>
+--- a/src/app/Setup.tsx
++++ b/src/app/Setup.tsx
+@@ -1,4 +1,5 @@
+ import { t, locale, formatNumber, displayMeasure } from '../i18n'
++import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
+ import { PhoneCode } from './PhoneCode'
+ import { ScanWarning } from './ScanWarning'
+ import { exampleRoomFile } from '../lib/exampleRoom'
+@@ -14,6 +15,7 @@
+   newSession,
+   resetStartTags,
+   saveLayout,
++  store,
+   setFloor,
+   setStock,
+   storageErrorMessage,
+@@ -393,7 +395,7 @@
+   // The camera, transfer and workspace must use exactly the same filtered
+   // geometry, including any user exclusions. Never give an edited copy the
+   // blob or write identity of a snapshot that may already be saved.
+-  const ready=useMemo(()=>{
++  const prepared=useMemo(()=>{
+     if (!job || !draft || pending || unresolved || scaleUnknown || !valid) return
+     const s=structuredClone(job)
+     const lines=s.features.layout.properties.lines.filter((_,i)=>!omit.includes(i))
+@@ -410,6 +412,9 @@
+     for (const blob of s.features.twin.properties.scans[0].blobs) blob.id=uid('blob-')
+     return s
+   },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence,recheck,missingFloor])
++  const [placed,setPlaced]=useState<{prepared:SessionThing; saved:SessionThing}>()
++  const ready = placed && placed.prepared===prepared ? placed.saved : prepared
++  const launch=useRef<SessionThing>()
+   const [sending,setSending]=useState<SessionThing>()
+   const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
+   function keep(s: SessionThing, files: File[]) {
+@@ -425,8 +430,26 @@
+   }
+   function openingCamera(){
+     if(!ready||!draft)return
++    launch.current=ready
+     // Keep user activation for WebXR / Quick Look. Saving must not delay launch.
+     void keep(ready,draft.files).catch(e=>{ if(mounted.current)setError(storageErrorMessage(e)) })
++  }
++  async function saveRoom(room:RoomOutline) {
++    const opened=launch.current
++    if(!opened||!prepared||!draft)return
++    setBusy('Saving the layout…')
++    try {
++      // Wait for openingCamera's atomic blob write. A live roll change may
++      // have prepared a fresh draft, but this is still the same saved job.
++      await keep(opened,draft.files)
++      const next=structuredClone(opened)
++      if(ready!==opened)setStock(next,stock)
++      recordRoom(next,room)
++      await store.saveSession(next,opened)
++      saving.current.set(next,Promise.resolve())
++      if(mounted.current)setPlaced({prepared,saved:next})
++    } catch(e) {if(mounted.current)setError(storageErrorMessage(e))}
++    finally {if(mounted.current)setBusy('')}
+   }
+   async function finish(manual?: string, send=false) {
+     if (!draft || busy) return
+@@ -882,7 +905,7 @@
+           ) : (
+             page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>go(1)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
+             phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
+-              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} tapeReady onStock={cameraRoll}/>
++              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} onRoom={saveRoom} disabled={!!busy} tapeReady onStock={cameraRoll}/>
+             </Suspense> :
+             <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Show QR code')}</Mitre>
+           )}
+--- a/src/lib/lineage.ts
++++ b/src/lib/lineage.ts
+@@ -34,7 +34,7 @@
+ export function planRevision(s: SessionThing) {
+   const f = s.features
+   const { scans, datumToKey } = f.twin.properties
+-  const { floorMap, nativePlacement, ...site } = f.site.properties
++  const { floorMap, nativePlacement, roomDrawing, ...site } = f.site.properties
+   return checksum([s.attributes.profileId, f.key.properties, site, datumToKey,
+     scans.map(({ blobs, visible, name, ...placement }) => placement),
+     f.layout.properties.lines.map(({ label, ...line }) => line)])
+@@ -55,6 +55,7 @@
+   if (h.kind === 'field') return true // The operator can adjust the layout after import.
+   if (s.features.twin.properties.scans.some(m => m.blobs.length)) return false
+   if (h.kind === 'plan') return !s.features.site.properties.floorMap && !s.features.site.properties.nativePlacement &&
++    !s.features.site.properties.roomDrawing &&
+     h.revision === planRevision(s) && !s.features.checks.properties.entries.length
+   return h.kind === 'report' && validId(h.jobId) && typeof h.reportedAt === 'string' &&
+     Number.isFinite(Date.parse(h.reportedAt)) && h.reportRevision === planRevision(s) &&
+--- a/src/lib/planSafety.ts
++++ b/src/lib/planSafety.ts
+@@ -1,3 +1,4 @@
++import { validRoom } from './roomDrawing'
+ import { mapIssue } from './floorMap'
+ import { sourceWarning, validSourceDimensions } from './sourceDimensions'
+ import { validScaleNote, validSourceScale } from './sourceScale'
+@@ -266,9 +267,12 @@
+     const camera = f.camera.properties
+     if (map.surveyedAt !== undefined || [...scene.tags, ...map.tags].some(tag => tag.status !== 'approx') ||
+         camera.calibrated || camera.intrinsics !== undefined || camera.principal !== undefined ||
+-        checks.trust !== 1 || checks.entries.length || site.floorMap !== undefined)
++        checks.trust !== 1 || checks.entries.length || site.floorMap !== undefined || site.roomDrawing !== undefined)
+       return 'A phone plan contains field observations. Export a fresh plan from the original project.'
+   }
++  const room = site.roomDrawing
++  if (room !== undefined && (!validRoom(room) || typeof room.revision !== 'string' ||
++    !/^[a-f0-9]{16}$/.test(room.revision))) return 'Invalid AR field record.'
+   if (site.nativePlacement !== undefined && (a.handoff?.kind !== 'report' || site.floorMap ||
+       checks.entries.length || !validPlacement(site.nativePlacement, lines))) return 'Invalid AR field record.'
+   if (site.floorMap !== undefined) return mapIssue(site.floorMap, key.tolerance.green)
+--- /dev/null
++++ b/src/lib/roomDrawing.ts
+@@ -0,0 +1,68 @@
++import type { SessionThing } from './session'
++import { planRevision } from './lineage'
++
++/** Destination evidence only. Coordinates are drawing X,Z in meters.
++ * Floor boundaries describe coverage. Only observed wall segments are walls. */
++type XZ = [number, number]
++export type RoomOutline = { floors: XZ[][]; walls: XZ[][] }
++export type RoomDrawing = RoomOutline & { revision: string }
++
++function usable(path: XZ[], wall: boolean) {
++  if (!Array.isArray(path) || (wall ? path.length !== 2 : path.length < 3 || path.length > 2048)) return false
++  for (const p of path) if (!Array.isArray(p) || p.length !== 2 ||
++    !p.every(n => Number.isFinite(n) && Math.abs(n) <= 1000)) return false
++  if (wall) return path[0][0] !== path[1][0] || path[0][1] !== path[1][1]
++  let twiceArea = 0
++  for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
++    twiceArea += path[i][0] * path[j][1] - path[i][1] * path[j][0]
++  }
++  return Math.abs(twiceArea) > 1e-8
++}
++
++export function validRoom(room: RoomOutline) {
++  if (!room || !Array.isArray(room.floors) || !Array.isArray(room.walls) ||
++    room.floors.length > 64 || room.walls.length > 192) return false
++  let budget = 8192
++  for (const path of room.walls) if (!usable(path, true) || (budget -= path.length) < 0) return false
++  for (const path of room.floors) if (!usable(path, false) || (budget -= path.length) < 0) return false
++  return true
++}
++
++export function recordRoom(session: SessionThing, { floors, walls }: RoomOutline) {
++  session.features.site.properties.roomDrawing = { floors, walls, revision: planRevision(session) }
++}
++
++/** A different tape plan or an independent tag placement must not inherit
++ * the previous room. The observation has no bearing on physical grades. */
++export function printedRoom(session: SessionThing) {
++  const { floorMap, roomDrawing } = session.features.site.properties
++  if (!floorMap && roomDrawing && roomDrawing.revision === planRevision(session) &&
++      validRoom(roomDrawing) && (roomDrawing.floors.length || roomDrawing.walls.length)) return roomDrawing
++}
++
++type Point = { x: number; z: number }
++/** roomMesh subtracts the plan center before applying Three's +Y rotation.
++ * Undo that transform once while the room and the live anchor still agree. */
++export function projectRoom(floors: Point[][], walls: {a: Point; b: Point}[],
++  center: Point, position: Point, yaw: number): RoomOutline {
++  const c = Math.cos(yaw), s = Math.sin(yaw)
++  const project = (p: Point): XZ => {
++    const dx = p.x - position.x, dz = p.z - position.z
++    return [center.x + c*dx - s*dz, center.z + s*dx + c*dz]
++  }
++  const out: RoomOutline = { floors: [], walls: [] }
++  let budget = 8192
++  for (const {a,b} of walls) {
++    if (out.walls.length >= 192) break
++    const line = [project(a), project(b)]
++    if (usable(line, true)) { out.walls.push(line); budget -= 2 }
++  }
++  for (const plane of floors) {
++    if (out.floors.length >= 64) break
++    if (plane.length > budget || plane.length > 2048) continue
++    const path = plane.map(project)
++    if (usable(path, false)) { out.floors.push(path); budget -= path.length }
++  }
++  return out
++}
++
+--- a/src/lib/roomXR.ts
++++ b/src/lib/roomXR.ts
+@@ -42,6 +42,7 @@
+   let capturedAt = -Infinity, generation = 0, lastFrame = -Infinity
+   const mesh = roomMesh(plan,!overlay)
+   let walk:Walk|undefined
++  let drawing:ReturnType<Walk['drawing']>
+   const aim = new FloorAim()
+   function clear() { resetPlacement(false) }
+   function resetPlacement(keepRoom:boolean) {
+@@ -137,7 +138,12 @@
+       walk.edit()
+     }
+     reset.onclick = clear
+-    exit.onclick = stop
++    exit.onclick = () => {
++      // Capture before stop() releases the room and anchor. An abort,
++      // watchdog expiry or lost reference space must never produce a map.
++      if(fixed && !stopping && !ended && session.visibilityState==='visible') drawing=walk?.drawing()
++      stop()
++    }
+     root.classList.add('running')
+     clear()
+     function update(time: number, frame: XRFrame) {
+@@ -283,6 +289,7 @@
+       } catch { stop() }
+     })
+     await done
++    return drawing
+   } catch (error) {
+     if (!ended) await session.end().catch(cleanup)
+     throw error
+--- a/src/lib/session.ts
++++ b/src/lib/session.ts
+@@ -1,3 +1,4 @@
++import type { RoomDrawing } from './roomDrawing'
+ import type { NativePlacement } from './nativePlacement'
+ import { regionalUnits } from './units'
+ import type { FloorMap } from './floorMap'
+@@ -118,6 +119,7 @@
+         tapeWidth: number
+         floorMap?: FloorMap
+         nativePlacement?: NativePlacement
++        roomDrawing?: RoomDrawing
+         diameters: { deg0?: number; deg45?: number; deg90?: number }
+         floorToCenter: number
+         roomSide: 'cave' | 'gallery' | 'n/a'
+@@ -224,6 +226,7 @@
+   const f = copy.features
+   delete f.site.properties.floorMap
+   delete f.site.properties.nativePlacement
++  delete f.site.properties.roomDrawing
+   f.camera = fresh.features.camera
+   f.checks = fresh.features.checks
+   f.tagMap = { properties: { tags: structuredClone(f.key.properties.scene.tags) } }
+--- a/src/lib/xrPlacement.ts
++++ b/src/lib/xrPlacement.ts
+@@ -3,6 +3,7 @@
+ /// <reference types="webxr" />
+ import { ArrowHelper, GreaterDepth, Group, Matrix4, Mesh, Vector3, type Scene,type WebGLRenderer } from 'three'
+ import { snapToRoom, fitsRoom, type Point, type Pose } from './gridSnap'
++import { projectRoom } from './roomDrawing'
+ import { XRRoom } from './xrRoom'
+ import { XRGrid } from './xrGrid'
+ import { roomMesh,disposeRoom } from './roomMesh'
+@@ -520,6 +521,12 @@
+     this.styleTape()
+     this.root.focus?.({preventScroll:true})
+   }
++  drawing(){
++    if(this.simulated||this.ui.visualBounds||!this.room.valid||!this.mesh.visible||
++       (this.active!=='tape'&&this.active!=='check'))return
++    return projectRoom(this.room.floors,this.room.observedWalls,this.plan.center,
++      this.mesh.position,this.mesh.rotation.y)
++  }
+   locked(){
+     this.grid.visible=false
+     this.pointers.clear()
+--- a/src/lib/xrRoom.ts
++++ b/src/lib/xrRoom.ts
+@@ -14,6 +14,18 @@
+ export class XRRoom {
+   private sightings:Sample[]=[]
+   private raised:{x:number;z:number;y:number;first:number;last:number;count:number;barrier?:Barrier}[]=[]
++  // Only current, observed geometry is printable. Collision tracking below
++  // also keeps historical barriers, padded strips and raised furniture.
++  private planeWalls: {a:Point;b:Point}[]=[]
++  get observedWalls(){
++    const walls=this.planeWalls.slice()
++    for(const s of this.sightings){
++      if(s.count<3||s.last-s.first<75||s.hi-s.lo<.04)continue
++      const at=(t:number)=>({x:s.base.x+t*s.normal.z,z:s.base.z-t*s.normal.x})
++      walls.push({a:at(s.lo),b:at(s.hi)})
++    }
++    return walls
++  }
+   private mapped=false
+   private lastPlanes=new Map<XRPlane,Barrier[]>()
+   private unavailable=false
+@@ -63,6 +75,7 @@
+ 
+   observe(frame:XRFrame,space:XRReferenceSpace,eye:Hit,hit:XRPose|null,time:number,floorY?:number){
+     this.ray(hit,eye,time)
++    this.planeWalls=[]
+     this.floors=[]
+     this.walls=[]
+     this.valid=!this.unavailable
+@@ -98,7 +111,10 @@
+             if(along(p)<along(a))a=p
+             if(along(p)>along(b))b=p
+           }
+-          if(along(b)-along(a)>.04)this.lastPlanes.set(plane,[{a,b,normal}])
++          if(along(b)-along(a)>.04){
++            this.lastPlanes.set(plane,[{a,b,normal}])
++            this.planeWalls.push({a,b})
++          }
+         }else if(low<1.8 && high>.04 && (furniture || (low>.04 && Math.abs(m[5])>.97))){
+           // An observed tabletop or step is an obstacle, not more floor.
+           // A tabletop has no observer-facing safe side. Keep one bounded

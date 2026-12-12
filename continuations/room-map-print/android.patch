@@ -1,0 +1,321 @@
+--- a/native/android/src/main/java/app/retwin/field/Alignment.java
++++ b/native/android/src/main/java/app/retwin/field/Alignment.java
+@@ -122,6 +122,10 @@
+     }
+ 
+     boolean record(int revision, FieldPlan plan, int guide, int index, double missMm, float[] world) {
++        return record(revision,plan,guide,index,missMm,world,null);
++    }
++
++    boolean record(int revision, FieldPlan plan, int guide, int index, double missMm, float[] world, RoomSensing room) {
+         if (revision != generation || interrupted != null || stopped() != null || !confirmed || !tracking ||
+                 (latest != null && latest.plan != plan) || !Double.isFinite(missMm) ||
+                 !plan.hasPoint(guide,index) || !upright(world) ||
+@@ -129,24 +133,47 @@
+         try {
+             marks.put(new JSONObject().put("lineId", plan.ids.get(guide)).put("index", index).put("missMm", missMm));
+             generation++;
+-            latest = new Snapshot(plan, observation(generation, world), missMm, marks.length());
++            latest = new Snapshot(plan, observation(generation, world, room), missMm, marks.length());
+             return true;
+         } catch (JSONException ex) { lost(); return false; }
+     }
+ 
+     String report(int revision, float[] world) throws JSONException {
++        return report(revision,world,null);
++    }
++
++    String report(int revision, float[] world, RoomSensing room) throws JSONException {
+         // A camera move after a reading cannot relabel it with a later pose.
+         if (latest != null && revision == generation && tracking && confirmed && upright(world))
+             return latest.observation;
+-        return observation(revision,world);
++        return observation(revision,world,room);
+     }
+ 
+     String observation(int revision, float[] world) throws JSONException {
++        return observation(revision,world,null);
++    }
++
++    private String observation(int revision, float[] world, RoomSensing room) throws JSONException {
+         if (revision != generation || !confirmed || !tracking || placement == null || !upright(world))
+             throw new JSONException(FieldText.RECONFIRM_POSITION.text());
+-        return new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
++        return encode(world,room);
++    }
++
++    /** A locked quick placement may export geometry, but never carries a
++     * camera comparison into the independent readings or confirms a survey. */
++    String quickReport(int revision, float[] world, SpatialGuide guide) throws JSONException {
++        if (revision != generation || !tracking || !guide.locked() || !upright(placement) || !upright(world) ||
++                waiting || confirmed || matched!=0 || marks.length()!=0 || interrupted!=null)
++            throw new JSONException(FieldText.RECONFIRM_POSITION.text());
++        return encode(world,guide.room);
++    }
++
++    private String encode(float[] world, RoomSensing room) throws JSONException {
++        JSONObject record = new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
+             .put("angle",Math.atan2(world[2],world[0])).put("floorY",world[13])
+-            .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks).toString();
++            .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks);
++        if (room!=null) record.put("room",room.drawing(placement));
++        return record.toString();
+     }
+ 
+     // The report represents only a translation and yaw. Do not flatten scale,
+--- a/native/android/src/main/java/app/retwin/field/FieldActivity.java
++++ b/native/android/src/main/java/app/retwin/field/FieldActivity.java
+@@ -136,7 +136,7 @@
+             surface.queueEvent(() -> renderer.match(revision));
+         });
+         confirm = action(actions, FieldText.CONFIRM_POSITION.text(), this::askToConfirm);
+-        save = action(actions, FieldText.RETURN_REPORT.text(), () -> {
++        save = action(field, FieldText.RETURN_REPORT.text(), () -> {
+             int revision = shownRevision;
+             surface.queueEvent(() -> renderer.report(revision));
+         });
+@@ -445,6 +445,10 @@
+             if (stage!=current && current!=SpatialGuide.Stage.FIND)
+                 controls.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+             stage=current;
++            if (shownRevision!=revision) exporting=-1;
++            boolean locked=stage==SpatialGuide.Stage.CHECK || stage==SpatialGuide.Stage.TAPE;
++            save.setVisibility(locked ? View.VISIBLE : View.GONE);
++            save.setEnabled(locked && ready && exporting==-1);
+             shownRevision=revision;
+             boolean placing=stage==SpatialGuide.Stage.PLACE;
+             boolean finding=stage==SpatialGuide.Stage.FIND;
+--- a/native/android/src/main/java/app/retwin/field/FloorRenderer.java
++++ b/native/android/src/main/java/app/retwin/field/FloorRenderer.java
+@@ -160,7 +160,7 @@
+     }
+ 
+     void record(int revision, int guide, int index, double missMm) {
+-        if (!current(revision) || !state.record(revision, plan, guide, index, missMm, canvas.worldPose())) {
++        if (!current(revision) || !state.record(revision, plan, guide, index, missMm, canvas.worldPose(), measuredRoom)) {
+             if (state.interrupted() != null) reset();
+             ui.notice(FieldText.EXPIRED_CHECK.text());
+             return;
+@@ -175,7 +175,8 @@
+             ui.notice(FieldText.CHECK_POSITION.text());
+             return;
+         }
+-        try { ui.export(revision, state.report(revision, canvas.worldPose())); }
++        try { ui.export(revision, spatial==null ? state.report(revision, canvas.worldPose(), measuredRoom) :
++            state.quickReport(revision, canvas.worldPose(), spatial)); }
+         catch (JSONException ex) { ui.notice(FieldText.RECONFIRM_POSITION.text()); }
+     }
+ 
+@@ -321,7 +322,7 @@
+                     loss(FieldText.WALLS_LOST.text());
+                     return;
+                 }
+-                if (spatial==null && state.confirmed && state.markCount()==0)
++                if (spatial==null && state.confirmed)
+                     measuredRoom.scan(session,pose.inverse(),floor,frame,now,senseDepth);
+                 if (pendingRoll!=null) {
+                     RollChange change=pendingRoll;
+--- /dev/null
++++ b/native/android/src/main/java/app/retwin/field/RoomDrawing.java
+@@ -0,0 +1,54 @@
++package app.retwin.field;
++
++import java.nio.FloatBuffer;
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++/** A plan-space floor patch and observed wall spans for the printed sheet.
++ * A floor polygon describes the visible surface, never a chain of walls. */
++final class RoomDrawing {
++    private RoomDrawing() {}
++
++    // The plan-to-anchor transform already includes the plan center offset.
++    // The camera's world transform would apply the anchor a second time.
++    private static JSONArray point(float[] placement, double x, double z) throws JSONException {
++        double dx=x-placement[12], dz=z-placement[14];
++        double u=placement[0]*dx+placement[2]*dz;
++        double v=placement[0]*dz-placement[2]*dx;
++        if (!(Math.abs(u)<=1000 && Math.abs(v)<=1000)) return null;
++        return new JSONArray().put(u).put(v);
++    }
++
++    private static JSONArray polygon(FloatBuffer p, float[] placement) throws JSONException {
++        if (p.remaining()<6 || p.remaining()>4096 || (p.remaining()&1)!=0) return null;
++        JSONArray points=new JSONArray();
++        double area=0;
++        for (int i=p.position(),j=p.limit()-2;i<p.limit();j=i,i+=2) {
++            double x=p.get(i), z=p.get(i+1);
++            JSONArray q=point(placement,x,z);
++            if (q==null) return null;
++            points.put(q);
++            area+=p.get(j)*z-p.get(j+1)*x;
++        }
++        return Math.abs(area)>=1e-6 ? points : null;
++    }
++
++    static JSONObject capture(FloatBuffer perimeter, Iterable<SpatialLayout.Wall> observed,
++                              float[] placement) throws JSONException {
++        if (!Alignment.upright(placement)) return null;
++        JSONArray floors=new JSONArray(), walls=new JSONArray();
++        JSONArray floor=polygon(perimeter,placement);
++        if (floor!=null) floors.put(floor);
++        for (SpatialLayout.Wall w:observed) {
++            if (!w.reliable) continue;
++            double dx=w.nz*w.half, dz=-w.nx*w.half;
++            JSONArray a=point(placement,w.x-dx,w.z-dz), b=point(placement,w.x+dx,w.z+dz);
++            if (a!=null && b!=null) walls.put(new JSONArray().put(a).put(b));
++            if (walls.length()==192) break;
++        }
++        // ARCore tracks one supporting floor here, for at most 2048 + 384 points.
++        if (floors.length()==0 && walls.length()==0) return null;
++        return new JSONObject().put("floors",floors).put("walls",walls);
++    }
++}
+--- a/native/android/src/main/java/app/retwin/field/RoomSensing.java
++++ b/native/android/src/main/java/app/retwin/field/RoomSensing.java
+@@ -4,6 +4,8 @@
+ import com.google.ar.core.*;
+ import com.google.ar.core.exceptions.NotYetAvailableException;
+ import com.google.ar.core.exceptions.ResourceExhaustedException;
++import org.json.JSONException;
++import org.json.JSONObject;
+ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.nio.FloatBuffer;
+@@ -25,6 +27,8 @@
+     private boolean saturated;
+ 
+     void reset() {
++        perimeter.limit(0);
++        floor.update(perimeter);
+         walls.clear();
+         planes.clear();
+         occupied.clear();
+@@ -34,16 +38,28 @@
+ 
+     boolean saturated() { return saturated; }
+ 
+-    private void updateFloor(Plane plane,Pose inverse) {
+-        FloatBuffer polygon=plane.getPolygon();
+-        inverse.compose(plane.getCenterPose()).toMatrix(matrix,0);
++    JSONObject drawing(float[] placement) throws JSONException {
++        // A paused plane may still be a safety blocker. Do not print a stale
++        // edge, a tabletop or a raw depth sample as a measured room wall.
++        List<SpatialLayout.Wall> tracked = new ArrayList<>();
++        for (Map.Entry<Plane,SpatialLayout.Wall> entry:planes.entrySet()) {
++            Plane plane=entry.getKey();
++            if (plane.getTrackingState()==TrackingState.TRACKING && plane.getSubsumedBy()==null &&
++                    plane.getType()==Plane.Type.VERTICAL && entry.getValue().reliable)
++                tracked.add(entry.getValue());
++        }
++        return RoomDrawing.capture(perimeter,tracked,placement);
++    }
++
++    void updateFloor(FloatBuffer polygon, float[] toAnchor) {
+         if (perimeter.capacity()<polygon.remaining()) perimeter=FloatBuffer.allocate(polygon.remaining());
+-        if (!FloorGrid.patch(polygon,matrix,perimeter)) perimeter.limit(0);
++        if (!FloorGrid.patch(polygon,toAnchor,perimeter)) perimeter.limit(0);
+         floor.update(perimeter);
+     }
+ 
+     void scan(Session session, Pose inverse, Plane ground, Frame frame, long now, boolean depth) {
+-        updateFloor(ground,inverse);
++        inverse.compose(ground.getCenterPose()).toMatrix(matrix,0);
++        updateFloor(ground.getPolygon(),matrix);
+         if (lastScan==0 || now-lastScan>=220) {
+             lastScan=now;
+             planes.entrySet().removeIf(e->e.getKey().getTrackingState()==TrackingState.STOPPED ||
+--- /dev/null
++++ b/native/android/src/test/java/app/retwin/field/RoomDrawingTest.java
+@@ -0,0 +1,90 @@
++package app.retwin.field;
++
++import java.nio.FloatBuffer;
++import java.util.Collections;
++import java.util.List;
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++import org.junit.Test;
++import static org.junit.Assert.*;
++
++public class RoomDrawingTest {
++    private static void point(JSONArray shape,int index,double x,double z) throws Exception {
++        JSONArray p=shape.getJSONArray(index);
++        assertEquals(2,p.length());
++        assertEquals(x,p.getDouble(0),1e-6);
++        assertEquals(z,p.getDouble(1),1e-6);
++    }
++
++    @Test public void floorAndFiniteWallsFollowTheSameInverseAndExcludeBlockers() throws Exception {
++        FloatBuffer patch=FloatBuffer.wrap(new float[]{99,99, 6,5, 6,7, 3,7, 3,5});
++        patch.position(2);
++        List<SpatialLayout.Wall> walls=List.of(
++            new SpatialLayout.Wall(6,6,1,0,1),
++            new SpatialLayout.Wall(4,4,0,1,2,false,.12),
++            new SpatialLayout.Wall(3,3,1,0,.3),
++            new SpatialLayout.Wall(5,5,0,0,1));
++        JSONObject result=RoomDrawing.capture(patch,walls,FieldPlan.placement(6,5,Math.PI/2));
++        assertEquals(2,patch.position());
++        JSONArray floors=result.getJSONArray("floors"), spans=result.getJSONArray("walls");
++        assertEquals(1,floors.length());
++        assertEquals(1,spans.length());
++        point(floors.getJSONArray(0),0,0,0);
++        point(floors.getJSONArray(0),2,2,3);
++        point(spans.getJSONArray(0),0,2,0);
++        point(spans.getJSONArray(0),1,0,0);
++    }
++
++    @Test public void keepOnlyObservedGeometryWithBoundedSize() throws Exception {
++        float[] pose=FieldPlan.placement(0,0,0);
++        SpatialLayout.Wall wall=new SpatialLayout.Wall(0,0,1,0,1);
++        for (float[] bad:new float[][]{new float[0],new float[4098],{1,2,3,4,5,6},
++                {0,0,1,0,0,Float.NaN},{0,0,1,0,0,1001}}) {
++            assertNull(RoomDrawing.capture(FloatBuffer.wrap(bad),List.of(),pose));
++            JSONObject partial=RoomDrawing.capture(FloatBuffer.wrap(bad),Collections.nCopies(210,wall),pose);
++            assertEquals(0,partial.getJSONArray("floors").length());
++            assertEquals(192,partial.getJSONArray("walls").length());
++        }
++        assertNull(RoomDrawing.capture(FloatBuffer.allocate(0),List.of(wall),new float[16]));
++    }
++
++    @Test public void reportFreezesTheRoomAtTheReadingAndUsesLocalPlacement() throws Exception {
++        RoomSensing room=new RoomSensing();
++        room.updateFloor(FloatBuffer.wrap(new float[]{0,0,2,0,0,3}),FieldPlan.placement(6,5,Math.PI/2));
++        Alignment state=new Alignment();
++        state.tracking=true;
++        state.propose(FieldPlan.placement(6,5,Math.PI/2),0);
++        float[] world=FieldPlan.placement(-5,-3,.67);
++        assertThrows(JSONException.class,()->state.report(state.revision(),world,room));
++        state.confirm(state.revision());
++        assertTrue(state.record(state.revision(),new FieldPlan(FieldPlanTest.PLAN),0,0,3,world,room));
++        room.reset();
++        assertNull(room.drawing(state.placement));
++        String saved=state.report(state.revision(),world,room);
++        JSONObject drawing=new JSONObject(saved).getJSONObject("room");
++        assertEquals(0,drawing.getJSONArray("walls").length());
++        point(drawing.getJSONArray("floors").getJSONArray(0),2,0,3);
++        state.lost();
++        assertEquals(saved,state.interrupted().observation);
++    }
++
++    @Test public void quickReportRequiresTheActiveLockAndNeverCreatesReadings() throws Exception {
++        SpatialGuide guide=new SpatialGuide(new FieldPlan(FieldPlanTest.PLAN),false);
++        Alignment state=new Alignment();
++        state.tracking=true;
++        state.propose(guide.start(0),0);
++        float[] world=FieldPlan.placement(-2,5,.4);
++        guide.room.updateFloor(FloatBuffer.wrap(new float[]{-2,-2,2,-2,2,2,-2,2}),FieldPlan.placement(0,0,0));
++        guide.support(true,true);
++        assertThrows(JSONException.class,()->state.quickReport(state.revision(),world,guide));
++        assertTrue(guide.advance(SpatialGuide.Stage.PLACE,0));
++        assertThrows(JSONException.class,()->state.quickReport(state.revision()-1,world,guide));
++        JSONObject result=new JSONObject(state.quickReport(state.revision(),world,guide));
++        assertEquals(1,result.getJSONObject("room").getJSONArray("floors").length());
++        assertEquals(0,result.getJSONArray("marks").length());
++        assertFalse(state.confirmed);
++        guide.support(false,false);
++        assertThrows(JSONException.class,()->state.quickReport(state.revision(),world,guide));
++    }
++}

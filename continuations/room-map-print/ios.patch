@@ -1,0 +1,216 @@
+--- a/native/ios/README.md
++++ b/native/ios/README.md
+@@ -82,6 +82,8 @@
+ 
+ Choose **Share report** on the independent check screen or **Settings → Share report** while taping or checking the tape. Save or send the `.report.retwin.json` file, then import it on the computer. The report includes plan geometry, notes, position and independent misses. An adjusted match is recorded as manual with zero matched corners. The app does not export camera frames, depth maps or activation data. Sharing uses the system sheet and a temporary file. Choose the destination yourself.
+ 
++When you confirm placement, Retwin saves the observed floor patches and wall segments in plan coordinates with the report. The printed field sheet uses these outlines for orientation. Coverage can be partial, and a floor patch can end where the scan stopped. Check distances in person. A roll change keeps the same drawing.
++
+ If tracking fails or the camera stops, **Share last report** exports the frozen record. Confirming a fresh position or opening another plan asks before replacing that report. Choose **Keep report** to save a copy first. Reports stay in memory until replaced or the app closes. A failed import leaves the previous plan available for review only. The app rejects measurements and exports tied to a different plan or a different phone export of the same plan.
+ 
+ ## When guidance is withdrawn
+--- a/native/ios/Retwin/FieldTracker.swift
++++ b/native/ios/Retwin/FieldTracker.swift
+@@ -541,7 +541,8 @@
+                 return
+             }
+         }
+-        record = FieldRecord(placement: pose, plan: plan, matches: matchCount)
++        record = FieldRecord(placement: pose, plan: plan, matches: matchCount,
++                             room: fieldRoom(frame, pose: pose, plan: plan))
+         lockedSize = plan.occupiedSize
+         approved = true
+         matchNote = ""
+@@ -1018,7 +1019,8 @@
+             guides.model = ModelComponent(mesh: geometry, materials: materials(next))
+             self.route = nextRoute
+             plan = next
+-            record = FieldRecord(placement: pose, plan: next, matches: before.count)
++            // Changing stock preserves the confirmed pose and drawing coordinates.
++            record = FieldRecord(placement: pose, plan: next, matches: before.count, room: before.room)
+             independentlyChecked = false
+             // Keep the current strip and walking direction. Discard only the
+             // visual evidence and arrows computed against its former edges.
+@@ -1145,7 +1147,7 @@
+ 
+     // Any observed vertical partition can block a snap. Only stable walls
+     // observed from separated viewpoints can attract a keyed placement.
+-    private func walls(_ frame: ARFrame) -> [Wall] {
++    private func walls(_ frame: ARFrame, forPrint: Bool = false) -> [Wall] {
+         frame.anchors.compactMap { a -> Wall? in
+             guard let wall = a as? ARPlaneAnchor, wall.alignment == .vertical else { return nil }
+             let m = wall.transform, c = (m * SIMD4(wall.center,1)).xz
+@@ -1160,8 +1162,28 @@
+                 return Wall(a: c + a * axis, b: c + b * axis, range: multi.range,
+                             incidence: multi.incidence, scatter: multi.scatter, views: multi.views)
+             }
++            // Keep single-view obstacles in collision tests. Print a wall only
++            // when classified by ARKit or supported by the observations above.
++            if forPrint && wall.classification != .wall { return nil }
+             return Wall(a: c + a * axis, b: c + b * axis, range: 0, incidence: 0, scatter: 0, views: 1)
+         }
++    }
++
++    /// Called only on approval, after checkPlacement verified this same frame.
++    private func fieldRoom(_ frame: ARFrame, pose: Placement, plan: Plan) -> FieldRoom? {
++        guard let id = evidence?.floor.id else { return nil }
++        var floors = [[XZ]]()
++        for case let plane as ARPlaneAnchor in frame.anchors where plane.alignment == .horizontal {
++            let accepted = plane.identifier == id
++            let level = (plane.transform * SIMD4(plane.center,1)).y
++            guard accepted || (plane.classification == .floor && abs(level - pose.floorY) <= plan.driftLimit) else { continue }
++            let vertices = plane.geometry.boundaryVertices
++            guard (3...2048).contains(vertices.count) else { continue }
++            let polygon = vertices.map { (plane.transform * SIMD4($0,1)).xz }
++            if accepted { floors.insert(polygon, at: 0) }
++            else if floors.count < 64 { floors.append(polygon) }
++        }
++        return FieldRoom(placement: pose, planCenter: plan.center, floors: floors, walls: walls(frame, forPrint: true))
+     }
+ 
+     private func proposeGrid(frame: ARFrame, floor: FloorObservation, point: FloorAim.Hit, view: ARView, plan: Plan) {
+--- a/native/ios/Retwin/Registration.swift
++++ b/native/ios/Retwin/Registration.swift
+@@ -372,11 +372,51 @@
+     }
+ }
+ 
++/// The observed room is a drawing backdrop. Store only plan-space X/Z geometry,
++/// never the AR world map, camera path, plane IDs or an inferred perimeter.
++struct FieldRoom: Encodable {
++    let floors, walls: [[XZ]]
++
++    init?(placement: Placement, planCenter: XZ, floors worldFloors: [[XZ]], walls worldWalls: [Wall]) {
++        func project(_ p: XZ) -> XZ {
++            planCenter + Placement.rotate(p - placement.center, by: -placement.angle)
++        }
++        func valid(_ p: XZ) -> Bool { abs(p.x) <= 1000 && abs(p.y) <= 1000 }
++        var edges = [[XZ]](), patches = [[XZ]]()
++        for wall in worldWalls {
++            let a = project(wall.a), b = project(wall.b)
++            guard valid(a), valid(b), simd_distance(a,b) > 0.05 else { continue }
++            edges.append([a,b])
++            if edges.count == 192 { break }
++        }
++        var remaining = 8192 - edges.count * 2
++        for vertices in worldFloors {
++            // Keep polygons whole. Truncating one would draw a new closing edge.
++            guard (3...2048).contains(vertices.count), vertices.count <= remaining else { continue }
++            let polygon = vertices.map(project)
++            guard polygon.allSatisfy(valid) else { continue }
++            let origin = polygon[0]
++            var area: Float = 0
++            for i in 2..<polygon.count {
++                let a = polygon[i-1] - origin, b = polygon[i] - origin
++                area += a.x * b.y - b.x * a.y
++            }
++            guard abs(area) > 1e-6 else { continue }
++            patches.append(polygon)
++            remaining -= polygon.count
++            if patches.count == 64 || remaining < 3 { break }
++        }
++        guard !edges.isEmpty || !patches.isEmpty else { return nil }
++        floors = patches
++        walls = edges
++    }
++}
++
+ /// Native observations have no predicted radius and never count as browser checks.
+ struct FieldRecord: Encodable {
+     // Keep these local. A return is bound to what was confirmed, not whichever
+     // file is open when the share sheet finishes preparing.
+-    private enum CodingKeys: String, CodingKey { case platform, x, z, angle, floorY, method, count, marks }
++    private enum CodingKeys: String, CodingKey { case platform, x, z, angle, floorY, method, count, marks, room }
+     let id = UUID()
+     let binding: String
+     let rollID: String
+@@ -388,6 +428,7 @@
+         let missMm: Double
+     }
+     let platform = "ios"
++    let room: FieldRoom?
+     let x, z, angle, floorY: Float
+     let method: String
+     let count: Int
+@@ -406,7 +447,8 @@
+         return nil
+     }
+ 
+-    init(placement: Placement, plan: Plan, matches: Int) {
++    init(placement: Placement, plan: Plan, matches: Int, room: FieldRoom? = nil) {
++        self.room = room
+         binding = plan.binding
+         rollID = plan.rollID
+         source = plan.text
+--- a/native/ios/Tests/export.mjs
++++ b/native/ios/Tests/export.mjs
+@@ -31,10 +31,18 @@
+     assert.equal(entry.platform,'ios')
+     assert.equal(entry.method,method)
+     assert.equal(entry.count,method === 'match' ? 6 : 0)
++    const room = report.features.site.properties.roomDrawing
+     if (method === 'match') {
++      assert.equal(room.revision,handoff.reportRevision)
++      assert.equal(room.floors.length,1)
++      assert.equal(room.floors[0].length,6)
++      assert.equal(room.walls.length,2)
++      assert.deepEqual(room.walls[1],room.floors[0].slice(1,3))
++      assert.ok(Math.hypot(room.floors[0][4][0]-3, room.floors[0][4][1]-3.5) < 1e-5)
+       assert.ok(Math.hypot(entry.x - 1.4, entry.z + 2.1) < 1e-5)
+       assert.deepEqual(entry.marks,[{lineId:'run',index:3,missMm:12.5},{lineId:'run',index:3,missMm:0}])
+     } else {
++      assert.equal(room,undefined)
+       assert.ok(Math.hypot(entry.x - 2.75, entry.z + 0.5) < 1e-5)
+       assert.deepEqual(entry.marks,[])
+     }
+--- a/native/ios/Tests/main.swift
++++ b/native/ios/Tests/main.swift
+@@ -63,7 +63,38 @@
+ let manual = Placement(center: XZ(1,2), angle: 0.5 * .pi, floorY: 0)
+ let centered = manual.matrix(planCenter: plan.center) * SIMD4(plan.center.x,0,plan.center.y,1)
+ precondition(simd_distance(XZ(centered.x,centered.z), manual.center) < 0.00001)
+-var record = FieldRecord(placement: pose, plan: plan, matches: match.count)
++// Use an off-center plan and nonzero world yaw to catch a mirrored projection
++// or a forgotten plan origin. Only two walls were seen, even with a full floor.
++let room = FieldRoom(placement: pose, planCenter: plan.center, floors: [Array(world.dropLast())],
++                     walls: Array(walls.prefix(2)))!
++precondition(room.floors.count == 1 && room.floors[0].count == 6 && room.walls.count == 2)
++for (p, q) in zip(room.floors[0], outline) { precondition(simd_distance(p,q) < 1e-5) }
++for (i,edge) in room.walls.enumerated() {
++    precondition(edge.count == 2 && simd_distance(edge[0],outline[i]) < 1e-5 && simd_distance(edge[1],outline[i+1]) < 1e-5)
++}
++do {
++    let invalid: [[XZ]] = [[], [.zero,.zero,.zero], [.zero,XZ(1,0),XZ(0,.nan)], [.zero,XZ(1,0),XZ(0,1100)],
++                           Array(repeating: .zero, count: 2049)]
++    precondition(FieldRoom(placement: manual, planCenter: plan.center, floors: invalid, walls: []) == nil)
++    let partial = FieldRoom(placement: manual, planCenter: plan.center, floors: invalid, walls: [walls[0]])!
++    precondition(partial.floors.isEmpty && partial.walls.count == 1)
++    let repeated = Array(repeating: Array(world.dropLast()), count: 70)
++    let capped = FieldRoom(placement: pose, planCenter: plan.center, floors: repeated,
++                           walls: Array(repeating: walls[0], count: 200))!
++    precondition(capped.floors.count == 64 && capped.walls.count == 192)
++    let dense = (0..<2048).map { i -> XZ in
++        let angle = Float(i) * .pi / 1024
++        return XZ(cos(angle),sin(angle))
++    }
++    let bounded = FieldRoom(placement: pose, planCenter: plan.center,
++                            floors: Array(repeating: dense, count: 5), walls: [walls[0]])!
++    precondition(bounded.floors.map(\.count) == [2048,2048,2048])
++}
++var record = FieldRecord(placement: pose, plan: plan, matches: match.count, room: room)
++let decoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as! [String:Any]
++let drawing = decoded["room"] as! [String:[[[Double]]]]
++precondition(drawing.count == 2 && drawing["floors"]?[0].count == 6 && drawing["walls"]?[1][1].count == 2)
++print("PASS • iOS room drawing inverse yaw, plan offset, partial walls, bounded polygon and point counts")
+ guard let point = plan.nearestPoint(to: XZ(3.01,2), within: 0.3) else { fatalError("Point not found") }
+ precondition(plan.nearestPoint(to: XZ(1,1), within: 0.3) == nil)
+ precondition((try? record.record(point, miss: -1)) == nil)
+@@ -89,7 +120,7 @@
+ let wrapped = FieldRecord(placement: Placement(center: .zero, angle: .pi * 1.5, floorY: 0), plan: plan, matches: 0)
+ precondition(abs(wrapped.angle + .pi / 2) < 0.0001)
+ try engine.report(plan,separate).write(to: directory.appendingPathComponent("manual.report.retwin.json"))
+-try record.record(.init(binding: plan.binding, lineId: "run", label: "", index: 23, position: .zero), miss: 2)
++try record.record(.init(binding: plan.binding, rollID: plan.rollID, lineId: "run", label: "", index: 23, position: .zero), miss: 2)
+ precondition((try? engine.report(plan,record)) == nil)
+ print("PASS • phone export, report and stale rejection, metric geometry, distinct views, abstention, \(match.count)-corner match, 1:1 pose and centered rotation")
+ 
