@@ -46,6 +46,9 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
   function clear() { resetPlacement(false) }
   function resetPlacement(keepRoom:boolean) {
     walk?.reset(keepRoom)
+    releaseLock()
+  }
+  function releaseLock() {
     generation++
     try { anchor?.delete() } catch { /* The XR session may have already released it. */ }
     anchor = undefined
@@ -58,6 +61,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     accept.disabled = true
     accept.hidden = false
     root.dataset.fixed = 'false'
+    delete root.dataset.anchor
     if(walk)return
     accept.textContent = first
     hint.textContent = measured ? msg("Aim at A on the floor. Hold still.") : msg("Aim at the center of the layout on a level floor. Hold still.")
@@ -124,6 +128,13 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       if(walk?.tray){walk.pick();return}
       if(fixed&&walk)walk.advance()
       else capturedAt = performance.now()
+    }
+    if(overlay?.tools)overlay.tools.edit.onclick=()=>{
+      if(!walk||!fixed||ended||stopping)return
+      // Retire any outstanding anchor creation before accepting another
+      // placement. Keep the room map, grid, appearance and checked pose.
+      releaseLock()
+      walk.edit()
     }
     reset.onclick = clear
     exit.onclick = stop
@@ -194,12 +205,16 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
         fixed={center:{...center}, yaw, base:origin,baseYaw:0}
         root.dataset.fixed='true'
         walk.locked()
-        if(frame.createAnchor){
+        root.dataset.anchor='local'
+        if(frame.createAnchor&&typeof XRRigidTransform!=='undefined'){
           const token=generation
-          void frame.createAnchor(new XRRigidTransform(origin),space!).then(a=>{
-            if(token===generation) anchor=a
-            else a.delete()
-          }).catch(()=>{ /* The virtual guide remains an ungraded local preview. */ })
+          try {
+            void frame.createAnchor(new XRRigidTransform(origin),space!).then(a=>{
+              if(token!==generation){a.delete();return}
+              anchor=a
+              root.dataset.anchor='tracked'
+            }).catch(()=>{ /* The local preview stays explicitly labeled. */ })
+          } catch { /* Some devices expose anchors but cannot create one here. */ }
         }
         return
       }

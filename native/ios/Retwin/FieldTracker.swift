@@ -31,6 +31,10 @@ private actor Solver {
         return loaded
     }
     func open(_ url: URL) throws -> Plan { try Plan.open(url, engine: engine()) }
+    func retape(_ plan: Plan, _ id: String) throws -> (Plan,TapeRoute) {
+        let next = try plan.replacingTape(with: id, engine: engine())
+        return (next, TapeRoute(next))
+    }
     func recommend(_ plan: Plan, _ walls: [Wall]) throws -> Match { try engine().propose(plan, walls: walls) }
     func report(_ plan: Plan, _ record: FieldRecord) throws -> Data { try engine().report(plan, record) }
 }
@@ -76,6 +80,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     private var angleBase: Float?
     private var snapBasis: FloorGridBasis?
     private var cell: GridSnap.Choice?
+    private var lockedSize: XZ?
     private var raised = [XZ]()
     private var sampledAt = -Double.infinity
     private var obstacleMap = ObstacleMap()
@@ -106,6 +111,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     var nextMark: String { captures.count.isMultiple(of: 2) ? "A" : "B" }
     @Published private(set) var proposed: Placement?
     @Published private(set) var approved = false
+    @Published private(set) var changingTape = false
     @Published private(set) var guidesReady = false { didSet { refreshCheckpoints() } }
     @Published private(set) var requiresRescan = false
     @Published var independentlyChecked = false
@@ -188,12 +194,8 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             resumeAfterPermission = UIApplication.shared.applicationState == .inactive
             return
         }
-        var mesh = MeshDescriptor(name: "Layout")
-        mesh.positions = MeshBuffers.Positions(plan.vertices)
-        mesh.primitives = .triangles(plan.triangles)
-        mesh.materials = .perFace(plan.materials)
         do {
-            let geometry = try MeshResource.generate(from: [mesh])
+            let geometry = try tapeMesh(plan)
             guides = ModelEntity(mesh: geometry, materials: materials(plan))
             route = TapeRoute(plan)
             let spots = CheckpointMesh(plan.lanes.first?.baseline?.spots ?? [])
@@ -286,6 +288,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         resetInteraction()
         snapBasis = nil
         cell = nil
+        lockedSize = nil
         centerSupported = false
         snapped = false
         caution = ""
@@ -539,6 +542,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
             }
         }
         record = FieldRecord(placement: pose, plan: plan, matches: matchCount)
+        lockedSize = plan.occupiedSize
         approved = true
         matchNote = ""
         setPhase(.tape)
@@ -973,6 +977,79 @@ extension FieldTracker {
         }
     }
 
+    private func tapeMesh(_ plan: Plan) throws -> MeshResource {
+        var mesh = MeshDescriptor(name: "Layout")
+        mesh.positions = MeshBuffers.Positions(plan.vertices)
+        mesh.primitives = .triangles(plan.triangles)
+        mesh.materials = .perFace(plan.materials)
+        return try MeshResource.generate(from: [mesh])
+    }
+
+    var showsTapePicker: Bool {
+        approved && guidesReady && !recovering && !requiresRescan && selection == nil &&
+            phase != .place && record?.stopReason == nil
+    }
+
+    /// Rebuild and validate against a fresh camera frame before a single
+    /// in-place commit. Neither the session nor the anchor is restarted.
+    func changeTape(_ id: String, for recordID: UUID) async -> String? {
+        let unavailable = fieldText("Couldn’t change tape. Check tracking and try again.")
+        guard showsTapePicker, !changingTape, !exporting, reportFile == nil, let current = plan,
+              let before = record, before.id == recordID, before.belongs(to: current)
+        else { return unavailable }
+        if id == current.rollID { return nil }
+        let token = generation
+        changingTape = true
+        defer { changingTape = false }
+        do {
+            let (next, nextRoute) = try await solver.retape(current, id)
+            try Task.checkCancellation()
+            guard token == generation, showsTapePicker, !exporting, reportFile == nil,
+                  before.stillCurrent(record, plan: plan), let guides, let pose = adjusted,
+                  let route, route.runs.map(\.id) == nextRoute.runs.map(\.id),
+                  let revised = before.replacingTape(from: current, to: next) else { return unavailable }
+            let geometry = try tapeMesh(next)
+            guard let frame = currentFrame(), checkPlacement(frame),
+                  let actual = next.displayedPose(guides.transformMatrix(relativeTo: nil), locked: pose)
+            else { return unavailable }
+            observeDepth(frame, floorY: pose.floorY)
+            guard tapeFits(next, at: pose, rendered: actual, frame: frame) else {
+                return fieldText("This width needs more clear floor. Scan the edges or try a narrower roll.")
+            }
+
+            guides.model = ModelComponent(mesh: geometry, materials: materials(next))
+            self.route = nextRoute
+            plan = next
+            record = revised
+            independentlyChecked = false
+            // Keep the current strip and walking direction. Discard only the
+            // visual evidence and arrows computed against its former edges.
+            trail.reset()
+            lastWarning = ""
+            arrowNote = ""
+            worldCue = nil
+            cue = nil
+            nextScan = 0
+            if phase == .manual { status = fieldText("Tap a corner for an independent check.") }
+            else { status = phase == .check ? fieldText("Point at the tape you laid.") : fieldText("Follow the tape. Tap a strip to start there.") }
+            feedback()
+            return nil
+        } catch { return unavailable }
+    }
+
+    private func tapeFits(_ next: Plan, at pose: Placement, rendered: Placement, frame: ARFrame) -> Bool {
+        // A manually surveyed plan may meet a wall by design. Recheck its
+        // physical bounds whenever the replacement expands the envelope.
+        guard let plan else { return false }
+        let expands = next.occupiedSize.x > plan.occupiedSize.x || next.occupiedSize.y > plan.occupiedSize.y
+        if method != .grid && !expands { return true }
+        let axes = snapBasis ?? FloorGridBasis(origin: pose.center, heading: pose.angle)
+        guard let room = roomModel(frame, plan: next, grid: axes),
+              room.supported(pose), room.blocker(pose) == nil,
+              room.supported(rendered), room.blocker(rendered) == nil else { return false }
+        return confirmedSupport(rendered, next, corners: expands)
+    }
+
     private func appearance() {
         // The field plan contains only real tape geometry. No synthetic walls
         // or regenerated scan geometry. Hide every band during image inspection.
@@ -1004,6 +1081,7 @@ extension FieldTracker {
         guard !recovering, approved, record?.marks.isEmpty == true, !exporting, reportFile == nil,
               let current = currentFrame(), checkPlacement(current) else { return }
         approved = false
+        lockedSize = nil
         record = nil
         phase = .place
         clearPoint()
@@ -1185,7 +1263,7 @@ extension FieldTracker {
     }
 
     private func placementAllowed(_ pose: Placement, plan: Plan, frame: ARFrame) -> Bool {
-        guard let room = roomModel(frame, plan: plan), let cell, room.supported(pose), room.keyHeld(cell),
+        guard let room = roomModel(frame, plan: plan), let cell, room.supported(pose), room.keyHeld(cell, referenceSize: lockedSize),
               room.blocker(pose) == nil else { return false }
         return confirmedSupport(pose, plan, corners: !approved || recovering)
     }

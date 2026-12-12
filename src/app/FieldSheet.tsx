@@ -10,6 +10,8 @@ import type { Vec3 } from '../lib/linalg'
 import { INCH } from '../lib/profiles'
 import { centerlinePolyline, circleCenterlineRadius, nominalPolygon, shapeTester, type KeyScene } from '../lib/scene'
 import { CHECK_SPACING, type SessionThing } from '../lib/session'
+import { sourcePriority } from '../lib/sourcePriority'
+import { scaleDisagreement } from '../lib/sourceScale'
 import { stockById, tapeColorName } from '../lib/tape'
 import { formatTape, measure as dim, unitValue, type Units } from '../lib/units'
 import { Close, Printer } from './icons'
@@ -17,6 +19,7 @@ import { Button, fmtLen } from './ui'
 import '../styles/field-sheet.css'
 import '../styles/sheetMotion.css'
 import { PaperSize } from './LanguageMenu'
+import { printedSpan, SourceSpanCaption } from './SourceSpanCaption'
 
 const pairSeparator = () => displayMeasure('1.5') === '1,5' ? '; ' : ', '
 const perSheet = 24
@@ -28,13 +31,13 @@ function TitleBlock({ session, title, page, count, children }: {
   const { name, handoff } = session.attributes
   const result = checkResult(session)
   const stop = result.fail || !!result.issue
-  const review = session.features.twin.properties.scans.some(scan => scan.reviewNote)
+  const review = sourcePriority(session.features.twin.properties.scans)
   const revision = planRevision(session)
   return <article className="fs-page">
     <header>
       <img src="./icon.svg" alt="retwin" width="22" height="22" />
       <span>{stop ? <strong>{msg("STOP · Review required")} · </strong> :
-        review && <strong>{msg("Preview only")} · </strong>}{title}</span>
+        review && <strong>{review.note === scaleDisagreement ? msg(scaleDisagreement) : msg("Preview only")} · </strong>}{title}</span>
       <span className="num">{String(page).padStart(2,'0')} / {String(count).padStart(2,'0')}</span>
     </header>
     <h2>{name || msg("Untitled layout")}</h2>
@@ -59,8 +62,11 @@ function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session
   const scale = Math.min((w - 136) / Math.max(.1,high-low), (h - 84) / Math.max(.1,front-back))
   const x = (m: number) => w/2 + (m - (low+high)/2)*scale
   const z = (m: number) => h/2 + (m - (back+front)/2)*scale
-  const labels = leaders(rows.filter(r => r.line.plane === 'floor').map(r =>
-    ({ number: r.number, x: x(r.mid[0]), y: z(r.mid[2]) })), w, h)
+  const span = printedSpan(session)
+  const marks = rows.filter(r => r.line.plane === 'floor').map(r =>
+    ({ number: r.number, x: x(r.mid[0]), y: z(r.mid[2]) }))
+  span?.points.forEach(([u,v],i) => marks.push({ number: i ? span.end : 'D', x:x(u), y:z(v) }))
+  const labels = leaders(marks, w, h)
   const step = units === 'in' ? 12*INCH : .5
   // Omit the grid for very large plans, where it would be unreadable.
   const grid = step*scale >= 12
@@ -86,15 +92,16 @@ function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session
       {floor.map(r => <polyline key={r.number} pathLength="1" fill="none" stroke={rows.includes(r) ? '#1555ad' : '#aeb7c1'}
         points={r.line.pts.map(p => x(p[0]).toFixed(2)+','+z(p[2]).toFixed(2)).join(' ')}
         strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>)}
-      {labels.map(p => <g key={p.number} stroke="#3c5063">
+      {labels.map(p => <g key={p.number} stroke={p.number.length === 1 ? '#a23b00' : '#3c5063'}>
         <line x1={p.x} y1={p.y} x2={p.tx} y2={p.ty} strokeWidth=".8"/>
         <circle cx={p.x} cy={p.y} r="2.6" fill="white"/>
       </g>)}
       {labels.map(p => <g key={p.number}>
-        <circle cx={p.tx} cy={p.ty} r="10" fill="white" stroke="#3c5063"/>
-        <text className="num" x={p.tx} y={p.ty+4} fontSize="11" textAnchor="middle" fill="#163a60">{p.number}</text>
+        <circle cx={p.tx} cy={p.ty} r="10" fill="white" stroke={p.number.length === 1 ? '#a23b00' : '#3c5063'}/>
+        <text className="num" x={p.tx} y={p.ty+4} fontSize="11" textAnchor="middle" fill={p.number.length === 1 ? '#a23b00' : '#163a60'}>{p.number}</text>
       </g>)}
     </svg>
+    {span && <SourceSpanCaption span={span} units={units} />}
     <figcaption><span>{msg("Floor · {width} across × {depth} deep including origin", {width: displayMeasure(dim(right-left,units)), depth: displayMeasure(dim(front-back,units))})}</span>
       <span>{grid && <>{msg(units === 'in' ? '1 ft grid' : '500 mm grid')} · </>}{msg('Numbers mark halfway')}</span>
     </figcaption>
@@ -326,11 +333,11 @@ export function FieldSheet({ session, onClose }: { session: SessionThing; onClos
       </TitleBlock>)}
       {ar && Array.from({length:nativePages},(_,i)=><TitleBlock key={'ar'+i} session={session} title={msg("AR observations")} page={2*groups.length+records+i+1} count={count}>
         <p className="fs-info">{msg("Measurements were entered by hand at the numbered guide vertices. These readings have no frozen error bounds and cannot establish a pass.")}</p>
-        <table><thead><tr><th>{msg("Guide line")}</th><th>{msg("Vertex")}</th><th>X · {units}</th><th>Z · {units}</th><th>{msg('Miss')} · {units}</th></tr></thead>
+        <table className="fs-native"><thead><tr><th>{msg("Guide line")}</th><th>{msg("Vertex")}</th><th>X · {units}</th><th>Z · {units}</th><th>{msg('Tape')}</th><th>{msg('Miss')} · {units}</th></tr></thead>
           <tbody>{ar.marks.slice(i*perSheet,(i+1)*perSheet).map((mark,k)=>{
             const run=all.find(r=>r.line.id===mark.lineId)!
             const point=run.line.pts[mark.index]
-            return <tr key={k}><td>{run.number}</td><td>{mark.index+1}</td><td>{formatNumber(unitValue(point[0],units))}</td><td>{formatNumber(unitValue(point[2],units))}</td><td>{nativeStops.includes(mark) && msg("STOP")+' · '}{formatNumber(unitValue(mark.missMm / 1000,units))}</td></tr>
+            return <tr key={k}><td>{run.number}</td><td>{mark.index+1}</td><td>{formatNumber(unitValue(point[0],units))}</td><td>{formatNumber(unitValue(point[2],units))}</td><td>{mark.tapeWidth === undefined ? '—' : <>{mark.tapeStockId === 'measured' ? msg("Measured tape") : stockById(mark.tapeStockId).name} · {displayMeasure(dim(mark.tapeWidth, units))}</>}</td><td>{nativeStops.includes(mark) && msg("STOP")+' · '}{formatNumber(unitValue(mark.missMm / 1000,units))}</td></tr>
           })}</tbody></table></TitleBlock>)}
       {Array.from({length:records},(_,i)=><TitleBlock key={'log'+i} session={session} title={msg("Recorded checks")} page={groups.length*2+i+1} count={count}>
         <RecordedChecks session={session} start={i*perSheet}/>

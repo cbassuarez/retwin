@@ -1,0 +1,83 @@
+/* A state of the real Retwin workspace. Same wordmark, survey grid, Plex and
+   Crepe actions as the approved app. The QR itself never animates or deforms. */
+.dlg.phone-handoff[open] {
+  --text:var(--retwin-paper); --text-2:var(--retwin-paper);
+  width:100%; max-width:none; height:100dvh; max-height:none; margin:0;
+  padding:0 clamp(20px,5vw,82px); border:0; border-radius:0;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:0;
+  position:fixed; inset:0; isolation:isolate; overflow:hidden;
+  background:var(--retwin-blueprint); color:var(--retwin-paper); font-size:15px;
+  color-scheme:light;
+}
+.phone-handoff::backdrop {background:var(--retwin-blueprint)!important;backdrop-filter:none!important}
+.phone-handoff>.about-grid {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;opacity:.65;mask-image:linear-gradient(125deg,transparent 0%,#000 75%)}
+.dlg.phone-handoff>.handoff-header {position:relative;display:flex;gap:24px;align-items:center;min-height:78px;width:100%;max-width:1440px;margin:auto}
+.handoff-brand {width:116px;height:27px;flex:none}
+.handoff-header .dimension {flex:1;min-width:24px}
+.handoff-project {font-size:13px;max-width:min(35vw,380px);overflow-wrap:anywhere;color:var(--retwin-paper);opacity:.8}
+.dlg.phone-handoff>.handoff-header>button {color:var(--retwin-paper);margin:0;flex:none;min-width:44px;min-height:44px}
+.dlg.phone-handoff>.handoff-header>button:hover {background:#f8f7f118}
+.phone-handoff .handoff-main {display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.64fr);align-items:center;gap:clamp(25px,5vw,90px);width:100%;max-width:1440px;margin:auto;height:100%;min-height:0}
+.handoff-world {height:100%;min-height:0;display:flex;flex-direction:column;justify-content:center;position:relative}
+.handoff-copy {position:relative;z-index:1;padding-top:clamp(5px,3vh,32px);flex:none}
+.phone-handoff .handoff-kicker {font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--retwin-paper);margin:0 0 14px;opacity:.76}
+.phone-handoff .handoff-copy>h2 {font-weight:500;font-size:clamp(38px,5.6vw,86px);line-height:1.02;letter-spacing:-.055em;color:var(--retwin-paper);max-width:9ch;outline:none;margin:0;text-wrap:balance}
+.handoff-stock {display:flex;flex-wrap:wrap;align-items:center;gap:8px 13px;font-size:13px;margin-top:24px;color:var(--retwin-paper)}
+.handoff-stock>span:first-child {height:9px;width:38px;box-shadow:0 0 0 1px #f8f7f14d;transform:skew(-18deg)}
+.handoff-stock .num {opacity:.8}
+.handoff-art {position:relative;min-height:110px;max-height:44vh;flex:1;width:100%;isolation:isolate;pointer-events:none}
+.handoff-outline {display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.handoff-source {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;mask-image:radial-gradient(ellipse at 50% 50%,#000 25%,transparent 75%)}
+.handoff-source[data-frame=source] {animation:handoff-source 1.35s cubic-bezier(.18,.75,.26,1) both}
+.handoff-path-shadow {stroke:#003879;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+.handoff-path {stroke:var(--retwin-citron);stroke-width:3;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;animation:handoff-outline 1.2s cubic-bezier(.18,.75,.26,1) both;animation-delay:inherit}
+.handoff-code {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;min-width:0;min-height:0;align-self:center;width:100%}
+.phone-handoff .phone-symbol {max-width:100%;margin:0 auto}
+.phone-handoff .phone-symbol svg {background:white}
+.phone-handoff .phone-symbol::before,.phone-handoff .phone-symbol::after {display:none}
+.phone-handoff .phone-ref {color:var(--retwin-paper);height:48px;gap:12px;letter-spacing:.12em;font-weight:500;font-size:17px}
+.phone-handoff .phone-ref img {filter:brightness(0) invert(1);opacity:.85}
+.phone-handoff .handoff-privacy {max-width:34ch;font-size:13px;line-height:1.5;text-align:center;color:var(--retwin-paper);opacity:.8;text-wrap:pretty}
+.phone-handoff .handoff-wait {color:var(--retwin-paper);opacity:.8}
+.phone-handoff .handoff-footer {width:100%;max-width:1440px;margin:auto;padding:12px 0 18px;min-height:64px;border-top:1px solid #f8f7f140;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 28px}
+.phone-handoff .phone-actions {width:auto;border:0;padding:0;gap:20px}
+.phone-handoff .phone-actions>button:not(.mitre) {color:var(--retwin-paper);font-size:13px}
+.phone-handoff .handoff-footer>p {font-size:12px;color:var(--retwin-paper);max-width:70ch}
+.phone-handoff .handoff-footer .phone-warning {color:#fff1c7;flex-basis:100%;margin:0;font-weight:500}
+.phone-handoff :focus-visible {outline-color:var(--retwin-citron)}
+@keyframes handoff-outline {from{stroke-dashoffset:1;opacity:.2}to{stroke-dashoffset:0;opacity:1}}
+@keyframes handoff-source {0%,16%{opacity:.8;transform:translateY(-12px) scale(1.04)}100%{opacity:0;transform:translateY(16px) scale(.94)}}
+@media(max-width:700px){
+  .dlg.phone-handoff[open]{padding-inline:20px;grid-template-rows:auto minmax(0,1fr) auto}
+  .dlg.phone-handoff>.handoff-header{min-height:62px;gap:12px}
+  .handoff-brand{width:96px;height:auto}
+  .handoff-header .dimension{display:none}
+  .handoff-project{flex:1;max-width:none;font-size:11px}
+  .phone-handoff .handoff-main{display:flex;flex-direction:column;justify-content:center;gap:16px}
+  .handoff-world{height:auto;width:100%;flex:none}
+  .handoff-copy{padding:0}
+  .phone-handoff .handoff-kicker{display:none}
+  .phone-handoff .handoff-copy>h2{font-size:clamp(28px,7vw,42px);max-width:none;text-wrap:balance;letter-spacing:-.04em}
+  .handoff-stock{font-size:11px;gap:8px;margin-top:12px}
+  .handoff-stock>span:first-child{width:24px;height:7px}
+  .handoff-art{display:none}
+  .handoff-code{gap:8px}
+  .phone-handoff .phone-symbol{width:round(down,min(100%,max(260px,44dvh)),var(--handoff-modules,1px))!important}
+  .phone-handoff .phone-ref{height:36px;font-size:14px}
+  .phone-handoff .handoff-privacy{font-size:11px;max-width:38ch}
+  .phone-handoff .handoff-footer{padding:8px 0 12px;min-height:54px;gap:5px 14px}
+  .phone-handoff .phone-actions>button:not(.mitre){font-size:12px;min-height:36px}
+  .phone-handoff .handoff-footer>p{font-size:11px}
+}
+@media(max-height:570px) and (min-width:701px){
+  .dlg.phone-handoff>.handoff-header{min-height:56px}
+  .phone-handoff .handoff-main{gap:30px;grid-template-columns:minmax(0,1fr) minmax(270px,.7fr)}
+  .phone-handoff .handoff-copy>h2{font-size:clamp(32px,5vw,58px)}
+  .handoff-stock{margin-top:12px}
+  .phone-handoff .handoff-code{gap:5px}
+  .phone-handoff .phone-symbol{width:round(down,min(100%,max(240px,54dvh)),var(--handoff-modules,1px))!important}
+  .phone-handoff .phone-ref{height:32px;font-size:14px}
+  .phone-handoff .handoff-privacy{font-size:11px;max-width:40ch}
+  .phone-handoff .handoff-footer{min-height:44px;padding:4px 0}
+}
+@media(prefers-reduced-motion:reduce){.handoff-source{display:none}.handoff-path{animation:none;stroke-dasharray:none}}

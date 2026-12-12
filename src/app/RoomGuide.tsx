@@ -11,7 +11,7 @@ import type { SpatialOverlay } from '../lib/xrPlacement'
 import { placeXR } from '../lib/roomXR'
 import { laneSideWords } from '../lib/tape'
 import type { LiveScan } from './ctx'
-import { setStock, type SessionThing } from '../lib/session'
+import { replaceLayoutStock, type SessionThing } from '../lib/session'
 import { TapeGate, type CameraTape } from './TapeGate'
 import { Mitre, paperContact } from './Mitre'
 import type { AppCtx } from './ctx'
@@ -137,11 +137,12 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
 // AR Quick Look expects an image as the sole child of a rel=ar link.
 const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
 
-export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock}:CameraTape & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+type PickerState = {onPicker?:(open:boolean)=>void}
+export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker}:CameraTape & PickerState & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
   const plan=useMemo(()=>roomGuide(session),[session])
   const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
   return plan?<div className="sp-direct">
-    <CameraEntry session={session} tapeReady={tapeReady} onStock={onStock} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+    <CameraEntry session={session} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
       scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
   </div>:null
 }
@@ -151,8 +152,9 @@ type EntryProps = CameraTape & {
   plan:Plan; unit:AppCtx['units']; scan:SpatialOverlay['scan']; floorY:number; measured:boolean
 }
 
-function CameraEntry(props:EntryProps) {
-  const [picking, pick] = useState(false)
+function CameraEntry(props:EntryProps & PickerState) {
+  const [picking, setPicking] = useState(false)
+  function pick(open:boolean) {setPicking(open);props.onPicker?.(open)}
   if (props.tapeReady) return <Preview {...props}/>
   return <>
     <Mitre disabled={props.disabled} onClick={()=>pick(true)}>{msg('Choose tape')}</Mitre>
@@ -287,7 +289,7 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
   ctx: AppCtx; focus: number; close: ()=>void; tags: ()=>void; wall: ()=>void
 }) {
   const {session,units} = ctx
-  const setTape:NonNullable<CameraTape["onStock"]> = stock=>ctx.patch(d=>setStock(d,stock))
+  const setTape:NonNullable<CameraTape["onStock"]> = stock=>ctx.patch(d=>replaceLayoutStock(d,stock))
   const [measured,setMeasured]=useState(false)
   const meta=session.features.twin.properties.scans.find(m=>m.toKey&&m.visible&&ctx.scans.some(s=>s.meta.id===m.id))
   const scan=meta&&ctx.scans.find(s=>s.meta.id===meta.id)

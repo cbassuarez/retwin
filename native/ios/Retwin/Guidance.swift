@@ -89,6 +89,15 @@ struct ProposalEvidence {
 }
 
 extension Plan {
+    // Derive the actual floor pose of the RealityKit entity. The displayed
+    // transform may differ slightly from the intended lock as tracking updates.
+    func displayedPose(_ rendered: simd_float4x4, locked: Placement) -> Placement? {
+        guard agrees(rendered: rendered, with: locked) else { return nil }
+        let c = rendered * SIMD4(center.x, 0, center.y, 1)
+        let axis = rendered.columns.0
+        return Placement(center: XZ(c.x,c.z), angle: atan2(axis.z, axis.x), floorY: c.y)
+    }
+
     /// Check all four plan extremes, so a small rotation at the origin cannot
     /// silently displace distant guides. The limit is a withdrawal threshold.
     func agrees(rendered: simd_float4x4, with placement: Placement) -> Bool {

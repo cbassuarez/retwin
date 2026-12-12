@@ -95,12 +95,12 @@ export default {
     'En un teléfono compatible, selecciona la cinta y pulsa {camera}. Apunta la cámara a una zona despejada y plana del suelo. Arrastra o gira el modelo para ajustarlo a la cuadrícula o a una pared.',
     'Em um celular compatível, escolha a fita e selecione {camera}. Aponte a câmera para um piso plano e livre. Arraste ou gire o modelo para alinhá-lo à grade ou a uma parede.',
   ],
-  'You can change the tape in the camera view.': [
-    'Sie können das Klebeband in der Kameraansicht wechseln.',
-    'Vous pouvez changer de ruban dans la vue caméra.',
-    'カメラ画面でテープを変更できます。',
-    'Puedes cambiar la cinta en la vista de cámara.',
-    'Você pode trocar a fita na visualização da câmera.',
+  'Tap the roll in the camera view to change tape, even after you lock the model in place.': [
+    'Tippen Sie in der Kameraansicht auf die Rolle, um das Klebeband auch bei fixiertem Modell zu wechseln.',
+    'Dans la vue caméra, touchez le rouleau pour changer de ruban, même après avoir verrouillé la position du modèle.',
+    'モデルの位置を固定した後でも、カメラ画面のロールをタップするとテープを変更できます。',
+    'En la vista de cámara, toca el rollo para cambiar de cinta, incluso después de fijar el modelo en su sitio.',
+    'Na visualização da câmera, toque no rolo para trocar a fita, mesmo depois de fixar a posição do modelo.',
   ],
   'Choose {send}, pick your tape and select {show}. Scan the code with your phone. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.': [
     'Wählen Sie „{send}“, das Klebeband und dann „{show}“. Scannen Sie den Code mit dem Handy. Ist der Plan zu groß, übertragen Sie die Plandatei und wählen Sie auf dem Handy „{open}“. Der ursprüngliche Scan bleibt auf diesem Gerät.',

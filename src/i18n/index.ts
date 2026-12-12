@@ -8,11 +8,13 @@ import workspace from './workspace'
 import operator from './messages'
 import session from './session'
 import install from './install'
+import account from './account'
+import accountDesigns from './accountDesigns'
 import sourceChecks from './sourceChecks'
 import camera from './camera'
 import { pointImport } from './pointImport'
 
-export const catalogs: Catalog[] = [operator, site, faq, handoff, planning, field, workspace, session, install, sourceChecks, camera, pointImport]
+export const catalogs: Catalog[] = [operator, site, faq, handoff, planning, field, workspace, session, install, account, accountDesigns, sourceChecks, camera, pointImport]
 const messages: Catalog = Object.assign(Object.create(null), ...catalogs)
 const key = 'retwin.language'
 const subscribers = new Set<() => void>()

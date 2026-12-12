@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
-import { setStock, type SessionThing } from '../lib/session'
+import { canReplaceLayoutStock, replaceLayoutStock, type SessionThing } from '../lib/session'
 import { stockById, type TapeStock } from '../lib/tape'
 import { regionalUnits } from '../lib/units'
 import { TapeControls, TapeDisplay } from './TapeStock'
@@ -31,10 +31,10 @@ export function TapeGate({session, camera, onClose, children}:Props) {
   const preview = useMemo(()=>{
     if (!change) return session
     const draft = structuredClone(session)
-    setStock(draft,change)
+    replaceLayoutStock(draft,change)
     return draft
   },[session,change])
-  const mixed = session.features.layout.properties.lines.some(line=>line.lane?.stockId && line.lane.stockId !== site.tapeStockId)
+  const mixed = !canReplaceLayoutStock(session)
   const select = (roll:TapeStock) => {
     if (roll.family === 'Measured') setCustom(roll)
     choose(roll)

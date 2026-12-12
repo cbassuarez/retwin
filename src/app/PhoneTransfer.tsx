@@ -4,8 +4,7 @@ import type { LayoutLine, SessionThing } from '../lib/session'
 import { checkResult } from '../lib/checks'
 import { downloadFile, fieldReport, planRevision, sessionFileName, sharePlan, supportsPlanShare } from '../lib/transfer'
 import { PhoneCode } from './PhoneCode'
-import { TapeGate } from './TapeGate'
-import { Mitre, paperContact } from './Mitre'
+import { paperContact } from './Mitre'
 import { ArrowRight, Smartphone } from 'lucide-react'
 import type { TapeStock } from '../lib/tape'
 import { Download, Upload } from './icons'
@@ -51,8 +50,7 @@ const feedback = {
   blocked: 'The download failed. Check the browser settings.',
 }
 
-export function TransferActions({ session, report, disabled, onStock, drawing }: { drawing?:boolean; session: SessionThing; onStock?:(stock:TapeStock)=>void; report: boolean; disabled?: boolean }) {
-  const [picking, pick] = useState(false)
+export function TransferActions({ session, report, disabled, drawing }: { drawing?:boolean; session: SessionThing; onStock?:(stock:TapeStock)=>void; report: boolean; disabled?: boolean }) {
   const [sending, sendPlan] = useState<SessionThing>()
   const [canShare] = useState(() => supportsPlanShare(navigator))
   const [status, setStatus] = useState<keyof typeof feedback>('idle')
@@ -63,17 +61,11 @@ export function TransferActions({ session, report, disabled, onStock, drawing }:
     return <p role="alert" className="callout">{msg("Resolve the setup or failed checks before sending a fresh plan. You can still return the field report.")}</p>
 
   if (!report) return <>
-    {drawing ? <button className="desk-go crepe crepe-primary" {...paperContact} disabled={disabled} onClick={()=>pick(true)}>
+    {drawing ? <button className="desk-go crepe crepe-primary" {...paperContact} disabled={disabled} onClick={()=>sendPlan(session)}>
       {msg("Send to phone")}<ArrowRight aria-hidden />
     </button> : <div className="transfer-actions">
-      <Button variant="primary" disabled={disabled} onClick={()=>pick(true)}><Smartphone aria-hidden /> {msg("Send to phone")}</Button>
+      <Button variant="primary" disabled={disabled} onClick={()=>sendPlan(session)}><Smartphone aria-hidden /> {msg("Send to phone")}</Button>
     </div>}
-    {picking && <TapeGate session={session} onClose={()=>pick(false)}>
-      {(preview, change)=><Mitre disabled={disabled} onClick={()=>{
-        if (change) onStock?.(change)
-        sendPlan(preview)
-      }}>{msg('Show QR code')}</Mitre>}
-    </TapeGate>}
     {sending && <PhoneCode session={sending} onClose={()=>sendPlan(undefined)} />}
   </>
 

@@ -19,7 +19,8 @@ export function roomGuide(session: SessionThing, compact = false) {
       if (closed && vertex === pts.length - 1) return
       corners.push({ x, z, line, vertex })
     })
-    return { line, band, width, side, color:(lane?.stockId && lane.stockId !== stock.id ? stockById(lane.stockId,site.customStock) : stock).color }
+    return { line, band, width, side, stockId:lane?.stockId ?? stock.id,
+      color:(lane?.stockId && lane.stockId !== stock.id ? stockById(lane.stockId,site.customStock) : stock).color }
   })
   const frame = deriveBaseline(corners, compact)
   return frame && { corners, runs, ...frame }

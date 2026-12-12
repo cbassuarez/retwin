@@ -6,7 +6,7 @@ import java.util.List;
 /** Fixed scale in the horizontal coordinates of a single floor anchor. */
 final class SpatialLayout {
     private static final double STEP=FloorGrid.STEP, TURN=Math.PI/2, STANDOFF=.08;
-    private final FloorFootprint footprint;
+    private FloorFootprint footprint;
     private final double cx,cz;
     double x,z,angle;
     private double grabbedX,grabbedZ,turn;
@@ -20,6 +20,10 @@ final class SpatialLayout {
     SpatialLayout(FieldPlan plan) {
         cx=plan.centreX; cz=plan.centreZ;
         footprint=new FloorFootprint(plan);
+    }
+
+    void replaceFootprint(FloorFootprint next) {
+        footprint=next;
     }
 
     float[] transform() {

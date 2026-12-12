@@ -35,7 +35,9 @@ private struct FieldScreen: View {
     @State private var importing = false
     @State private var step: Float = 0.01
     @State private var miss = ""
+    @State private var settings = false
     @State private var advanced = false
+    @State private var choosingTape = false
     @Environment(\.accessibilityReduceMotion) private var still
     private let lime = Color(red: 190/255, green: 242/255, blue: 26/255)
 
@@ -51,7 +53,7 @@ private struct FieldScreen: View {
                     } else {
                         VStack(spacing: 0) {
                             camera(view)
-                            let expanded = advanced || tracker.phase == .manual || tracker.method != .grid
+                            let expanded = settings || tracker.phase == .manual || tracker.method != .grid
                             controls.frame(maxHeight: min(geometry.size.height * (expanded ? 0.54 : 0.39), expanded ? 530 : 294))
                         }
                     }
@@ -66,10 +68,20 @@ private struct FieldScreen: View {
         }
         .tint(.blue)
         .sheet(item: $tracker.reportFile) { ShareReport(file: $0) }
-        .onChange(of: tracker.phase) { _, _ in advanced = false }
-        .onChange(of: tracker.view == nil) { _, _ in advanced = false }
+        .sheet(isPresented: $choosingTape) {
+            if let plan = tracker.plan, let roll = plan.currentRoll, let record = tracker.record {
+                TapeSheet(choices: plan.tapes, roll: roll, tracker: tracker, recordID: record.id)
+                    .presentationDetents([.fraction(0.63), .large])
+                    .presentationDragIndicator(.visible)
+                    .preferredColorScheme(.light)
+            }
+        }
+        .onChange(of: tracker.showsTapePicker) { _, available in if !available { choosingTape = false } }
+        .onChange(of: tracker.phase) { _, _ in settings = false; advanced = false }
+        .onChange(of: tracker.view == nil) { _, _ in settings = false; advanced = false }
         .onChange(of: tracker.selection) { _, _ in miss = "" }
         .onOpenURL { file in
+            choosingTape = false
             guard file.isFileURL, file.lastPathComponent.lowercased().hasSuffix(".plan.retwin.json") else {
                 tracker.error = Plan.Problem.invalid.localizedDescription
                 return
@@ -156,7 +168,7 @@ private struct FieldScreen: View {
                     Text(tracker.status)
                     reportControls
                     if tracker.supported {
-                        Button(fieldText("Place in room")) { Task { await tracker.start() } }
+                        Button(fieldText("Open camera")) { Task { await tracker.start() } }
                             .buttonStyle(.borderedProminent).controlSize(.large)
                             .disabled(tracker.opening || tracker.importFailed || tracker.exporting)
                         Label(tracker.depth ? fieldText("Depth and camera available") : fieldText("Camera and motion available"),
@@ -233,6 +245,22 @@ private struct FieldScreen: View {
                         .foregroundStyle(tracker.requiresRescan ? .orange : lime).font(.subheadline.bold())
                     Text(fieldText("AR preview")).font(.footnote.weight(.medium)).foregroundStyle(.white)
                     Spacer()
+                    if tracker.showsTapePicker, let plan = tracker.plan {
+                        Button {
+                            if plan.currentRoll == nil {
+                                tracker.error = fieldText("This plan uses different rolls. Edit them in the workspace.")
+                            } else {
+                                choosingTape = true
+                            }
+                        } label: {
+                            RollIcon(color: plan.currentRoll?.ink ?? .gray)
+                                .frame(width: 28, height: 28)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .disabled(tracker.exporting || tracker.changingTape)
+                        .accessibilityLabel(fieldText("Change tape"))
+                        .accessibilityValue(plan.currentRoll.map { $0.description(plan.tapes.units) } ?? "")
+                    }
                     Button(fieldText("Stop")) { tracker.stop() }.frame(minHeight: 44).fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.horizontal).background(.black.opacity(0.78)).tint(.white)
@@ -307,9 +335,18 @@ private struct FieldScreen: View {
                 } else {
                     actions
                     if tracker.phase != .manual {
-                        DisclosureGroup(fieldText("Advanced"), isExpanded: $advanced) {
-                            options.padding(.top, 10)
-                        }.font(.subheadline)
+                        DisclosureGroup(isExpanded: $settings) {
+                            reportControls
+                            DisclosureGroup(isExpanded: $advanced) {
+                                options.padding(.top, 8)
+                            } label: {
+                                Text(fieldText("Advanced")).frame(minHeight: 44)
+                            }
+                        } label: {
+                            Label(fieldText("Settings"), systemImage: "slider.horizontal.3")
+                                .frame(minHeight: 44)
+                        }
+                        .font(.subheadline)
                     }
                 }
             }
@@ -395,14 +432,19 @@ private struct FieldScreen: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !tracker.approved {
-                Menu(fieldText("Placement method")) {
-                    Button(fieldText("Snap to grid")) { tracker.choose(.grid) }
-                    Button(fieldText("Aim center and direction")) { tracker.choose(.sight) }
-                    if tracker.plan?.measuredMarks != nil {
-                        Button(fieldText("Use two marks")) { tracker.choose(.marks) }
-                    }
-                    Button(fieldText("Match shared walls")) { tracker.choose(.walls) }
-                }.buttonStyle(.bordered)
+                Menu(fieldText("Place in room")) {
+                    Picker(fieldText("Placement method"), selection: Binding(
+                        get: { tracker.method },
+                        set: { if $0 != tracker.method { tracker.choose($0) } }
+                    )) {
+                        Text(fieldText("Snap to grid")).tag(FieldTracker.Method.grid)
+                        Text(fieldText("Aim center and direction")).tag(FieldTracker.Method.sight)
+                        if tracker.plan?.measuredMarks != nil {
+                            Text(fieldText("Use two marks")).tag(FieldTracker.Method.marks)
+                        }
+                        Text(fieldText("Match shared walls")).tag(FieldTracker.Method.walls)
+                    }.pickerStyle(.inline)
+                }.buttonStyle(.bordered).controlSize(.large)
                 if tracker.proposed != nil {
                     if !tracker.matchNote.isEmpty { Text(tracker.matchNote) }
                     if tracker.method != .grid { adjustments }
@@ -410,7 +452,6 @@ private struct FieldScreen: View {
             } else {
                 Button(fieldText("Record an independent check")) { tracker.setPhase(.manual) }.buttonStyle(.bordered)
             }
-            reportControls
             Button(fieldText("Rescan floor")) { tracker.rescan() }.buttonStyle(.bordered)
             Text(tracker.diagnostics).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -490,6 +531,154 @@ private struct FieldScreen: View {
             Image(systemName: icon).frame(width: 44, height: 44).background(.white.opacity(0.12), in: .circle)
         }
         .accessibilityLabel(name).tint(.white)
+    }
+}
+
+private extension TapeChoices.Roll {
+    var ink: Color { Color(red: Double(color.x)/255, green: Double(color.y)/255, blue: Double(color.z)/255) }
+    var modelName: String { [brand,name].filter { !$0.isEmpty }.joined(separator: " ") }
+    func description(_ units: String) -> String {
+        [modelName, widthLabel(width, units: units), colorName].joined(separator: " · ")
+    }
+}
+
+private func widthLabel(_ width: Double, units: String) -> String {
+    let number = units == "in" ? width / 0.0254 : width * 1000
+    return number.formatted(.number.precision(.fractionLength(0...3))) + " " + units
+}
+
+/// The same silhouette and ink as the roll control in the web camera.
+private struct RollIcon: View {
+    let color: Color
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width/26, y: size.height/26)
+            var path = Path()
+            path.addArc(center: CGPoint(x: 11, y: 12), radius: 9, startAngle: .degrees(90),
+                        endAngle: .degrees(394), clockwise: false)
+            path.addLine(to: CGPoint(x: 24, y: 17))
+            path.addLine(to: CGPoint(x: 24, y: 21))
+            path.closeSubpath()
+            path.addEllipse(in: CGRect(x: 7,y: 8,width: 8,height: 8))
+            context.fill(path, with: .color(color), style: FillStyle(eoFill: true))
+            context.stroke(path, with: .color(.white.opacity(0.92)), lineWidth: 1.3)
+        }.accessibilityHidden(true)
+    }
+}
+
+private struct TapeSheet: View {
+    let choices: TapeChoices
+    let roll: TapeChoices.Roll
+    @ObservedObject var tracker: FieldTracker
+    let recordID: UUID
+    @State private var draft: TapeChoices.Roll
+    @State private var message: String?
+    @Environment(\.dismiss) private var dismiss
+    private let blue = Color(red: 0, green: 89/255, blue: 189/255)
+
+    init(choices: TapeChoices, roll: TapeChoices.Roll, tracker: FieldTracker, recordID: UUID) {
+        self.choices = choices
+        self.roll = roll
+        self.tracker = tracker
+        self.recordID = recordID
+        _draft = State(initialValue: roll)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    LabeledContent(fieldText("Model")) {
+                        Picker(fieldText("Model"), selection: Binding(
+                            get: { draft.model },
+                            set: { draft = choices.selection(model: $0, current: draft) }
+                        )) {
+                            ForEach(choices.models) { model in
+                                Text(model.modelName).tag(model.model)
+                            }
+                        }.labelsHidden().pickerStyle(.menu)
+                    }
+                    .frame(minHeight: 44)
+                    Divider()
+                    Text(fieldText("Width")).font(.subheadline.bold())
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88),spacing: 8)]) {
+                        ForEach(choices.widths(for: draft), id: \.self) { width in
+                            let selected = width == draft.width
+                            Button {
+                                draft = choices.selection(model: draft.model, current: draft, width: width)
+                            } label: {
+                                Text(widthLabel(width, units: choices.units)).font(.subheadline.monospacedDigit())
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .foregroundStyle(selected ? Color.white : .primary)
+                                    .background(selected ? blue : Color(uiColor: .secondarySystemBackground),
+                                                in: RoundedRectangle(cornerRadius: 8))
+                            }.accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    Divider()
+                    HStack {
+                        Text(fieldText("Color")).font(.subheadline.bold())
+                        Spacer()
+                        Text(draft.colorName).font(.subheadline)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44),spacing: 6)]) {
+                        ForEach(choices.colors(for: draft)) { ink in
+                            let selected = ink.id == draft.id
+                            Button { draft = ink } label: {
+                                Circle().fill(ink.ink)
+                                    .overlay(Circle().strokeBorder(Color.black.opacity(0.2)))
+                                    .frame(width: 34, height: 34)
+                                    .frame(width: 44, height: 44)
+                                    .overlay(Circle().strokeBorder(selected ? blue : .clear, lineWidth: 3))
+                            }
+                            .accessibilityLabel(ink.colorName)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    if let original = choices.options.first {
+                        Button {
+                            draft = original
+                        } label: {
+                            Label(fieldText("Original roll"), systemImage: "arrow.uturn.backward")
+                                .frame(minHeight: 44)
+                        }.disabled(draft.id.isEmpty)
+                    }
+                }
+                .padding(.horizontal, 22).padding(.bottom, 14)
+                .disabled(tracker.changingTape)
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 10) {
+                    if let message {
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(.primary)
+                    }
+                    Button {
+                        let selected = draft.id
+                        Task {
+                            if let problem = await tracker.changeTape(selected, for: recordID) { message = problem }
+                            else { dismiss() }
+                        }
+                    } label: {
+                        if tracker.changingTape { ProgressView().tint(.white) }
+                        else { Text(fieldText("Use this roll")) }
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .disabled(draft.id == roll.id || tracker.changingTape)
+                }
+                .padding(.horizontal,22).padding(.vertical,12).background(.regularMaterial)
+            }
+            .navigationTitle(fieldText("Change tape"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(fieldText("Cancel")) { dismiss() }.disabled(tracker.changingTape)
+                }
+            }
+            .onChange(of: draft.id) { _, _ in message = nil }
+        }
+        .interactiveDismissDisabled(tracker.changingTape)
+        .tint(blue)
     }
 }
 

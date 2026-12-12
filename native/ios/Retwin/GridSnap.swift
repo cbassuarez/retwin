@@ -9,7 +9,7 @@ struct GridSnap {
         let keyed: Bool
     }
     let grid: FloorGridBasis
-    let size: XZ
+    var size: XZ
     let floor: [XZ] // actual boundary in world X/Z, not the plane extent
     let walls: [Wall]
     let raised: [XZ]
@@ -125,10 +125,15 @@ struct GridSnap {
         return Choice(pose: Placement(center: center, angle: angle, floorY: request.floorY), keyed: true)
     }
 
-    func keyHeld(_ choice: Choice) -> Bool {
+    // A wall lock refers to the original snap and its wall clearance. Using
+    // the new roll's width for this comparison would treat a change of tape
+    // as movement of the wall. Obstacle tests always use the current width.
+    func keyHeld(_ choice: Choice, referenceSize: XZ? = nil) -> Bool {
         if !choice.keyed { return true }
+        var reference = self
+        if let referenceSize { reference.size = referenceSize }
         return walls.contains { wall in
-            guard let target = wallTarget(wall, request: choice.pose, keeping: choice) else { return false }
+            guard let target = reference.wallTarget(wall, request: choice.pose, keeping: choice) else { return false }
             return simd_distance(target.pose.center, choice.pose.center) <= 0.025 &&
                 abs(Surface.wrap(target.pose.angle-choice.pose.angle)) <= 0.02
         }

@@ -98,6 +98,18 @@ final class Alignment {
     int revision() { return generation; }
     int markCount() { return marks.length(); }
 
+    /** Invalidate old taps and report requests without touching either anchor,
+     * the placement, matched wall count or operator confirmation. */
+    boolean changeRoll(int revision, FieldPlan before, FieldPlan after) {
+        if (revision != generation || !tracking || waiting || !upright(placement) ||
+                interrupted != null || stopped()!=null || (latest!=null && latest.plan!=before)) return false;
+        // Each mark already records its own roll. Preserve the frozen pose and
+        // observation bytes while switching the report's current stock.
+        if (latest!=null) latest=new Snapshot(after,latest.observation,latest.missMm,latest.count);
+        generation++;
+        return true;
+    }
+
     Snapshot stopped() {
         Snapshot s = latest;
         return s != null && s.stopsGuidance() ? s : null;
@@ -118,7 +130,8 @@ final class Alignment {
                 !plan.hasPoint(guide,index) || !upright(world) ||
                 missMm < 0 || missMm > 1e6 || marks.length() >= 500) return false;
         try {
-            marks.put(new JSONObject().put("lineId", plan.ids.get(guide)).put("index", index).put("missMm", missMm));
+            marks.put(new JSONObject().put("lineId", plan.ids.get(guide)).put("index", index)
+                .put("missMm", missMm).put("rollId", plan.rollId));
             generation++;
             latest = new Snapshot(plan, observation(generation, world), missMm, marks.length());
             return true;

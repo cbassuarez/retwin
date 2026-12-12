@@ -12,7 +12,7 @@ final class SpatialGuide {
     final RoomSensing room = new RoomSensing();
     private final TapeSight sight=new TapeSight();
     private final boolean depth;
-    private final FieldPlan plan;
+    private FieldPlan plan;
     private SpatialLayout layout;
     Stage stage=Stage.FIND;
     int focus;
@@ -110,6 +110,19 @@ final class SpatialGuide {
     }
 
     boolean lostSupport() { return (stage==Stage.TAPE || stage==Stage.CHECK) && (!onFloor || !clear); }
+
+    boolean locked() {
+        return (stage==Stage.TAPE || stage==Stage.CHECK) && onFloor && clear && layout!=null;
+    }
+
+    /** Called only after the new footprint fits this lock. Keep the snapped
+     * key, strip index and stage. Old edge samples apply to the old roll. */
+    void replaceRoll(FieldPlan next, FloorFootprint footprint) {
+        layout.replaceFootprint(footprint);
+        plan=next;
+        direction="";
+        clearSight();
+    }
 
     boolean canAlign() {
         return stage==Stage.PLACE && !dragging && layout!=null && layout.canAlign(room.walls);

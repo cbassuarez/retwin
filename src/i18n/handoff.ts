@@ -71,13 +71,15 @@ export default {
   ],
   'Download plan': ['Plan herunterladen', 'Télécharger le plan', 'プランをダウンロード', 'Descargar plano', 'Baixar plano'],
   'Preparing code…': ['Code wird erstellt…', 'Préparation du code…', 'コードを準備中…', 'Preparando el código…', 'Preparando o código…'],
-  'Reset placement or check the tape width before changing rolls.': [
-    'Setzen Sie die Platzierung zurück oder prüfen Sie die Bandbreite, bevor Sie die Rolle wechseln.',
-    'Réinitialisez la position ou vérifiez la largeur du ruban avant de changer de rouleau.',
-    'テープを交換する前に、配置をリセットするかテープの幅を確認してください。',
-    'Restablece la posición o revisa el ancho de la cinta antes de cambiar de rollo.',
-    'Redefina a posição ou verifique a largura da fita antes de trocar o rolo.',
+  'Couldn’t apply this roll. Check the tape width and floor clearance.': [
+    'Die Rolle konnte nicht übernommen werden. Prüfen Sie die Bandbreite und den freien Platz am Boden.',
+    'Impossible de changer de rouleau. Vérifiez la largeur du ruban et l’espace disponible au sol.',
+    'このロールは使えません。テープ幅と床の空きスペースを確認してください。',
+    'No se pudo usar este rollo. Revisa el ancho de la cinta y el espacio libre en el suelo.',
+    'Não foi possível usar este rolo. Verifique a largura da fita e o espaço livre no piso.',
   ],
+  'Alignment and camera': ['Ausrichtung und Kamera', 'Alignement et caméra', '位置合わせとカメラ', 'Alineación y cámara', 'Alinhamento e câmera'],
+  'Settings': ['Einstellungen', 'Paramètres', '設定', 'Configuración', 'Configurações'],
   'This layout uses different rolls. Change them in the workspace.': [
     'Für dieses Layout werden verschiedene Rollen verwendet. Ändern Sie sie im Arbeitsbereich.',
     'Ce plan utilise plusieurs rouleaux. Modifiez-les dans l’espace de travail.',

@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="theme-color" content="#0059bd">
-  <meta name="description" content="See what Retwin stores on your device, what happens when you share a plan or buy Field, and how to manage your data.">
+  <meta name="description" content="See what Retwin stores on your device, what happens when you save a design to your account, share a plan or buy Field, and how to manage your data.">
   <title>Privacy policy · Retwin</title>
   <link rel="canonical" href="https://retwin.app/privacy.html">
   <link rel="icon" href="./icon-32.png" sizes="32x32">
@@ -24,7 +25,7 @@
           <p class="date">Effective <time datetime="2026-12-12">12 December 2026</time></p>
           <h1>Privacy policy</h1>
         </div>
-        <p>Your scans and plans stay on your device unless you share them. You can plan without an account. Buying Field requires an email address for delivery and recovery.</p>
+        <p>You can plan without an account. Your plans stay on your device unless you share them or save a copy to your account. Buying Field requires an email address for delivery and recovery.</p>
       </div>
     </div>
   </header>
@@ -33,6 +34,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#device">Your device</a></li>
+        <li><a href="#account">Accounts and saved designs</a></li>
         <li><a href="#sharing">Sharing a plan</a></li>
         <li><a href="#license">Payment and licensing</a></li>
         <li><a href="#providers">Service providers</a></li>
@@ -44,9 +46,14 @@
       <section id="device">
         <h2>Your device</h2>
         <p>Sebastian Suarez-Solis operates Retwin and is responsible for how the web app and Field licensing service use your personal information.</p>
-        <p>Your browser saves sessions and imported 3D files in its local database. These can include room geometry, textures, file names, notes, tape lines, camera calibration and measurements. Retwin has no cloud copy of your projects.</p>
+        <p>Your browser saves sessions and imported 3D files in its local database. These can include room geometry, textures, file names, notes, tape lines, camera calibration and measurements.</p>
         <p>When you use the camera, Retwin processes video on your device without recording audio. It also processes selected photos, tape labels and available motion or depth readings locally. You can change permissions in your browser or device settings.</p>
         <p>If you connect a depth sensor, your browser sends requests for readings to the bridge address you choose. Use a bridge you trust. Your device’s augmented reality tools handle previews you open with them.</p>
+      </section>
+      <section id="account">
+        <h2>Accounts and saved designs</h2>
+        <p>Field operators can sign in through Auth0 with Google or an email and password. We use your verified email and sign-in ID to match you to a paid operator license. To link both methods, you must sign in with each one. A secure cookie keeps you signed in to Retwin for up to seven days.</p>
+        <p>Signing in does not upload your work. When you choose <strong>Save a copy</strong>, Retwin stores the design name, layout geometry, measurements and tape settings in your account on Cloudflare D1. This copy excludes the original scan files, camera images and notes. Later edits stay local unless you save another copy.</p>
       </section>
       <section id="sharing">
         <h2>Sharing a plan</h2>
@@ -63,7 +70,7 @@
       </section>
       <section id="providers">
         <h2>Service providers</h2>
-        <p>GitHub Pages serves the website. Cloudflare runs the licensing service and its database and routes incoming email. Resend delivers license messages. Google hosts our support inbox. If you contact us, we use your address, message and any attachments to answer your request.</p>
+        <p>GitHub Pages serves the website. Cloudflare runs the account and licensing services and their databases and routes incoming email. Resend delivers license messages. Google hosts our support inbox. If you contact us, we use your address, message and any attachments to answer your request.</p>
         <p>Hosting providers can receive your IP address, browser details, requested page and access time. We use short-lived counters based on protected hashes of IP addresses and email addresses to limit abuse. Retwin has no advertising trackers and does not sell your personal information.</p>
         <p>Providers may process information outside your country. We use your information to provide the service you request, meet legal obligations and protect our legitimate interest in keeping the service secure. We may disclose records when required by law.</p>
       </section>
@@ -71,6 +78,7 @@
         <h2>Storage and deletion</h2>
         <p>Your browser caches the app for offline use. It also remembers settings such as language, tape choice and sensor address, along with activation, refund status and job IDs used to check access.</p>
         <p><strong>Export a backup and keep your original 3D files before clearing site data.</strong> Delete a session in Retwin to remove its local record and files no other session uses. Clearing site data can erase all local work and activation. Browsers may also remove stored data. Delete downloads and shared copies separately.</p>
+        <p>Opening a saved design creates a local copy in that browser. You can delete the account copy under <strong>Saved designs</strong>. Deleting either copy leaves the other in place.</p>
         <p>We retain license and order records for as long as needed to support perpetual access, recovery, refunds, disputes and legal recordkeeping. We keep support and delivery records to resolve issues and document the outcome. Private links expire even if a record of delivery remains. Abuse counters expire in 15-minute windows.</p>
       </section>
       <section id="rights">

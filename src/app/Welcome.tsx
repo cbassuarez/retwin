@@ -60,7 +60,7 @@ function ReadingLinks({ query }: { query:string }) {
 }
 
 export function Welcome({
-  page, ready, sessions, onOpen,
+  page, ready, sessions, onOpen, onAccount,
   storageError,
   recent,
   onNew,
@@ -70,6 +70,7 @@ export function Welcome({
 }: {
   page: string
   ready:boolean
+  onAccount?: () => void
   storageError?: string | null
   sessions: SessionThing[]
   onOpen:(s:SessionThing)=>void
@@ -90,6 +91,10 @@ export function Welcome({
     if (section) section.scrollIntoView()
     else window.scrollTo(0, 0)
   }, [page])
+  const account = ready && onAccount && <button className="account-action" type="button"
+    aria-label={t('Account')} title={t('Account')} aria-haspopup="dialog" onClick={onAccount}>
+    <GuideIcon name="account" /><span>{t('Account')}</span>
+  </button>
   const start = page === 'start'
   const about = page === 'about'
   const standalone = useStandalone()
@@ -112,6 +117,7 @@ export function Welcome({
         {installed ? (
           <nav aria-label={t('Main')}>
             <a href="#about"><GuideIcon name="book" />{t('About')}</a>
+            {account}
           </nav>
         ) : about || start ? (
           <nav aria-label={t('Main')}>
@@ -125,6 +131,7 @@ export function Welcome({
           <nav aria-label={t('Main')}>
             <DesktopOpen onImport={onImport} ready={ready} />
             <a className="desk-only" href={guide + '#files'}><GuideIcon name="files" />{t('Files & access')}</a>
+            {account}
           </nav>
         )}
         <LanguageMenu />

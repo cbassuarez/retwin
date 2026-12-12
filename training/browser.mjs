@@ -2,6 +2,7 @@
 // dependency. Browser profiles, downloads and screenshots stay in a temp dir.
 import { build } from 'esbuild'
 import { checkGrid } from './grid-browser.mjs'
+import { openAdvancedTool } from './settings-navigation.mjs'
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -48,9 +49,11 @@ async function download(button, prefix = '') {
 
 async function sendToPhone(prefix = '') {
   await click('Send to phone')
-  await page.locator('.tape-stock-picker').waitFor()
-  await click('Show QR code')
-  return download(page.getByRole('button', {name:'Download plan', exact:true}), prefix)
+  const handoff = page.locator('dialog.phone-handoff[open]')
+  await handoff.waitFor()
+  assert.equal(await page.locator('dialog.tape-gate[open], .setup .page-1').count(),0)
+  assert.equal(await page.getByRole('button', {name:'Show QR code', exact:true}).count(),0)
+  return download(handoff.getByRole('button', {name:'Download plan', exact:true}), prefix)
 }
 
 try {
@@ -134,14 +137,26 @@ try {
   assert.equal(await page.locator('input[type=number]:visible').count(),0)
   const directPlan = await sendToPhone('direct-')
   await click('Close')
-  await click('Back')
+  await page.locator('.page-2 .sp-model').waitFor()
   assert.equal(await page.locator('dialog, .desk').count(),0)
   const direct=JSON.parse(readFileSync(directPlan,'utf8'))
   assert.equal(direct.attributes.handoff.kind,'plan')
   assert.ok(direct.features.twin.properties.scans.every(s=>s.blobs.length===0))
   await click('Open workspace')
   await page.waitForSelector('.sp-work')
-  await click('Open drawing')
+  await click('Settings')
+  const settings = page.locator('dialog.settings-panel[open]')
+  assert.equal(await settings.locator('.settings-advanced').getAttribute('open'),null)
+  const unitChoice = name => settings.getByRole('radio',{name,exact:true})
+  await unitChoice('in').focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await unitChoice('mm').getAttribute('aria-checked'),'true')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await unitChoice('in').getAttribute('aria-checked'),'true')
+  await page.keyboard.press('Escape')
+  await settings.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Settings')
+  await openAdvancedTool(page, 'Floor plan')
   await page.waitForSelector('.desk')
   // Changing measurement units must never switch the language of a printed plan.
   const drawingUnits = page.getByRole('group', {name: 'Drawing units'})
@@ -168,7 +183,7 @@ try {
   await read(plan)
   await page.locator('.sp-work .sp-direct').waitFor()
   assert.equal(await page.locator('dialog.rg, .desk, input[type=number]:visible').count(),0)
-  await click('Placement tools')
+  await openAdvancedTool(page, 'Placement tools')
   await page.locator('dialog.rg').waitFor()
   assert.equal(await page.locator('.rg-plan:visible').count(),0)
   await text('Advanced · Measure by hand').click()
@@ -311,7 +326,7 @@ try {
   await page.locator('.sp-panel').getByText(caution).waitFor()
   await page.locator('.sp-work .sp-direct').waitFor()
   assert.equal(await page.locator('dialog.rg, .desk, input[type=number]:visible').count(),0)
-  await click('Placement tools')
+  await openAdvancedTool(page, 'Placement tools')
   await page.locator('dialog.rg').waitFor()
   await text('Advanced · Printed tags').click()
   await click('Survey with floor tags')

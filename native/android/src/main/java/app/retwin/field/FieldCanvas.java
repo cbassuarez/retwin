@@ -85,9 +85,13 @@ final class FieldCanvas {
         if (placement != null) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            if (confirmed) glUniform4f(color, .15f,.54f,1f,.58f);
-            else glUniform4f(color, 1f,.66f,.08f,.58f);
-            for (FloatBuffer band : plan.bands) {
+            if (!confirmed) glUniform4f(color, 1f,.66f,.08f,.58f);
+            for (int i=0; i<plan.bands.size(); i++) {
+                FloatBuffer band = plan.bands.get(i);
+                if (confirmed) {
+                    float[] ink = plan.colors.get(i);
+                    glUniform4f(color, ink[0], ink[1], ink[2], .58f);
+                }
                 attribute(0, 3, band);
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, band.limit()/3);
             }

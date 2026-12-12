@@ -2,6 +2,7 @@
 // cold network checks so its offline installation cannot mask a bad hint.
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
+import { openAdvancedTool } from './settings-navigation.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -87,7 +88,7 @@ try {
   await page.getByRole('button', { name: 'Try an example' }).click()
   await page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"] .rc-exit').click()
   await page.getByRole('button', { name: 'Open workspace',exact:true }).click()
-  await page.getByRole('button',{name:'Open drawing'}).click()
+  await openAdvancedTool(page, 'Floor plan')
   const sheet = page.locator('.desk-paper:enabled')
   const sheetResponse = page.waitForResponse(/\/FieldSheet-.*\.js$/)
   await sheet.hover()

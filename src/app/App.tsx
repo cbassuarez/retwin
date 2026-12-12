@@ -1,3 +1,4 @@
+import { accountReturn, accountsEnabled } from './accountClient'
 import { Brand, Welcome } from './Welcome'
 import { LanguageMenu } from './LanguageMenu'
 import { coverageHintText, fieldIssueText } from '../i18n/field'
@@ -43,6 +44,7 @@ import type { OverlayMesh } from './TwinOverlay'
 import { Button, fmtLen, Section, Segmented, StatusCard, type LampState, type LockState } from './ui'
 
 // three.js and the scan loaders load only when a twin is used.
+const Account = lazy(() => import('./Account'))
 const TwinPanel = lazy(() => import('./panels/TwinPanel').then((m) => ({ default: m.TwinPanel })))
 
 const LOCK_TITLE: Record<LockState, string> = { idle: 'Not started', searching: 'Not aligned', settling: 'Almost aligned', holding: 'Alignment interrupted', locked: 'Aligned', room: 'Room preview', lost: 'Alignment lost' }
@@ -57,6 +59,16 @@ export default function App() {
   // Rerender in place. Remounting would discard unsaved drafts and active camera state.
   const language = useSyncExternalStore(subscribeLanguage, languagePreference, languagePreference)
   const [page, setPage] = useState(route)
+  const [returning] = useState(accountReturn)
+  const [account, setAccount] = useState(returning?.status)
+  const openAccount = accountsEnabled ? () => setAccount('open') : undefined
+  useEffect(() => {
+    if (!returning) return
+    const url = new URL(location.href)
+    url.searchParams.delete('account')
+    history.replaceState(history.state, '', url)
+    try { sessionStorage.removeItem('retwin.returnLayout') } catch { /* Browser storage is optional. */ }
+  }, [returning])
   const incoming = useIncomingPlan()
   useEffect(() => {
     const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -80,6 +92,7 @@ export default function App() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [resurvey, setResurvey] = useState<{ id: number; n: number } | null>(null)
   // The open flow step, or null when the stage has the whole window.
+  const [settings, setSettings] = useState(false)
   const [flow, setFlow] = useState<StepId | null>(null)
   const checking = useRef(false)
   checking.current = flow === 'check'
@@ -135,6 +148,8 @@ export default function App() {
   }
 
   useEffect(() => followPages(next => {
+    setSettings(false)
+    setAccount(undefined)
     setPage(next)
     setStageMode('plan')
     setDetails(false)
@@ -195,6 +210,7 @@ export default function App() {
       if (ticket !== generation.current) return false
     }
     setCaptured(null)
+    setSettings(false)
     setFlow(initialStep)
     setStageMode('plan')
     setDetails(false)
@@ -276,9 +292,10 @@ export default function App() {
   // both need the stored layout before the workspace can be shown.
   useEffect(() => {
     if (page !== 'work' || !ready || session || stored.current) return
-    if (sessions[0]) void openSession(sessions[0])
-    else location.replace('#start')
-  }, [page, ready, session, sessions, openSession])
+    const resume = sessions.find(s => s.thingId === returning?.layout) ?? sessions[0]
+    if (resume) void openSession(resume)
+    else location.replace(returning ? '#home' : '#start')
+  }, [page, ready, session, sessions, openSession, returning])
 
   useEffect(() => { if (flow !== 'check') setCaptured(null) }, [flow])
 
@@ -401,8 +418,13 @@ export default function App() {
   }, [patch])
 
   const checks = useMemo(() => session && checkResult(session), [session])
+  const accountDialog = ready && account && <Suspense fallback={null}>
+    <Account status={account} current={page === 'work' && session ? session : undefined}
+      canLeave={() => !pendingSave.current && !committing.current && !(session && saveError)}
+      onOpen={importSession} onClose={() => setAccount(undefined)} />
+  </Suspense>
   if (page !== 'work') {
-    return <PageTurn scene={page}><Welcome page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
+    return <PageTurn scene={page}><Welcome onAccount={openAccount} page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
       storageError={saveError}
       onResume={() => {
         if (session) location.hash = 'work'
@@ -411,6 +433,7 @@ export default function App() {
       onImport={importSession}
       onLayout={openSession}
       onNew={(id) => void createSession(id)} />
+      {accountDialog}
       {incoming.hash && <ReceivePlan key={incoming.hash} hash={incoming.hash} ready={ready} onImport={importSession} onClose={incoming.close} />}
     </PageTurn>
   }
@@ -463,7 +486,7 @@ export default function App() {
     key: blocked ? 'bad' : lockState === 'locked' ? 'ok' : status?.state === 'room' ? 'info' : status?.state === 'lost' ? 'bad' : status?.state === 'settling' ? 'info' : 'off',
     twin: sourceNote ? 'warn' : twinKeyed ? 'ok' : 'off',
     lines: visible.length ? (counts.bad ? 'bad' : counts.warn ? 'warn' : 'ok') : 'off',
-    check: checks.fail ? 'bad' : checks.pass ? 'ok' : checks.count ? 'warn' : 'off',
+    check: checks.fail ? 'bad' : checks.pass && !sourceNote ? 'ok' : checks.count ? 'warn' : 'off',
     save: saveError ? 'bad' : exportDue ? 'warn' : 'off',
   }
 
@@ -486,7 +509,7 @@ export default function App() {
         return { text: scans.length ? (profile.id === 'wall' ? tr("Select the bottom edge of a wall.") : tr("Select the matching rim in the scan.")) : tr("Load a scan to make the floor outline."), step: 'twin', label: scans.length ? tr("Align twin") : tr("Load scan") }
       }
       if (scene.floorOnly) return {text:tr("Check your placement and keep four measured floor tags in view."),label:tr("Start camera"),run:()=>changeView('field')}
-      if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:'Placement tools'}
+      if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:tr("Choose tape")}
       if (phone || practice) return { text: tr("Check the center height and place the printed tags."), label: tr("Start camera"), run: () => changeView('field') }
       return { text: tr("Open the layout on your phone to place the tape in the room."), send:true, label: tr("Send to phone") }
     }
@@ -576,14 +599,17 @@ export default function App() {
 
   return (
     <PageTurn scene={stageMode} project={session.thingId}>
+    {accountDialog}
     <div className="app-shell">
       <header className="app-header">
         <Brand />
         <span className="app-header-sep" aria-hidden />
         <button type="button" className="app-desc app-session" onClick={() => setFlow('save')} title={tr("Session")}>{session.attributes.name}</button>
-        {spatial?<Button size="sm" variant="ghost" onClick={()=>setFlow('key')}><SettingsAdjust/> {tr("Advanced")}</Button>:
-          <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />}
+        {!spatial && <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />}
         <span className="flex-1" />
+        {stageMode==='plan' && <Button size="sm" variant="ghost" ariaLabel={tr("Settings")} title={tr("Settings")} onClick={()=>setSettings(true)}>
+          <SettingsAdjust/><span className="hide-sm">{tr("Settings")}</span>
+        </Button>}
         <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel={tr("Guide")}><Book /> <span className="hide-sm">{tr("Guide")}</span></Button>
         <LanguageMenu />
       </header>
@@ -632,7 +658,7 @@ export default function App() {
               onSurveyed={onSurveyed}
             />
           ) : (
-            <PlanDesk spatial={spatial} key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={setFlow} start={() => changeView('field')} />
+            <PlanDesk onAccount={openAccount} settings={settings} closeSettings={()=>setSettings(false)} spatial={spatial} key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={setFlow} start={() => changeView('field')} />
           )}
 
           {stageMode === 'field' && <>

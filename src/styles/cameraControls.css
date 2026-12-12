@@ -135,7 +135,7 @@
 .rc-camera[data-tray=true] .rc-dock,.rc-camera:not([data-step=place]) .rc-dock {padding:12px}
 .rc-camera[data-tray=true] .rc-tray {width:80px;height:62px}
 .rc-camera[data-tray=true] :is(.rc-slider,.rc-turn),
-.rc-camera:not([data-step=place]) :is(.rc-slider,.rc-turn,.rc-tray),
+.rc-camera:not([data-step=place]) :is(.rc-turn,.rc-tray),
 .rc-camera .rc-slider:has(>.rc-eye[hidden]) {display:none}
 .rc-camera[data-step=check]::after {
   content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
@@ -214,20 +214,75 @@
 .rc-camera:not([data-source=empty]) .rc-tape-tip,
 .rc-camera:has(.rc-appearance[hidden]) .rc-layers-tip,
 .rc-camera:has(.rc-accept[hidden]) .rc-lock-tip {display:none}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-dock {
-  display:flex;align-items:center;gap:10px;padding:10px 12px;width:fit-content;max-width:100%
-}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-row {display:contents}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-tray {order:-1}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-slider {min-width:0;flex:auto;margin:0}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-turn {flex:none;width:45px}
-.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-visibility {width:140px;min-width:34px}
+.rc-camera[data-step=view] :is(.rc-reading,.rc-row) {display:none}
+.rc-camera[data-step=view] .rc-slider {border:none;margin-bottom:0}
+.rc-camera .rc-count:empty {display:none}
 
-.rc-camera:not([data-step=place]) .rc-roll { display:none }
+.rc-camera[data-step=view] .rc-roll { display:none }
 .rc-camera .rc-top .rc-roll svg { width:26px;height:26px;stroke-width:1.6 }
 .rc-camera .tape-gate { pointer-events:auto;touch-action:pan-y;letter-spacing:normal }
 .rc-camera .tape-gate footer p { color:#8b3600;font-size:14px;flex:1 1 200px }
 @container (width < 360px) {
   .rc-camera .rc-badge {padding-inline:6px;gap:3px;line-height:1.15}
   .rc-camera .rc-badge svg { display:none }
+}
+
+/* The phone stays on the same live camera throughout the handoff. */
+.rc-camera .rc-brief,.rc-camera .rc-local,.rc-camera .rc-locked-icon,
+.rc-camera[data-step=place] :is(.rc-edit,.rc-reading,.rc-locked-tip),
+.rc-camera[data-fixed=true] :is(.rc-reset,.rc-scan-icon,.rc-grid-icon,.rc-tape-tip,.rc-model-only:nth-child(-n+3)) {display:none}
+.rc-camera[data-fixed=true] .rc-locked-icon {display:block}
+.rc-camera .rc-top .rc-edit {width:auto;padding:0 13px}
+.rc-camera .rc-edit svg {width:18px;height:18px}
+.rc-camera[data-anchor=local] .rc-local {
+  display:block;margin:8px auto 0;padding:6px 12px;color:#703408;background:#fff1d6;border-radius:7px;font-size:14px
+}
+.rc-camera .rc-reading {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 3px 9px}
+.rc-camera .rc-reading>div {display:grid;gap:2px;overflow-wrap:anywhere}
+.rc-camera .rc-reading>div+div {text-align:right}
+.rc-camera .rc-reading span {font-size:13px;line-height:1.2;color:var(--rc-ink);opacity:.82}
+.rc-camera .rc-reading strong {font-size:16px;font-weight:550}
+.rc-camera .rc-reading .rc-distance {color:var(--rc-blue);font:500 19px/1.15 'IBM Plex Mono',monospace;letter-spacing:-.055em}
+.rc-camera[data-step=check] .rc-distance {font-size:24px}
+.rc-camera[data-fixed=true] .rc-dock {padding:11px 15px 14px}
+.rc-camera[data-fixed=true] .rc-slider {border-top:1px solid color-mix(in srgb,var(--rc-ink) 12%,transparent);margin-block:0 4px}
+.rc-camera[data-fixed=true] .rc-bottom {gap:8px}
+.rc-camera[data-brief=true] .rc-bottom {
+  position:relative;max-height:calc(100% - 112px - var(--rc-top));width:100%;
+  background:linear-gradient(0deg,var(--rc-panel) 0 74%,transparent);
+  padding:60px 19px var(--rc-bottom);gap:10px;pointer-events:auto;touch-action:pan-y;overflow-y:auto
+}
+.rc-camera[data-brief=true] :is(.rc-hint,.rc-slider,.rc-next,.rc-back) {display:none}
+.rc-camera[data-brief=true] .rc-dock {max-width:430px;background:none;backdrop-filter:none;padding:0;box-shadow:none;flex:none}
+.rc-camera[data-brief=true] .rc-brief {width:100%;max-width:430px;display:block}
+.rc-camera .rc-brief h2 {font-size:clamp(25px,7cqw,33px);letter-spacing:-.05em;color:inherit;margin:0 0 6px;line-height:1.08;font-weight:600}
+.rc-camera .rc-brief p {font-size:16px;line-height:1.36;margin:0;text-wrap:pretty}
+.rc-camera .rc-brief svg {float:right;width:86px;height:71px;margin:-16px 0 0 6px;color:var(--rc-ink);stroke-width:1.8}
+.rc-camera[data-brief=true] .rc-reading {padding:10px 0 12px;border-top:1px solid var(--rc-border)}
+@media(prefers-reduced-motion:no-preference) {
+  .rc-camera[data-brief=true] .rc-bottom {animation:rc-steady-fade .34s ease-out backwards}
+  .rc-camera[data-brief=true] .rc-brief {animation:rt-tape-develop .56s .04s cubic-bezier(.22,1,.36,1) backwards}
+  .rc-camera[data-brief=true] .rc-dock {animation:rt-tape-develop .44s .12s cubic-bezier(.22,1,.36,1) backwards}
+  @keyframes rc-steady-fade {from{opacity:0}}
+}
+@container (width < 360px) {
+  .rc-camera .rc-brief svg {display:none}
+  .rc-camera .rc-edit span {display:none}
+  .rc-camera .rc-brief p {font-size:15px}
+}
+@container (height < 590px) {
+  .rc-camera .rc-brief svg {display:none}
+  .rc-camera[data-fixed=true] .rc-bottom {max-height:calc(100% - 100px);overflow-y:auto;pointer-events:auto;touch-action:pan-y}
+  .rc-camera .rc-brief p {font-size:14px}
+}
+@container (height < 480px) and (width >= 600px) {
+  .rc-camera[data-fixed=true] .rc-bottom {max-height:100%;padding:10px;gap:5px}
+  .rc-camera[data-brief=true] .rc-bottom {background:linear-gradient(90deg,transparent,var(--rc-panel) 16%);padding-left:17%}
+  .rc-camera[data-anchor=local] .rc-local {grid-column:1}
+  .rc-camera .rc-brief h2 {font-size:23px}
+}
+
+@container (width < 425px) {
+  .rc-camera[data-fixed=true] .rc-edit span { display:none }
+  .rc-camera[data-fixed=true] .rc-top .rc-edit { width:46px;padding:0 }
 }

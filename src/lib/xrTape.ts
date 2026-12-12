@@ -8,14 +8,20 @@ import type { RoomGuide } from './roomGuide'
 type Camera = { width: number; height: number }
 type RawView = XRView & { camera?: Camera | null }
 type Binding = XRWebGLBinding & { getCameraImage?: (camera: Camera) => WebGLTexture | null }
-type Check = { message: string; point?: Vector3; correction?: Vector3 }
+export type Check = {
+  message: string; visualOnly?: boolean; point?: Vector3; correction?: Vector3
+  // Signed meters along the sampled strip's across vector. Zero is a reading.
+  offset?: number; evidence?: 'steady' | 'multiview'
+}
 type RGB = [number, number, number]
 type Strip = {
   center: Vector3; along: Vector3; across: Vector3; width: number; color?: RGB
   samples?: { center: Vector3; across: Vector3 }[]
 }
+const shortRun = 'Compare this short section by eye. Check the ends separately.'
 const fallback = 'Compare the tape with the guide by eye, or use Retwin Field for a camera check.'
 const steady = 'Aim at a straight stretch of tape. Move closer and keep both edges in view.'
+const acquiring = 'Hold still with both tape edges in view.'
 const columns = 161, rows = 9, spacing = .010
 const half = (columns - 1) / 2
 // Rectify onto the floor at about one millimetre per sample. Use a
@@ -316,36 +322,69 @@ export function visibleStrip(strip: Strip, camera: Camera, projection: Matrix4) 
   return span >= 32 && px >= Math.max(12, width / .0025)
 }
 
-// This is a local cross-track consistency check, never a field grade.
-// Require several captures and some viewpoint change. Do not use a tape
-// observation to correct the world pose being assessed.
+// A half degree about any axis. Use the trace of the relative rotation
+// to include camera roll even if the optical center has stayed put.
+const rotationLimit = 1 + 2 * Math.cos(Math.PI / 360)
+function still(a: Matrix4, b: Matrix4) {
+  const p = a.elements, q = b.elements
+  let trace = 0
+  for (let i = 0; i < 12; i++) if (i % 4 !== 3) trace += p[i] * q[i]
+  return trace >= rotationLimit && Math.hypot(p[12]-q[12], p[13]-q[13], p[14]-q[14]) <= .006
+}
+
+type Reading = {
+  offset: number; time: number; eye: Vector3; point: Vector3; normal: Vector3; view?: Matrix4
+}
+function sameView(a: Reading, b: Reading) {
+  return a.eye.distanceTo(b.eye) <= .006 && a.point.distanceTo(b.point) <= .008 &&
+    a.normal.dot(b.normal) >= .9999 && (a.view && b.view ? still(a.view,b.view) : a.view === b.view)
+}
+
+// Both paths estimate the local offset against the locked guide. Repeated
+// samples from one phone pose cannot verify the AR frame or reduce its bias.
+// Never use the observation to correct the world pose being assessed.
 export class EdgeHistory {
-  private reads: { offset: number; time: number; eye: Vector3; point: Vector3; normal: Vector3 }[] = []
-  clear() { this.reads = [] }
-  check(strip: Strip, eye: Vector3, offset: number | undefined, time: number): Check {
-    if (offset == null || !Number.isFinite(offset)) {
+  private reads: Reading[] = []
+  private mounted = false
+  clear() { this.reads = []; this.mounted = false }
+  check(strip: Strip, eye: Vector3, offset: number | undefined, time: number, view?: Matrix4): Check {
+    const { center, across } = strip
+    if (offset == null || ![offset,time,...eye.toArray(),...center.toArray(),...across.toArray()].every(Number.isFinite) ||
+      (view && !view.elements.every(Number.isFinite))) {
       this.clear()
       return { message: 'Show both edges of the laid tape against a clear floor.' }
     }
-    const { center, across } = strip
+    const next = { offset, time, eye: eye.clone(), point: center.clone(), normal: across.clone(), view: view?.clone() }
+    const last = this.reads.at(-1)
+    if (last && (time <= last.time || time - last.time > 420 || Math.abs(offset - last.offset) > .004 ||
+      (this.mounted && !sameView(last,next)))) this.clear()
     this.reads = this.reads.filter(r =>
-      time > r.time && time - r.time < 1350 && center.distanceTo(r.point) < .12 && across.dot(r.normal) > .99
+      time - r.time < 1350 && center.distanceTo(r.point) < .12 && across.dot(r.normal) > .99
     )
-    const last = this.reads[this.reads.length - 1]
-    if (last && (time - last.time > 420 || Math.abs(offset - last.offset) > .004)) this.clear()
-    this.reads.push({ offset, time, eye: eye.clone(), point: center.clone(), normal: across.clone() })
-    if (this.reads.length < 3 || time - this.reads[0].time < 200 ||
-      !this.reads.some(s => s.eye.distanceTo(eye) > .025)) return { message: 'Move slightly sideways while keeping the same tape in view.' }
-    const value = median(this.reads.map(r => r.offset))
-    if (this.reads.some(r => Math.abs(r.offset - value) > .003)) {
+    this.reads.push(next)
+    this.mounted = false
+    const elapsed = time - this.reads[0].time
+    if (this.reads.length < 3 || elapsed < 200) return { message: acquiring }
+    const offsets = this.reads.map(r => r.offset)
+    const value = median(offsets)
+    if (offsets.some(n => Math.abs(n - value) > .003)) {
       this.clear()
       return { message: 'The edges moved between views. Look again.' }
     }
-    if (Math.abs(value) < .005) return { message: 'Tape appears close to the guide here. Check critical marks separately.' }
+    const multiview = this.reads.some(r => r.eye.distanceTo(eye) > .025)
+    if (!multiview) {
+      if (this.reads.length < 7 || elapsed < 800 || Math.max(...offsets) - Math.min(...offsets) > .002 ||
+        !this.reads.every(r => sameView(r,next))) return { message: acquiring }
+      this.mounted = true
+    }
+    const evidence = multiview ? 'multiview' : 'steady'
+    if (Math.abs(value) < .005) return {
+      message: 'Tape appears close to the guide here. Check critical marks separately.', offset: value, evidence
+    }
     const correction = across.clone().multiplyScalar(-value)
     return {
       message: 'Tape appears offset here. Check the arrow against a physical mark.',
-      point: center.clone().sub(correction), correction
+      point: center.clone().sub(correction), correction, offset: value, evidence
     }
   }
 }
@@ -360,6 +399,7 @@ export class XRTape {
   private closed = false
   private current: Check = { message: steady }
   private lastEye?: Matrix4
+  private lastWorld?: Matrix4
 
   constructor(private session: XRSession, private renderer: WebGLRenderer, private plan: RoomGuide) { }
 
@@ -371,9 +411,9 @@ export class XRTape {
 
   private reset(message: string) {
     this.last = -Infinity
-    this.lastEye = undefined
+    this.lastEye = this.lastWorld = undefined
     this.history.clear()
-    this.current = { message }
+    this.current = { message, visualOnly: message===fallback || message===shortRun }
     return this.current
   }
 
@@ -389,19 +429,29 @@ export class XRTape {
         this.run = run
         this.find = tapeStrip(this.plan, run)
       }
-      if (!this.find) return this.reset('Compare this short section by eye. Check the ends separately.')
+      if (!this.find) return this.reset(shortRun)
       const now = performance.now()
       const eye = new Matrix4().fromArray(view.transform.matrix)
+      if (!eye.elements.every(Number.isFinite) || now < this.last) return this.reset(steady)
+      mesh.updateWorldMatrix(true, false)
       if (this.lastEye && now - this.last < 120) {
-        const delta = eye.elements.some((n, i) => Math.abs(n - this.lastEye!.elements[i]) > .08)
-        if (delta) return this.reset(steady)
+        if (eye.elements.some((n, i) => Math.abs(n - this.lastEye!.elements[i]) > .08)) return this.reset(steady)
+        if (this.current.evidence) {
+          // An XR camera texture is valid for exactly one frame. Withdraw
+          // even a cached reading if access, the viewpoint or the guide changed.
+          if (!this.binding?.getCameraImage?.(camera)) return this.reset(fallback)
+          if (!still(this.lastEye,eye) || !this.lastWorld || !still(this.lastWorld,mesh.matrixWorld)) {
+            if (this.current.evidence === 'steady') return this.reset(acquiring)
+            this.current = { message: acquiring }
+          }
+        }
         return this.current
       }
       if (now - this.last > 420) this.history.clear()
       this.last = now
       this.lastEye = eye
+      this.lastWorld = mesh.matrixWorld.clone()
       const projection = new Matrix4().fromArray(view.projectionMatrix).multiply(new Matrix4().fromArray(view.transform.inverse.matrix))
-      mesh.updateWorldMatrix(true, false)
       const strip = this.find(mesh.matrixWorld, eye)
       if (!strip || !visibleStrip(strip, camera, projection)) {
         this.history.clear()
@@ -414,7 +464,7 @@ export class XRTape {
       if (!texture) return this.reset(fallback)
       this.gpu ??= reader(gl)
       const offset = this.gpu.sample(texture, projection, strip)
-      return this.current = this.history.check(strip, new Vector3().setFromMatrixPosition(eye), offset, now)
+      return this.current = this.history.check(strip, new Vector3().setFromMatrixPosition(eye), offset, now, eye)
     } catch {
       // A UA can revoke raw access or invalidate an opaque texture at any
       // time. Never convert that into a positive check or abort placement.

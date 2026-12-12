@@ -478,6 +478,16 @@ export function floorLevel(P: ArrayLike<number>, N: ArrayLike<number>, A: ArrayL
   return area >= minArea && Number.isFinite(area) && Number.isFinite(delta) ? { y: center + delta / area, area } : null
 }
 
+// Fraction of a triangle at or below h, with ordered vertex heights.
+// A horizontal cut removes a similar triangle from the low or high tip.
+// The endpoint cases also handle horizontal faces and tied vertices.
+function areaBelow(h: number, a: number, b: number, c: number) {
+  if (h >= c) return 1
+  if (h <= a) return 0
+  if (h <= b) return (h-a)**2 / ((b-a)*(c-a))
+  return 1 - (c-h)**2 / ((c-b)*(c-a))
+}
+
 /** floorLevel for a flat triangle soup (9 floats per triangle, key coordinates). */
 export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; minArea?: number }): {y: number; area: number; spread?: number} | null {
   const n = Math.floor(pos.length / 9)
@@ -493,23 +503,45 @@ export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; m
   }
   const level = floorLevel(P, N, A, opts)
   if (!level) return level
-  // The search ceiling selects the floor. It must not suppress the
-  // variation check for wall references, which always supply a ceiling.
-  // Independent of triangulation density. Show physical height variation,
-  // not a confidence interval for the estimated floor.
-  const near: number[] = []
-  let mass = 0
+  // Keep the fitted level. For variation, clip the actual near-horizontal
+  // faces to its ±100 mm band. A centroid alone can hide most of a slope.
+  // P and A are free after the fit. Reuse their prefixes for ordered
+  // heights and original areas, without altering the caller's triangles.
+  const bottom = level.y - .1, top = level.y + .1
+  let count = 0, mass = 0, excluded = 0, min = top, max = bottom
   for (let i = 0; i < n; i++) {
-    if (Math.abs(N[3*i+1]) < .966 || Math.abs(P[3*i+1]-level.y) > .1) continue
-    near.push(i)
-    mass += A[i]
+    if (!(Math.abs(N[3*i+1]) >= .966 && A[i] > 0 && Number.isFinite(A[i]))) continue
+    let a = pos[9*i+1], b = pos[9*i+4], c = pos[9*i+7]
+    if (a > b) [a, b] = [b, a]
+    if (b > c) [b, c] = [c, b]
+    if (a > b) [a, b] = [b, a]
+    if (c < bottom || a > top) continue
+    const below = a < bottom ? areaBelow(bottom, a, b, c) : 0
+    const inside = areaBelow(top, a, b, c) - below
+    if (!(inside > 0)) continue
+    mass += A[i] * inside
+    excluded += A[i] * below
+    min = Math.min(min, a)
+    max = Math.max(max, c)
+    P[3*count] = a
+    P[3*count+1] = b
+    P[3*count+2] = c
+    A[count++] = A[i]
   }
-  if (mass < (opts?.minArea ?? .3)) return level
-  near.sort((i,j) => P[3*i+1] - P[3*j+1])
+  if (!count || mass < (opts?.minArea ?? .3)) return level
   function height(fraction: number) {
-    let remaining = mass * fraction
-    for (const i of near) if ((remaining -= A[i]) <= 0) return P[3*i+1]
-    return P[3*near[near.length-1]+1]
+    const target = excluded + fraction * mass
+    let lo = Math.max(bottom, min), hi = Math.min(top, max)
+    // At most 32 halvings of 200 mm. Keep the first crossing for steps.
+    for (let pass = 0; pass < 32 && hi > lo; pass++) {
+      const h = (lo + hi) / 2
+      let area = 0
+      for (let i = 0; i < count && area < target; i++)
+        area += A[i] * areaBelow(h, P[3*i], P[3*i+1], P[3*i+2])
+      if (area < target) lo = h
+      else hi = h
+    }
+    return hi
   }
   return { ...level, spread: height(.9) - height(.1) }
 }

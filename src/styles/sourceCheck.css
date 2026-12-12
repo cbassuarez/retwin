@@ -13,8 +13,20 @@
   color: white; background: var(--retwin-blueprint);
 }
 .source-adjust:hover { background: var(--accent-strong); }
+.source-adjust:disabled { opacity: .48; cursor: default; }
+.source-scale > .source-check, .extra-record { margin-top: 14px; }
+.extra-record { padding: 12px 0; border-top: 1px solid var(--border-strong); }
+.extra-reading > p, .extra-record > p { margin: 0 0 8px; }
+.extra-record .source-help { color: var(--text-2); font-size: 13px; }
+.extra-reading label { display: grid; gap: 5px; margin: 4px 0 12px; }
+.extra-reading input { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; }
+.extra-reading input[aria-invalid=true] { border-color: #963b00; }
+.extra-reading .source-map { margin-bottom: 2px; }
+.extra-record .source-gaps dd { font-variant-numeric: tabular-nums; }
 .source-scale { font-size: 14px; }
 .source-scale .sp-link { min-height: 44px; font-weight: 500; }
+.source-scale > .sp-link { display: block; }
+.source-scale > .sp-link + .sp-link { border-top: 1px solid var(--border); }
 .scale-receipt { margin: 12px 0 0; font-size: 14px; }
 .scale-receipt table { table-layout: fixed; width: 100%; font-size: 13px; margin: 6px 0 10px; }
 .scale-receipt tr { border-bottom: 1px solid var(--border); }

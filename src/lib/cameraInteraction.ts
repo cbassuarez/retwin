@@ -205,13 +205,14 @@ export class CameraInteraction {
   }
   private ndc(p:XY){return {x:2*p.x/this.width-1,y:1-2*p.y/this.height}}
   private down=(e:PointerEvent)=>{
-    if(!this.placing||this.grab||this.hold||!e.isPrimary||e.button!==0||!this.frame)return
+    if(this.grab||this.hold||!e.isPrimary||e.button!==0||!this.frame)return
     if(this.ui.isolate.contains(e.target as Node)){
       this.suppress=0
       this.ui.isolate.setPointerCapture(e.pointerId)
       this.hold={id:e.pointerId,before:this.goal,start:performance.now(),peek:false}
       return
     }
+    if(!this.placing)return
     const tile=this.ui.tray.contains(e.target as Node)
     if(!tile&&e.target!==this.root)return
     const aim=this.intent.current()
@@ -369,7 +370,12 @@ export class CameraInteraction {
     this.escape()
     this.placing=false
     this.ui.ring.hidden=true
-    this.fade(0)
+    // Pose and appearance are independent. Keep the selected opacity,
+    // layer and comparison gesture available while walking or taping.
+  }
+  edit(){
+    this.escape()
+    this.placing=true
   }
   reset(){
     this.escape()

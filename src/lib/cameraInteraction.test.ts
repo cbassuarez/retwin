@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { grabIntent, opacityAt, projectAnchor, aimRay } from './cameraInteraction'
-import { cameraFootprint, withCameraStock } from './cameraStock'
-import { newSession } from './session'
+import { cameraFootprint, clearsCameraRim, withCameraStock } from './cameraStock'
+import { newSession, replaceLayoutStock } from './session'
 import { roomGuide } from './roomGuide'
 import { fitsRoom } from './gridSnap'
-import { measuredStock } from './tape'
+import { measuredStock, stockById } from './tape'
 
 it('keeps the selected grab stable with no ring jump and no grip through an opening',()=>{
   const origin={x:195,y:470}
@@ -39,6 +39,37 @@ it('reverses a comparison at the current opacity without flashing the end state'
   const samples=Array.from({length:32},(_,i)=>opacityAt(1,0,i*10))
   expect(samples.every((v,i)=>v>=0&&v<=(samples[i-1]??1))).toBe(true)
 })
+it('keeps explicit and inherited tape in sync on imported single-roll guides',()=>{
+  const session=newSession('wall')
+  replaceLayoutStock(session,stockById('painters-blue-48'))
+  const site=session.features.site.properties
+  const lines=session.features.layout.properties.lines
+  lines.push({id:'a',label:'A',source:'manual',plane:'floor',pts:[[0,0,0],[1,0,0]],lane:{side:'left',stockId:site.tapeStockId}},
+    {id:'b',label:'B',source:'manual',plane:'floor',pts:[[1,0,0],[1,0,1]]})
+  const stock=measuredStock(42)
+  const live=withCameraStock(roomGuide(session)!,stock)!
+  replaceLayoutStock(session,stock)
+  expect(roomGuide(session)!.runs.map(r=>r.band)).toEqual(live.runs.map(r=>r.band))
+  expect(lines[0].lane?.stockId).toBe(stock.id)
+  lines[0].lane!.stockId='painters-blue-24'
+  const mixed=structuredClone(session)
+  expect(withCameraStock(roomGuide(session)!,stock)).toBeNull()
+  replaceLayoutStock(session,measuredStock(36))
+  expect(session).toEqual(mixed)
+})
+
+it('preserves clearance for a calibrated rim at the locked height',()=>{
+  const session=newSession('rim')
+  session.features.site.properties.floorToCenter=1.05
+  session.features.twin.properties.scans.push({id:'rim',name:'Rim',blobs:[],triangles:12,visible:true,
+    keyFit:{feature:'rim',radius:.95,normal:[0,0,1],center:[0,0,0],points:12,coverageDeg:360,rmsM:0,
+      calibration:{rawDiameter:1.9,diameter:2,scale:2/1.9}}})
+  replaceLayoutStock(session,measuredStock(24))
+  expect(clearsCameraRim(session)).toBe(true)
+  replaceLayoutStock(session,measuredStock(60))
+  expect(clearsCameraRim(session)).toBe(false)
+})
+
 it('a wider roll can invalidate the exact same pose without editing the reference path',()=>{
   const session=newSession('wall')
   session.features.layout.properties.lines=[{id:'a',label:'Edge',source:'manual',plane:'floor',pts:[[-.8,0,0],[.8,0,0]]}]

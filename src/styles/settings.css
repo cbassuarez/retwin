@@ -1,0 +1,47 @@
+/* Anchor the sheet by its trigger on a wide workspace. On a phone the
+   rows sit within thumb reach and grow with the user's text size. */
+.dlg.settings-panel {
+  position:fixed;inset:58px max(12px,env(safe-area-inset-right)) auto auto;
+  width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 82px);margin:0;
+  border:1px solid var(--border);color:var(--text);background:#fff;
+  box-shadow:0 12px 38px #12264024;overflow:auto;overscroll-behavior:contain;
+}
+.dlg.settings-panel::backdrop {background:#0e20342b}
+.settings-body {padding:20px 24px 14px}
+.settings-body header {display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:4px 0 20px}
+.settings-body header h2 {font-size:27px;font-weight:550;letter-spacing:-.04em;line-height:1.1;outline:none}
+.settings-body header p {font-size:14px;color:var(--text-2);overflow-wrap:anywhere;margin-top:5px}
+.settings-body header button {display:grid;place-items:center;width:44px;height:44px;flex:none;margin:-8px -12px 0 0}
+.settings-body header svg {width:22px;height:22px;stroke-width:1.6}
+.settings-row {
+  display:grid;grid-template-columns:21px minmax(0,1fr) auto;align-items:center;gap:14px;
+  width:100%;min-height:58px;padding:6px 0;text-align:left;border-top:1px solid var(--border);
+  font-size:16px;line-height:1.35;font-weight:500;list-style:none;
+}
+.settings-row>svg {width:20px;height:20px;stroke-width:1.65;color:var(--tool-ink)}
+.settings-row>svg:last-child {color:var(--text-2);width:18px}
+.settings-row button {min-width:54px;min-height:40px}
+.settings-row:disabled {opacity:.46}
+.settings-advanced summary {cursor:pointer}
+.settings-advanced summary::-webkit-details-marker {display:none}
+.settings-advanced[open] summary>svg:last-child {transform:rotate(180deg)}
+.settings-advanced[open] summary, .settings-advanced[open] summary>svg {color:var(--accent-strong)}
+.settings-tools {padding-inline-start:24px}
+.settings-tools .settings-row {font-size:15px;min-height:52px}
+@media(hover:hover) {
+  .settings-body :is(button,summary):not(:disabled):hover {color:var(--accent-strong)}
+  .settings-body :is(button,summary).settings-row:not(:disabled):hover {background:#f5f7fa;box-shadow:8px 0 #f5f7fa,-8px 0 #f5f7fa}
+}
+@media(max-width:760px),(pointer:coarse) and (max-height:540px) {
+  .dlg.settings-panel {
+    inset:auto 0 0;margin:auto;width:100%;max-width:100%;max-height:calc(100dvh - 12px - env(safe-area-inset-top));
+    border:0;box-shadow:0 -8px 32px #07112222
+  }
+  .dlg.settings-panel::backdrop {background:#0e20344d}
+  .settings-body {padding:18px max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+  .settings-row button {min-height:44px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .settings-tools {animation:settings-tools-in .19s ease-out}
+  @keyframes settings-tools-in { from {opacity:0;transform:translateY(-4px)} }
+}

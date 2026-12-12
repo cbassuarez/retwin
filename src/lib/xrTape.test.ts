@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Group, Matrix4, PerspectiveCamera, Vector3, type WebGLRenderer } from 'three'
 import { roomGuide } from './roomGuide'
 import { newSession } from './session'
@@ -92,6 +92,8 @@ describe('raw camera tape checks', () => {
     const eye = new Vector3(0, 1, 0)
     for (const t of [0, 140, 280]) expect(h.check(strip, eye, .012, t).point).toBeUndefined()
     const r = h.check(strip, eye.clone().setX(.04), .012, 420)
+    expect(r.evidence).toBe('multiview')
+    expect(r.offset).toBeCloseTo(.012)
     expect(r.point?.z).toBeCloseTo(.012)
     expect(r.correction?.z).toBeCloseTo(-.012)
     expect(r.point!.add(r.correction!).length()).toBeCloseTo(0)
@@ -108,6 +110,92 @@ describe('raw camera tape checks', () => {
       expect(r.correction).toBeUndefined()
       if (i === 2) expect(r.message).toContain('Check critical marks separately')
     }
+  })
+  it.each([-.012,0,.003,.015])('shows a steady single-view estimate only after sustained observations, signed %i m', offset => {
+    const h = new EdgeHistory()
+    const eye = new Vector3(0, 1, 0)
+    for (let i = 0; i < 7; i++) {
+      const r = h.check(strip, eye, offset + (i%2)*.0004, 120*i, down())
+      expect(r.offset).toBeUndefined()
+      expect(r.evidence).toBeUndefined()
+    }
+    const result = h.check(strip, eye, offset, 840, down())
+    expect(result.evidence).toBe('steady')
+    expect(result.offset).toBeCloseTo(offset)
+    if (Math.abs(offset) < .005) expect(result.correction).toBeUndefined()
+    else {
+      expect(result.correction?.z).toBeCloseTo(-offset)
+      expect(result.point?.z).toBeCloseTo(offset)
+    }
+    expect(h.check(strip, eye, undefined, 960, down()).offset).toBeUndefined()
+    expect(h.check(strip, eye, offset, 1080, down()).offset).toBeUndefined()
+  })
+  it('discards a steady estimate after a changed pose, section, disagreement, restart or interruption', () => {
+    const eye = new Vector3(0,1,0)
+    for (const [point,offset,view,time] of [
+      [strip,.01,down(.04),980],
+      [strip,.01,down().multiply(new Matrix4().makeRotationZ(.01)),980],
+      [{ ...strip, center: new Vector3(.02,0,0) },.01,down(),980],
+      [strip,.0125,down(),980],
+      [strip,NaN,down(),980],
+      [strip,.01,down(),840],
+      [strip,.01,down(),1300],
+    ] as const) {
+      const h = new EdgeHistory()
+      for (let i = 0; i < 6; i++) expect(h.check(strip,eye,.01,i*140,down()).offset).toBeUndefined()
+      expect(h.check(strip,eye,.01,840,down()).evidence).toBe('steady')
+      const r = h.check(point,new Vector3().setFromMatrixPosition(view),offset,time,view)
+      expect(r.evidence).toBeUndefined()
+      expect(r.offset).toBeUndefined()
+      expect(r.correction).toBeUndefined()
+    }
+  })
+  it('does not make a stationary estimate from too few samples, slow drift or unstable tape', () => {
+    for (const mode of ['sparse','drift','unstable']) {
+      const h = new EdgeHistory()
+      for (let i = 0; i < 20; i++) {
+        const eye = new Vector3(mode==='drift'?i*.0015:0,1,0)
+        const r = h.check(strip, eye, mode==='unstable'?.003*(i%2):0, (mode==='sparse'?300:120)*i)
+        expect(r.offset).toBeUndefined()
+      }
+    }
+  })
+  it('withdraws cached results on camera revocation, movement or a shift in the locked guide', () => {
+    const session = { visibilityState: 'visible' } as XRSession
+    const frame = { session } as XRFrame
+    const camera = { width:1200, height:1200 }
+    const projectionMatrix = new PerspectiveCamera(60,1,.01,5).projectionMatrix.elements
+    const gl = { createVertexArray:vi.fn(), isContextLost:()=>false }
+    const binding = { getCameraImage:vi.fn(():object|null => ({})) }
+    const renderer = { xr:{getBinding:()=>binding}, getContext:()=>gl } as unknown as WebGLRenderer
+    const clock = vi.spyOn(performance,'now')
+    vi.stubGlobal('XRWebGLBinding',class {})
+    try {
+      for (const fault of ['revoke','move','guide','lost edges']) {
+        const mesh = new Group()
+        const observer = new XRTape(session,renderer,fixture())
+        // Emulate GPU readback only. Use the live frame/pose and history paths.
+        const gpu = { sample:vi.fn(():number|undefined => .013), dispose:vi.fn() }
+        Object.assign(observer,{gpu})
+        const see = (time:number, eye=down()) => {
+          clock.mockReturnValue(time)
+          const transform = {matrix:eye.elements,inverse:{matrix:eye.clone().invert().elements}}
+          const pose = {views:[{camera,projectionMatrix,transform}]} as unknown as XRViewerPose
+          return observer.observe(frame,pose,mesh,0)
+        }
+        for (let i=0; i<7; i++) see(120*i)
+        expect(see(840)).toMatchObject({offset:.013,evidence:'steady'})
+        expect(see(867).offset).toBe(.013)
+        if (fault==='revoke') binding.getCameraImage.mockReturnValueOnce(null)
+        if (fault==='guide') mesh.position.z += .01
+        if (fault==='lost edges') gpu.sample.mockReturnValueOnce(undefined)
+        const result = see(fault==='lost edges'?960:884,fault==='move'?down(.012):down())
+        expect(result.offset).toBeUndefined()
+        expect(result.correction).toBeUndefined()
+        expect(see(1080).offset).toBeUndefined()
+        observer.dispose()
+      }
+    } finally { clock.mockRestore(); vi.unstubAllGlobals() }
   })
   it('handles raw camera absence or revoked access without touching the renderer', () => {
     const session = { visibilityState: 'visible' } as XRSession

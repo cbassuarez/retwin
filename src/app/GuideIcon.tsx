@@ -3,6 +3,10 @@ const section = 'M7 21C8 8 48 20 49 7'
 const sheet = 'M6 18 28 7h4l18 9-24 12Z'
 
 const symbols = {
+  account: <>
+    <circle cx="10" cy="6" r="3.5" />
+    <path className="guide-detail" d="M3 17.5v-1a4.5 4.5 0 0 1 4.5-4.5h5a4.5 4.5 0 0 1 4.5 4.5v1" />
+  </>,
   book: <>
     <path d="M2 5.5 7.5 3l5 2.5L18 3v11.5L12.5 17l-5-2.5L2 17Z" />
     <path className="guide-detail" d="M7.5 3v11.5l5 2.5V5.5Z" />

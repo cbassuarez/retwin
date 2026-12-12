@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
@@ -15,6 +16,7 @@ import android.text.Html;
 import android.text.InputType;
 import android.text.method.LinkMovementMethod;
 import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.*;
@@ -37,12 +39,17 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     private GLSurfaceView surface;
     private WebView engine;
     private View intro, controls, cover;
+    private LinearLayout settings;
+    private Button settingsButton;
     private Uri source, frozenSource;
     private int shownRevision = -1, exporting = -1;
     private Button start, pick, match, confirm, save, retry, reference;
     private CheckBox useMarks, surveyMode;
     private View surveyActions, spatialActions;
     private Button primary, previous, next, align, close, reset;
+    private Button roll;
+    private TapeOptions tapeOptions;
+    private TapePicker tapePicker;
     private TextView disclosure;
     private SpatialGuide.Stage stage;
     private boolean spatialMode, depth;
@@ -146,6 +153,21 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         controls.setVisibility(View.GONE);
         root.addView(field, new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
 
+        // Keep the active roll within reach in both tape and visual check.
+        // It floats separately from the placement and navigation actions.
+        roll = new Button(this);
+        roll.setText(FieldText.CHANGE_TAPE.text());
+        roll.setAllCaps(false);
+        roll.setMinHeight(dp(48));
+        roll.setTextColor(0xff142435);
+        roll.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        roll.setCompoundDrawablePadding(dp(8));
+        roll.setOnClickListener(v->openRolls());
+        roll.setVisibility(View.GONE);
+        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        position.setMargins(dp(12),dp(8),dp(12),0);
+        root.addView(roll,position);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.WHITE);
         LinearLayout panel = column();
@@ -156,7 +178,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         LinearLayout.LayoutParams markLayout = new LinearLayout.LayoutParams(dp(44), dp(44));
         markLayout.setMargins(dp(6), dp(10), dp(6), dp(10));
         panel.addView(mark, markLayout);
-        text(panel, FieldText.PLACE_IN_ROOM.text(), 32, 0xff17212b);
+        text(panel, "Retwin Field", 32, 0xff17212b);
         text(panel, FieldText.START_INTRO.text(), 17, 0xff48525f);
         summary = text(panel, FieldText.LOADING_TOOLS.text(), 16, 0xff154a99);
         sourceWarning = text(panel, "", 16, 0xff8c4200);
@@ -171,14 +193,12 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         start.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff0059bd));
         start.setTextColor(Color.WHITE);
         text(panel, FieldText.FULL_SIZE_PREVIEW.text(), 16, 0xff48525f);
-        LinearLayout advanced=column();
-        Button options=action(panel, FieldText.ADVANCED_CHECKS.text(), () -> {
-            boolean expand=advanced.getVisibility()!=View.VISIBLE;
-            advanced.setVisibility(expand ? View.VISIBLE : View.GONE);
-            if (!expand) surveyMode.setChecked(false);
-        });
-        panel.addView(advanced);
-        advanced.setVisibility(View.GONE);
+        settings = column();
+        settingsButton = disclosure(panel, FieldText.SETTINGS.text(), settings, null);
+        LinearLayout advanced = column();
+        Button options = disclosure(settings, FieldText.ADVANCED_CHECKS.text(), advanced,
+                () -> surveyMode.setChecked(false));
+        text(advanced, FieldText.PLACE_IN_ROOM.text(), 20, 0xff17212b);
         surveyMode=new CheckBox(this);
         surveyMode.setText(FieldText.MANUAL_POSITION.text());
         surveyMode.setMinHeight(dp(48));
@@ -233,7 +253,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             @Override public void onPageFinished(WebView view, String url) {
                 try {
                     String script = read(getAssets().open("registration.js"));
-                    view.evaluateJavascript(script + "\n;['planBinding','recommend','nativeLanes','nativeReport'].every(k=>typeof RetwinRegistration[k]==='function')", value -> {
+                    view.evaluateJavascript(script + "\n;['planBinding','recommend','nativeLanes','nativeReport','nativeTapeOptions'].every(k=>typeof RetwinRegistration[k]==='function')", value -> {
                         if (!"true".equals(value)) { summary.setText(FieldText.TOOLS_FAILED.text()); return; }
                         pick.setEnabled(true);
                         summary.setText(FieldText.CHOOSE_PLAN.text());
@@ -270,6 +290,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         if (uri == null || !"content".equals(uri.getScheme())) return;
         int request = ++fileGeneration;
         plan = null;
+        tapeOptions = null;
         source = null;
         sourceWarning.setVisibility(View.GONE);
         summary.setText(FieldText.CHECK_PLAN.text());
@@ -283,16 +304,19 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 FieldPlan incoming = new FieldPlan(text);
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != fileGeneration) return;
-                    engine.evaluateJavascript("(p=>[RetwinRegistration.planBinding(p),RetwinRegistration.nativeLanes(p)])(" +
+                    engine.evaluateJavascript("(p=>[RetwinRegistration.planBinding(p),RetwinRegistration.nativeLanes(p),RetwinRegistration.nativeTapeOptions(p)])(" +
                         JSONObject.quote(text) + ")", lanes -> {
                             if (isDestroyed() || request != fileGeneration) return;
                             files.execute(() -> {
                                 try {
                                     JSONArray result = new JSONArray(lanes);
                                     incoming.applyLanes(result.getString(0), result.getString(1));
+                                    TapeOptions catalog = new TapeOptions(result.getString(2));
                                     runOnUiThread(() -> {
                                         if (isDestroyed() || request != fileGeneration) return;
                                         plan = incoming;
+                                        tapeOptions = catalog;
+                                        rollInk();
                                         if (incoming.marks != null) {
                                             marksSetup.setText(incoming.marks.setup);
                                             useMarks.setVisibility(View.VISIBLE);
@@ -366,6 +390,80 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     private void dismissInputs() {
         if (measurement != null) measurement.dismiss();
         if (approval != null) approval.dismiss();
+        if (tapePicker != null) tapePicker.dialog.dismiss();
+    }
+
+    private void rollInk() {
+        TapeOptions.Roll selected=tapeOptions.find(plan.rollId);
+        if (selected==null) return;
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(selected.rgb);
+        dot.setStroke(dp(1),0x600e2034);
+        dot.setBounds(0,0,dp(20),dp(20));
+        roll.setCompoundDrawablesRelative(dot,null,null,null);
+        roll.setContentDescription(FieldText.CHANGE_TAPE.text()+", "+selected.name+", "+
+                tapeOptions.width(selected.width)+", "+selected.colorName);
+    }
+
+    private void rollButton(boolean locked) {
+        roll.setVisibility(locked && tapeOptions!=null && !tapeOptions.models.isEmpty() ? View.VISIBLE : View.GONE);
+        roll.setEnabled(locked && exporting==-1 && renderer.current(shownRevision));
+    }
+
+    private void openRolls() {
+        if (!live || exporting!=-1 || tapePicker!=null || measurement!=null || report.pending() ||
+                !renderer.current(shownRevision) || tapeOptions==null || tapeOptions.find(plan.rollId)==null) return;
+        int revision=shownRevision;
+        FieldPlan before=plan;
+        TapePicker picker=new TapePicker(this,tapeOptions,plan.rollId,choice->prepareRoll(before,revision,choice));
+        tapePicker=picker;
+        picker.dialog.setOnDismissListener(d->{if(tapePicker==picker) tapePicker=null;});
+        picker.dialog.show();
+    }
+
+    private boolean editing(TapePicker picker, FieldPlan before, int revision) {
+        if (picker==null || tapePicker!=picker || !picker.dialog.isShowing()) return false;
+        if (live && plan==before && shownRevision==revision && renderer.current(revision) &&
+                exporting==-1 && !report.pending()) return true;
+        picker.dialog.dismiss();
+        return false;
+    }
+
+    private void prepareRoll(FieldPlan before, int revision, TapeOptions.Roll choice) {
+        TapePicker picker=tapePicker;
+        if (!editing(picker,before,revision)) return;
+        engine.evaluateJavascript("RetwinRegistration.nativeLanes("+JSONObject.quote(before.text)+","+
+                JSONObject.quote(choice.id)+")", value->{
+            if (!editing(picker,before,revision)) return;
+            files.execute(()->{
+                try {
+                    String lanes=(String)new JSONTokener(value).nextValue();
+                    RollChange change=new RollChange(revision,before,choice,lanes);
+                    runOnUiThread(()->{
+                        if (editing(picker,before,revision)) surface.queueEvent(()->renderer.changeRoll(change));
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(()->{
+                        if (editing(picker,before,revision)) picker.failed(FieldText.TAPE_RETRY);
+                    });
+                }
+            });
+        });
+    }
+
+    @Override public void changedRoll(RollChange change, boolean applied) {
+        runOnUiThread(()->{
+            if (isDestroyed() || plan!=change.before) return;
+            if (applied) {
+                plan=change.after;
+                rollInk();
+                if (tapePicker!=null) tapePicker.dialog.dismiss();
+                if (live) roll.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            } else if (editing(tapePicker,change.before,change.revision)) {
+                tapePicker.failed(FieldText.TAPE_CLEARANCE);
+            }
+        });
     }
 
     private void askToConfirm() {
@@ -403,6 +501,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 align.setEnabled(false);
                 previous.setEnabled(false);
                 next.setEnabled(false);
+                roll.setEnabled(false);
             }
             if (fresh && renderer.current(shownRevision)) cover.setVisibility(View.GONE);
             controls.postDelayed(this, 75);
@@ -441,6 +540,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                                   boolean ready,boolean hasPrevious,boolean hasNext,boolean canAlign) {
         runOnUiThread(()->{
             if (!live || !spatialMode || renderer.revision()!=revision) return;
+            if (revision!=shownRevision) dismissInputs();
             if (stage!=current && current!=SpatialGuide.Stage.FIND)
                 controls.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             stage=current;
@@ -448,6 +548,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             boolean placing=stage==SpatialGuide.Stage.PLACE;
             boolean finding=stage==SpatialGuide.Stage.FIND;
             boolean inspecting=stage==SpatialGuide.Stage.CHECK;
+            rollButton(!finding && !placing);
             if (finding) gesture=-1;
             status.setText(prompt);
             cover.setVisibility(renderer.current(revision) ? View.GONE : View.VISIBLE);
@@ -482,6 +583,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                 exporting = -1;
             }
             shownRevision = revision;
+            rollButton(confirmed);
             status.setText(message);
             cover.setVisibility(renderer.current(revision) ? View.GONE : View.VISIBLE);
             save.setEnabled(confirmed && exporting == -1);
@@ -508,7 +610,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
 
     @Override public void measure(int revision, int guide, int index) {
         runOnUiThread(() -> {
-            if (!live || exporting != -1 || measurement != null || !renderer.current(revision) || !plan.hasPoint(guide,index)) return;
+            if (!live || exporting != -1 || measurement != null || tapePicker!=null || !renderer.current(revision) || !plan.hasPoint(guide,index)) return;
             FieldPlan snapshot = plan;
             EditText input = new EditText(this);
             input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -537,7 +639,8 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
 
     private static String reportScript(FieldPlan snapshot, String observation) {
         return "RetwinRegistration.nativeReport(" + JSONObject.quote(snapshot.text) + "," +
-            JSONObject.quote(observation) + "," + JSONObject.quote(snapshot.binding()) + ")";
+            JSONObject.quote(observation) + "," + JSONObject.quote(snapshot.binding()) + "," +
+            JSONObject.quote(snapshot.rollId) + ")";
     }
 
     private static String readReport(FieldPlan snapshot, String value) throws Exception {
@@ -564,7 +667,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
 
     @Override public void export(int revision, String observation) {
         runOnUiThread(() -> {
-            if (!live || !save.isEnabled() || !renderer.current(revision) || measurement != null || exporting != -1) return;
+            if (!live || !save.isEnabled() || !renderer.current(revision) || measurement != null || tapePicker!=null || exporting != -1) return;
             FieldPlan snapshot = plan;
             exporting = revision;
             save.setEnabled(false);
@@ -663,6 +766,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         // Back from the camera first ends guidance. The next Back asks
         // before dropping the only in-memory copy.
         if (live) { closeCamera(); return; }
+        if (settings.getVisibility() == View.VISIBLE) { settingsButton.performClick(); return; }
         protectReadings(true);
     }
 
@@ -797,6 +901,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     }
 
     private void showLobby() {
+        roll.setVisibility(View.GONE);
         intro.setVisibility(View.VISIBLE);
         controls.setVisibility(View.GONE);
         reticle.setVisibility(View.GONE);
@@ -839,12 +944,47 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         return view;
     }
 
+    private Button disclosure(LinearLayout parent, String title, View content, Runnable onCollapse) {
+        Button button = button(parent, title);
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, android.R.drawable.arrow_down_float, 0);
+        button.setOnClickListener(v -> {
+            boolean expand = content.getVisibility() != View.VISIBLE;
+            content.setVisibility(expand ? View.VISIBLE : View.GONE);
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0,
+                    expand ? android.R.drawable.arrow_up_float : android.R.drawable.arrow_down_float, 0);
+            if (!expand && onCollapse != null) onCollapse.run();
+        });
+        button.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            private int toggle() {
+                return content.getVisibility() == View.VISIBLE
+                        ? AccessibilityNodeInfo.ACTION_COLLAPSE : AccessibilityNodeInfo.ACTION_EXPAND;
+            }
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.addAction(toggle());
+            }
+            @Override public boolean performAccessibilityAction(View view, int action, Bundle arguments) {
+                if (action == toggle()) return view.performClick();
+                return super.performAccessibilityAction(view, action, arguments);
+            }
+        });
+        content.setVisibility(View.GONE);
+        parent.addView(content);
+        return button;
+    }
+
     private Button action(LinearLayout parent, String title, Runnable callback) {
+        Button button = button(parent, title);
+        button.setOnClickListener(v -> callback.run());
+        return button;
+    }
+
+    private Button button(LinearLayout parent, String title) {
         Button button = new Button(this);
         button.setAllCaps(false);
         button.setText(title);
         button.setMinHeight(dp(48));
-        button.setOnClickListener(v -> callback.run());
         parent.addView(button, parent.getOrientation() == LinearLayout.HORIZONTAL ?
             new LinearLayout.LayoutParams(0,-2,1f) : new LinearLayout.LayoutParams(-1,-2));
         return button;

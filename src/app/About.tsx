@@ -51,7 +51,7 @@ function Steps() {
         <section id="field">
           <h2>{t('Place it as you scan')}</h2>
           <p>{commands('On a supported phone, pick your tape and choose {camera}. Point the camera at a clear, level floor. Drag or turn the model to snap it to the grid or a wall.', { camera: 'Open camera' })}</p>
-          <p>{t('You can change the tape in the camera view.')} {t('Follow the highlighted lines with your tape. Check the corners against your own marks. You can also measure by hand or use printed tags.')}</p>
+          <p>{t('Tap the roll in the camera view to change tape, even after you lock the model in place.')} {t('Follow the highlighted lines with your tape. Check the corners against your own marks. You can also measure by hand or use printed tags.')}</p>
         </section>
       </div>
       <StepSketch />
@@ -87,7 +87,7 @@ export function About({ home, start }: { home: string; start: string }) {
           <h3>{t('Take a plan to your phone')}</h3>
           <p>{commands('Choose {send}, pick your tape and select {show}. Scan the code with your phone. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.', { send: 'Send to phone', show: 'Show QR code', open: 'Import session' })}</p>
           <h3>{t('Work offline')}</h3>
-          <p>{commands('Open the site and your plan online first. Test them offline before you leave. For a paper copy, choose {drawing}, then {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.', { drawing: 'Open drawing', sheet: 'Field sheet', report: 'Return field report' })}</p>
+          <p>{commands('Open the site and your plan online first. Test them offline before you leave. For a paper copy, open {settings} → {advanced} → {drawing} in the workspace, then choose {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.', { settings: 'Settings', advanced: 'Advanced', drawing: 'Floor plan', sheet: 'Field sheet', report: 'Return field report' })}</p>
           <h3>{t('Keep a copy')}</h3>
           <p>{t('If you clear browser storage, you can lose your work. Export a backup after each job. Keep the original 3D files separately. Share plans and reports only with the people who need them.')}</p>
         </div>

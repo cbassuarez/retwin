@@ -52,6 +52,18 @@ final class FloorFootprint {
         return i<plan.bands.size() && plan.bands.get(i).limit()>=6 ? plan.bands.get(i) : plan.guides.get(i);
     }
 
+    /** The hull is relative to the plan center. Test it at the exact transform
+     * used for drawing, in the same anchor frame as the latest observations. */
+    boolean fits(FieldPlan plan, float[] placement, RoomSensing room) {
+        if (!Alignment.upright(placement) || room.saturated()) return false;
+        double c=placement[0], s=placement[2];
+        double px=placement[12]+c*plan.centreX-s*plan.centreZ;
+        double pz=placement[14]+s*plan.centreX+c*plan.centreZ;
+        if (!room.floor.supports(this,px,pz,c,s)) return false;
+        for (SpatialLayout.Wall wall:room.walls) if (blocked(wall,px,pz,c,s)) return false;
+        return true;
+    }
+
     private static double turn(double[] a,double[] b,double[] c) {
         return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
     }

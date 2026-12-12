@@ -33,7 +33,8 @@ import { Drawing } from './Drawing'
 import { scaleByFace } from '../lib/footprint'
 import { floorVariation, recutSource } from '../lib/cutSensitivity'
 import { scaleSection } from '../lib/scaleSection'
-import { scaleNotice } from '../lib/sourceScale'
+import { scaleConflict, scaleDisagreement, scaleNotice } from '../lib/sourceScale'
+import { ExtraDistance } from './ExtraDistance'
 import { TapeControls, TapeDisplay } from './TapeStock'
 import { TagSheet } from './TagSheet'
 import type { LiveScan } from './ctx'
@@ -41,7 +42,7 @@ import type { StepId } from './StepDialog'
 import { lastRoll, rememberRoll } from '../lib/label'
 import { normalizeSourceFiles } from '../lib/sourceFile'
 import { compareSources, comparisonNeedsReview, limit, type SourceComparison } from '../lib/sourceReview'
-import { dimensionWarning, sourceWarning, suggestTriangle, type SourceDimensions } from '../lib/sourceDimensions'
+import { dimensionWarning, retainsCorners, sourceWarning, suggestTriangle, type SourceDimensions } from '../lib/sourceDimensions'
 import { ComparisonGaps, ScaleReceipt, SourceCheck } from './SourceCheck'
 import { EdgeTools } from './EdgeTools'
 import '../styles/setup.css'
@@ -109,6 +110,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const [error, setError] = useState('')
   const [sheet, setSheet] = useState(false)
   const [height, setHeight] = useState('')
+  const [cameraHeight, setCameraHeight] = useState<number>()
   const [tag, setTag] = useState(() => String(unitValue(.15, units)))
   const [focus, setFocus] = useState(-1)
   const [omit, setOmit] = useState<number[]>([])
@@ -154,11 +156,17 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     const points = suggestTriangle(checkedLines)
     if (points) return { points, measured: [null,null,null] }
   }, [checkedLines])
-  const [reading, setReading] = useState<{lines: typeof checkedLines; value: SourceDimensions; invalid: boolean}>()
-  const current = reading?.lines === checkedLines ? reading : undefined
-  const check = current?.value ?? suggestedCheck
-  const evidence = !corrected && (current?.invalid || check?.measured.some(m => m != null)) ? check : undefined
-  const dimensionNote = dimensionWarning(evidence)
+  const [reading, setReading] = useState<{section: typeof measuredSection; value: SourceDimensions; invalid: boolean}>()
+  const corners = reading?.value.points
+  const retained = useMemo(() => corners && retainsCorners(measuredSection, reading?.section, checkedLines, corners),
+    [measuredSection, reading?.section, checkedLines, corners])
+  const check = retained && reading ? reading.value : suggestedCheck
+  const entered = !corrected && reading && (reading.invalid || reading.value.measured.some(m => m != null))
+  const evidence = entered && retained ? reading.value : undefined
+  // Never assign a distance to replacement points. Keep the warning until
+  // the original corners return or the user checks the new section.
+  const recheck = !!entered && !retained
+  const dimensionNote = recheck ? 'The original floor or edges need a separate check. Preview only.' : dimensionWarning(evidence)
   const applied = edit?.section ?? standardCut
   const desired = { sourceHeight: source === '' ? undefined : metres(+source, units), cut: metres(+cut, units) }
   const calibration = choice?.keyFit?.calibration
@@ -201,13 +209,14 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     remember(undefined)
     setFocus(-1)
     setOmit([])
+    setCameraHeight(undefined)
     setHeight('')
 
   }
   const rim = !!choice?.keyFit
   const clearance = rim ? diameter / 2 + stock.width : 18 * INCH
   const suggested = (rim ? Math.max(61, Math.ceil(clearance / INCH + 2)) : 48) * INCH
-  const center = height === '' ? suggested : metres(+height, units)
+  const center = height === '' ? cameraHeight ?? suggested : metres(+height, units)
   // Preserve the precise print size when its inch equivalent is rounded in the input.
   const tagSize = [.05, .15, .3].find(m => unitValue(m, units) === +tag) ?? metres(+tag, units)
   const valid = tagSize >= .05 && tagSize <= .3 && center > clearance && center < 500 * INCH
@@ -231,6 +240,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         contact?'Includes inferred floor contacts. Check these edges before taping.':
         'Check the source scale and floor independently before taping.'
     }
+    if (corrected && scaleConflict(corrected.sourceScale)) meta.reviewNote = scaleDisagreement
     return s
   }, [draft, choice, stock, center, tagSize, valid, applied,adjustments,contact,missingFloor,warn,edit,original,corrected])
   useEffect(() => {
@@ -262,6 +272,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
       const exhibit = await (await import('../lib/exampleExhibit')).exampleExhibit()
       if (!mounted.current) return
       resetReview()
+      setReading(undefined)
       choose(0)
       inspect(false)
       setDraft(exhibit)
@@ -288,7 +299,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   async function read(selected: File[], reference = false, compare = false, example=false) {
     if (!selected.length || busy) return
     setBusy('Reading the scan on this device…')
-    if(!compare){setDraft(undefined);choose(0);resetReview();inspect(false)}
+    if(!compare){setDraft(undefined);setReading(undefined);choose(0);resetReview();inspect(false)}
     setError('')
     try {
       // Opening the form needs neither Three nor a file parser.
@@ -390,6 +401,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     lines.forEach((line,i)=>{line.label=draft.scan.meta.name+' · '+(i+1)})
     s.features.layout.properties.lines=lines
     const scan = s.features.twin.properties.scans[0]
+    if (recheck && !missingFloor) scan.reviewNote = 'The original floor or edges need a separate check. Preview only.'
     if (evidence) {
       scan.sourceDimensions = structuredClone(evidence)
       scan.reviewNote = sourceWarning(evidence, scan.reviewNote)
@@ -397,7 +409,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     s.thingId=s.policyId=uid('retwin:')
     for (const blob of s.features.twin.properties.scans[0].blobs) blob.id=uid('blob-')
     return s
-  },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence])
+  },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence,recheck,missingFloor])
   const [sending,setSending]=useState<SessionThing>()
   const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
   function keep(s: SessionThing, files: File[]) {
@@ -434,9 +446,17 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     finally { setBusy('') }
   }
   function select(s: TapeStock) {
+    setCameraHeight(undefined)
     if (s.family === 'Measured') setCustom(s)
     pick(s)
-
+  }
+  function cameraRoll(s: TapeStock) {
+    // A rim's suggested height normally follows the tape width. Keep the
+    // exact reference height for a model already in the camera.
+    if (rim && !height) setCameraHeight(center)
+    if (s.family === 'Measured') setCustom(s)
+    pick(s)
+    rememberRoll(s)
   }
 
   function chooseReference(index:number) {
@@ -461,7 +481,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         <div><button disabled={!!busy} onClick={() => void openReference()}>{t('Check a reference model')}</button>
           <a href="./reference-room.glb" download>{t('Download GLB')}</a></div>
       </>}
-      {page===2&&<div><button onClick={()=>inspect(!technical)}>{technical?t('Show twin'):t('Open drawing')}</button>
+      {page===2&&<div><button onClick={()=>inspect(!technical)}>{technical?t('Show twin'):t('Floor plan')}</button>
         {original?.source?.unitless&&<label><input type="checkbox" checked={metric} onChange={e=>trustUnits(e.target.checked)}/> {t('I know this OBJ was exported in meters')}</label>}
       </div>}
       {page === 2 && draft && draft.choices.length > 1 && (
@@ -612,12 +632,15 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                     onChange={e=>{void read(Array.from(e.target.files??[]),false,true);e.target.value=''}}/>
                 </div>
                 {corrected ? <div className="source-scale">
-                  <p role="status" className="sp-notice">{t(scaleNotice)}</p>
+                  <p role="status" className="sp-notice">{t(scaleConflict(corrected.sourceScale) ? scaleDisagreement : scaleNotice)}</p>
                   <ScaleReceipt scale={corrected.sourceScale} units={units} />
+                  {unscaled && <ExtraDistance key={omit.join(',')} before={unscaled.contours} lines={corrected.contours}
+                    omit={omit} scale={corrected.sourceScale} units={units}
+                    onCompare={extra => correct({ ...corrected, sourceScale: { ...corrected.sourceScale, extra } })} />}
                   <button type="button" className="sp-link" onClick={() => correct(undefined)}>{t('Restore file scale')}</button>
                 </div> : check && <SourceCheck lines={checkedLines} units={units} data={check} cut={applied.cut}
                   adjust={canScale ? adjustScale : undefined} rejected={failedScale === check}
-                  onChange={(value,invalid) => setReading({lines:checkedLines,value,invalid})} />}
+                  onChange={(value,invalid) => setReading({section:measuredSection,value,invalid})} />}
                 {dimensionNote && <p role="status" className="sp-notice source-caution">{t(dimensionNote)}</p>}
                 {contact&&<p role="status">{t('Showing inferred base edges where nearby surfaces support them. Check before taping.')}</p>}
                 {draft?.reference && !technical && <p className="sp-check">{t('Reference room')} · {audit&&!omit.length&&!contact&&audit.worst<.0001?t('Matches the drawing at the sampled corners.'):t('Open the drawing to inspect changes.')}</p>}
@@ -640,6 +663,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                     value={height}
                     placeholder={String(unitValue(suggested, units))}
                     onChange={(e) => {
+                      setCameraHeight(undefined)
                       setHeight(e.target.value)
 
                     }}
@@ -856,11 +880,11 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
               {pending ? t('Check cut') : !valid ? t('Check sizes') : omit.length === choice?.contours.length ? t('Restore tape') : scaleUnknown?t('Check scale'):t('Choose edge')}
             </Mitre>
           ) : (
-            page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>go(1)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
+            page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>phone?go(1):void finish(undefined,true)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
             phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
-              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} tapeReady onStock={select}/>
+              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} tapeReady onStock={cameraRoll}/>
             </Suspense> :
-            <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Show QR code')}</Mitre>
+            <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Send to phone')}</Mitre>
           )}
         </div>
       )}
@@ -869,7 +893,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         <CloudPreview scan={cloud} onClose={() => setCloud(undefined)} />
       </Suspense>}
       {simulate && draft && ready && <Suspense fallback={<p role="status">{t('Preparing camera…')}</p>}>
-        <StudioPreview session={ready} scan={draft.scan} onStock={select} onClose={()=>setSimulate(false)} />
+        <StudioPreview session={ready} scan={draft.scan} onStock={cameraRoll} onClose={()=>setSimulate(false)} />
       </Suspense>}
       {sheet && job && <TagSheet units={units} tags={job.features.tagMap.properties.tags} onClose={() => setSheet(false)} />}
     </div>

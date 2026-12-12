@@ -1,4 +1,4 @@
-"""Evaluate a held-out low section of one Honka survey. See phone-survey.mjs."""
+"""Evaluate phone floors and a held-out low section. See phone-survey.mjs."""
 import base64
 import hashlib
 import json
@@ -7,14 +7,19 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial import cKDTree
+from survey_validation import pair_summary, validated_fit
 
 
-def laser(path):
+def laser(path, room):
+    digest, n = {
+        'honka': ('87fb7ebf5df4216ec80357e17d4657cf5c763be1fef420f155565930cd9ea0da', 1507668),
+        'koivu': ('739ccd5e99385cbd7b3cc97002e249d6757060cd8b40440f0b00b4e13d1b0e35', 5211135),
+    }[room]
     data = Path(path).read_bytes()
-    if hashlib.sha256(data).hexdigest() != '87fb7ebf5df4216ec80357e17d4657cf5c763be1fef420f155565930cd9ea0da':
-        raise ValueError('Expected the original Honka gt_pd.ply.')
-    # Six doubles and three bytes per point in this specific PLY.
-    return np.ndarray((1507668, 3), dtype='<f8', buffer=data,
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f'Expected the original {room} gt_pd.ply.')
+    # Six doubles and three bytes per point in these specific PLYs.
+    return np.ndarray((n, 3), dtype='<f8', buffer=data,
                       offset=data.index(b'end_header\n') + 11, strides=(51, 8)).copy()
 
 
@@ -39,9 +44,9 @@ def center(points):
     return np.quantile(points, [.01, .99], axis=0).mean(axis=0)
 
 
-def upper_sample(obj, seed, count=24000):
+def upper_sample(obj, seed, count=24000, minimum=-.45):
     rng = np.random.default_rng(seed)
-    upper = obj[obj[:, :, 2].min(axis=1) > -.45]
+    upper = obj[obj[:, :, 2].min(axis=1) > minimum]
     cross = np.cross(upper[:, 1] - upper[:, 0], upper[:, 2] - upper[:, 0])
     weights = np.linalg.norm(cross, axis=1)
     tri = upper[rng.choice(len(upper), count, p=weights / weights.sum())]
@@ -214,6 +219,7 @@ def check_floor(job, tree, heights, yaw, offset):
     valid = [cell for cell in cells if cell['surveyMm'] is not None]
     return dict(columns=grid['columns'], rows=grid['rows'], sizeM=grid['size'],
                 selected=len(cells), comparable=len(valid), pair=pair, cells=cells,
+                pairs=pair_summary(cells, grid['size'], job['limit']),
                 phoneSpreadMm=middle_spread([v['phoneMm'] for v in valid]) if len(valid) >= 2 else None,
                 surveySpreadMm=middle_spread([v['surveyMm'] for v in valid]) if len(valid) >= 2 else None)
 
@@ -240,11 +246,85 @@ def leveling_trial(job, primary):
                 medianMm=np.median(differences) if differences else None)
 
 
+def survey_axis(upper):
+    """Diagnostic only. Consensus among upper patches is not measured gravity."""
+    # Ignore the PLY normals (zero on Koivu). A local fit on 40 neighbors
+    # estimates slope without using any floor measurements or phone data.
+    if len(upper) < 1000:
+        raise ValueError('Insufficient upper survey samples')
+    picks = np.random.default_rng(7279).choice(len(upper), min(len(upper), 80000), replace=False)
+    points = upper[picks]
+    neighbors = upper[cKDTree(upper).query(points, k=40)[1]]
+    neighbors -= neighbors.mean(axis=1, keepdims=True)
+    values, vectors = np.linalg.eigh(neighbors.transpose(0, 2, 1) @ neighbors)
+    normals = vectors[:, :, 0]
+    use = (abs(normals[:, 2]) > .98) & (values[:, 0] < .02*values[:, 1])
+    directions = normals[use] / normals[use, 2, None]
+    if len(directions) < 1000:
+        raise ValueError('Insufficient horizontal upper surfaces for the sensitivity trial')
+    normal = np.median(directions, axis=0)
+    normal /= np.linalg.norm(normal)
+    # Orthogonal axes with the new vertical expressed in survey coordinates.
+    y = np.cross(normal, [1, 0, 0])
+    y /= np.linalg.norm(y)
+    basis = np.column_stack((np.cross(y, normal), y, normal))
+    return basis, dict(up=normal.tolist(), patches=len(directions),
+                       tiltDeg=float(np.degrees(np.arccos(normal[2]))))
+
+
+def raw_floor_study(job, obj, survey):
+    # Estimate a low, widely supported survey level independently of the
+    # phone. The level is used for masks only, never as a registration target.
+    z = survey[:, 2]
+    low = np.quantile(z, .01)
+    level, counts = np.unique(np.floor(z[(z >= low - .1) & (z < low + .45)]*100), return_counts=True)
+    peak = (level[counts.argmax()] + .5)/100
+    band = abs(z - peak) < .05
+    if len(np.unique(np.floor(survey[band, :2]), axis=0)) < 4:
+        raise ValueError('Insufficient laser floor support')
+    floor = np.median(z[band])
+    minimum = job['floor'] + .7
+    upper = obj[obj[:, :, 2].min(axis=1) > minimum]
+    # Reserve entire 0.5 m patches of triangle centroids before sampling.
+    _, tile = np.unique(np.floor(upper.mean(axis=1)*2), axis=0, return_inverse=True)
+    withheld = np.random.default_rng(7280).random(tile.max()+1)[tile] < .2
+    holdout = upper_sample(upper[withheld], 7284, 6000, minimum)
+    truth = survey[z > floor + .7]
+    fits, positions = [], []
+    grid = job['grid']
+    centers = horizontal(np.array([[grid['x']+(sq['col']+.5)*grid['size'], job['floor'],
+                                    grid['z']+(sq['row']+.5)*grid['size']] for sq in grid['squares']]))
+    for seed in (7281, 7282, 7283):
+        phone = upper_sample(upper[~withheld], seed, minimum=minimum)
+        yaw, offset, diagnostics = validated_fit(phone, holdout, truth, rotation, center, tangent_planes)
+        positions.append((centers @ rotation(yaw) + offset)[:, :2])
+        fits.append(dict(seed=seed, yawRad=yaw, offsetM=offset.tolist(), **diagnostics))
+    motion = max(np.linalg.norm(a-b, axis=1).max() for a in positions for b in positions)
+    if motion >= .05:
+        raise ValueError('Registration moves a grid center by at least one survey radius')
+    near = abs(z-floor) <= .1
+    tree = cKDTree(survey[near, :2])
+    heights = z[near] - floor
+    for fit in fits:
+        fit['grid'] = check_floor(job, tree, heights, fit['yawRad'], fit['offsetM'])
+    return dict(room=job['room'], scan=job['scan'], surveyFloorM=floor, limitM=job['limit'],
+                cutM=job['cut'], maxCenterMovementMm=motion*1000, floorChecks=fits)
+
+
 def main():
     job = json.load(sys.stdin)
     obj = horizontal(np.frombuffer(base64.b64decode(job['vertices']), dtype='f4').reshape(-1, 3, 3))
+    survey = laser(sys.argv[1], job['room'])
+    if job['room'] == 'koivu':
+        report = raw_floor_study(job, obj, survey)
+        # Post hoc sensitivity check. Preserve the raw comparison including
+        # unsupported points. The OBJ, phone grid and A/B pair stay frozen.
+        basis, axis = survey_axis(survey[survey[:, 2] > report['surveyFloorM'] + .7])
+        trial = raw_floor_study(job, obj, survey @ basis)
+        report['axisTrial'] = {**axis, **trial}
+        print(json.dumps(report, allow_nan=False, indent=2))
+        return
     lines = list(paths(job))
-    survey = laser(sys.argv[1])
     z = survey[:, 2]
     floor = np.median(z[(z > -.05) & (z < .1)])
     near = abs(z - floor) <= .1

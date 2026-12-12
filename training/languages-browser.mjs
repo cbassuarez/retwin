@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
+import { openAdvancedTool } from './settings-navigation.mjs'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -243,7 +244,7 @@ try {
   const button = name => page.getByRole('button',{name,exact:true}).first()
   await page.locator('.sp-model').waitFor()
   await button('Open workspace').click()
-  await button('Open drawing').click()
+  await openAdvancedTool(page, 'Floor plan')
   await page.locator('.desk').waitFor()
   await page.getByRole('group',{name:'Drawing units'}).getByText('mm',{exact:true}).click()
   for (const [i,tag] of tags.entries()) {

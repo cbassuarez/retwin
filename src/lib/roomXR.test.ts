@@ -4,6 +4,7 @@ import { PerspectiveCamera, Vector3, type Scene, type Group } from 'three'
 import { roomGuide } from './roomGuide'
 import { placeXR, type XRControls } from './roomXR'
 import { newSession } from './session'
+import { XRTape } from './xrTape'
 import { changeCameraTape } from './cameraStock'
 import { measuredStock } from './tape'
 
@@ -200,6 +201,16 @@ it.each(['plane','hit only'])('takes the spatial path from stable floor to tape,
   expect(grid.visible).toBe(false)
   tap(controls.spatial!.next);tick()
   expect(controls.spatial!.next.disabled).toBe(true)
+  const held=gpu.mesh!
+  held.updateMatrixWorld()
+  const poseAtLock=held.matrixWorld.clone()
+  expect(changeCameraTape(controls.root,measuredStock(24))).toBe(true)
+  tick()
+  held.updateMatrixWorld()
+  expect(held.matrixWorld.equals(poseAtLock)).toBe(true)
+  expect(controls.spatial!.next.disabled).toBe(true)
+  expect(controls.spatial!.back.disabled).toBe(false)
+  expect(controls.accept.disabled).toBe(false)
   tap(controls.accept);tick()
   expect(controls.root.dataset.step).toBe('check')
   expect(controls.hint.textContent).toContain('by eye')
@@ -239,12 +250,23 @@ it.each(['plane','hit only'])('takes the spatial path from stable floor to tape,
     await run
     return
   }
-  // A newly detected wall cuts across an already locked run. The guide
-  // must disappear, never move to a different snap behind the user.
+  // A wall 50 mm beyond the centerline clears the 24 mm roll, but a
+  // 140 mm roll would cross it. Reject the swap without moving anything.
   const boundary={planeSpace:{},polygon:[[-2,-1],[2,-1],[2,1],[-2,1]].map(([x,z])=>({x,y:0,z}))}
   const area={planeSpace:{},polygon:[[-4,-4],[4,-4],[4,4],[-4,4]].map(([x,z])=>({x,y:0,z}))}
+  let wallZ=-1.55
   Object.assign(frame,{detectedPlanes:new Set([boundary,area]),getPose:(key:object)=>key===area.planeSpace?pose(0,0,0):
-      {transform:{matrix:[1,0,0,0,0,0,1,0,0,-1,0,0,0,1,-1,1]}}})
+      {transform:{matrix:[1,0,0,0,0,0,1,0,0,-1,0,0,0,1,wallZ,1]}}})
+  tick()
+  expect(controls.root.dataset.step).toBe('tape')
+  const before=held.position.clone(), bands=held.children.map(c=>c.uuid)
+  expect(changeCameraTape(controls.root,measuredStock(140))).toBe(false)
+  tick()
+  expect(controls.root.dataset.step).toBe('tape')
+  expect(held.position.equals(before)).toBe(true)
+  expect(held.children.map(c=>c.uuid)).toEqual(bands)
+  // A wall through the current run must still withdraw the guide.
+  wallZ=-1
   tick()
   expect(controls.root.dataset.step).toBe('place')
   expect(gpu.mesh!.visible).toBe(false)
@@ -356,13 +378,13 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
     pointer('pointerup',220,466)
     tick(8)
     expect(gpu.mesh!.position.toArray()).toEqual([0,0,-1])
-    expect(controls.accept.disabled).toBe(!!visualBounds)
+    expect(controls.accept.disabled).toBe(false)
     expect(tools.ring.hidden).toBe(false)
     const poseBefore=gpu.mesh!.position.toArray()
     const replacement=measuredStock(32)
     expect(changeCameraTape(root,replacement)).toBe(!visualBounds)
     expect(gpu.mesh!.position.toArray()).toEqual(poseBefore)
-    expect(controls.accept.disabled).toBe(true)
+    expect(controls.accept.disabled).toBe(!visualBounds)
     tick(9)
     const p = new Vector3(-.25,.6,-1).project(view)
     const x=(1+p.x)*220, y=(1-p.y)*400
@@ -395,12 +417,137 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
     tap()
     tick(8)
     expect(root.dataset.fixed).toBe('false')
-    expect(controls.accept.disabled).toBe(!!visualBounds)
+    expect(controls.accept.disabled).toBe(false)
+    expect(controls.accept.textContent).toBe(visualBounds?'Pin preview':'Lock position')
+    vi.stubGlobal('XRRigidTransform',class {})
+    const anchor = {anchorSpace:{},delete:vi.fn()}
+    Object.assign(frame,{createAnchor:async()=>anchor,getPose:()=>floor})
+    tools.visibility.value='67'
+    tools.visibility.dispatchEvent(new Event('input'))
     tap()
     tick(2)
-    expect(root.dataset.step).toBe(visualBounds?'place':'tape')
-    expect(root.dataset.fixed).toBe(String(!visualBounds))
-    expect(changeCameraTape(root,replacement)).toBe(false)
+    expect(root.dataset.step).toBe(visualBounds?'view':'tape')
+    expect(root.dataset.fixed).toBe('true')
+    const yellow=measuredStock(24,{color:[207,220,4]})
+    expect(changeCameraTape(root,yellow)).toBe(!visualBounds)
+    await Promise.resolve()
+    expect(root.dataset.anchor).toBe('tracked')
+    if(visualBounds){
+      expect(root.dataset.evidence).toBeUndefined()
+      expect(controls.accept.hidden).toBe(true)
+      tap()
+      tick(2)
+      expect(root.dataset.step).toBe('view')
+      tools.edit.onclick!({} as PointerEvent)
+      tick(16)
+      expect(root.dataset.step).toBe('place')
+      expect(controls.accept.textContent).toBe('Pin preview')
+      return
+    }
+    expect(root.dataset.evidence).toBe('waiting')
+    tick()
+    expect(root.dataset.brief).toBe('true')
+    expect(tools.visibility.value).toBe('67')
+    expect(tools.distance.textContent).toBe('—')
+    expect(tools.verdict.textContent).toBe('Visual check only')
+    expect(controls.accept.textContent).toBe('Start taping')
+    const observe=vi.spyOn(XRTape.prototype,'observe')
+    try {
+      observe.mockReturnValueOnce({message:'Hold still with both tape edges in view.',evidence:'steady',offset:-.012})
+      tick()
+      expect(root.dataset.evidence).toBe('steady')
+      expect(tools.distance.textContent).toMatch(/^(12 mm|0[.,]47 in)$/)
+      expect(tools.verdict.textContent).toBe('Single-view estimate')
+      const held=gpu.mesh!
+      held.updateMatrixWorld()
+      const transform=held.matrixWorld.clone()
+      expect(changeCameraTape(root,replacement)).toBe(true)
+      expect(root.dataset.fixed).toBe('true')
+      expect(root.dataset.brief).toBe('true')
+      expect(root.dataset.anchor).toBe('tracked')
+      expect(anchor.delete).not.toHaveBeenCalled()
+      expect(controls.accept.disabled).toBe(false)
+      expect(tools.distance.textContent).toBe('—')
+      expect(root.dataset.evidence).toBe('waiting')
+      held.updateMatrixWorld()
+      expect(held.matrixWorld.equals(transform)).toBe(true)
+      observe.mockReturnValueOnce({message:'Hold still with both tape edges in view.',evidence:'multiview',offset:0})
+      tick()
+      expect(tools.distance.textContent).toMatch(/^Under /)
+      expect(tools.verdict.textContent).toBe('Multi-view estimate')
+      tick()
+      expect(tools.distance.textContent).toBe('—')
+      expect(root.dataset.evidence).toBe('visual')
+    } finally {observe.mockRestore()}
+    tap()
+    expect(root.dataset.brief).toBeUndefined()
+    const mesh=gpu.mesh!
+    mesh.updateMatrixWorld()
+    const start=mesh.matrixWorld.clone()
+    const cloud=mesh.children.find(o=>o.children.some(child=>child instanceof Points))!
+    expect(cloud.visible).toBe(true)
+    // A complete walk around the anchor. No new center hits are required,
+    // even while the camera is facing back toward the original viewpoint.
+    hasFloor=false
+    for(let i=0;i<=24;i++){
+      const angle=Math.PI*i/12
+      view.position.set(Math.sin(angle),1.6,Math.cos(angle)-1)
+      view.lookAt(0,0,-1)
+      view.updateMatrixWorld()
+      pointer('pointerdown',220,400)
+      pointer('pointermove',360,500)
+      pointer('pointerup',360,500)
+      tick()
+      expect(root.dataset.fixed).toBe('true')
+      expect(root.dataset.grab).toBeUndefined()
+      expect(mesh.visible&&cloud.visible).toBe(true)
+      expect(mesh.matrixWorld.equals(start)).toBe(true)
+    }
+    tap()
+    tick(2)
+    expect(root.dataset.step).toBe('check')
+    expect(changeCameraTape(root,yellow)).toBe(true)
+    tick()
+    mesh.updateMatrixWorld()
+    expect(mesh.matrixWorld.equals(start)).toBe(true)
+    expect(mesh.children).toContain(cloud)
+    expect(cloud.visible).toBe(true)
+    expect(tools.visibility.value).toBe('67')
+    expect(root.dataset.step).toBe('check')
+    expect(root.dataset.fixed).toBe('true')
+    expect(controls.accept.disabled).toBe(false)
+    expect(anchor.delete).not.toHaveBeenCalled()
+    tools.edit.onclick!({} as PointerEvent)
+    expect(anchor.delete).toHaveBeenCalledOnce()
+    hasFloor=true
+    tick(16)
+    expect(root.dataset.tray).toBe('false')
+    expect(root.dataset.step).toBe('place')
+    expect(root.dataset.fixed).toBe('false')
+    expect(tools.visibility.value).toBe('67')
+    expect(mesh.position.toArray()).toEqual([0,0,-1])
+    expect(controls.accept.disabled).toBe(false)
+    // An anchor from a previous lock must never attach after Edit.
+    const late={anchorSpace:{},delete:vi.fn()}
+    Object.assign(frame,{createAnchor:async()=>late})
+    tap()
+    tick()
+    tools.edit.onclick!({} as PointerEvent)
+    await Promise.resolve()
+    expect(late.delete).toHaveBeenCalledOnce()
+    expect(root.dataset.anchor).toBeUndefined()
+    tick(16)
+    expect(root.dataset.fixed).toBe('false')
+    Object.assign(frame,{createAnchor:undefined})
+    tap()
+    tick(2)
+    expect(root.dataset.anchor).toBe('local')
+    lost=true
+    tick()
+    expect(root.dataset.evidence).toBeUndefined()
+    expect(root.dataset.brief).toBeUndefined()
+    expect(root.dataset.fixed).toBe('false')
+    expect(mesh.visible).toBe(false)
   } finally {
     controller.abort()
     Object.setPrototypeOf(proto,original)

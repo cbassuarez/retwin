@@ -1,6 +1,7 @@
 // Exercise the real links and setup controls on a loopback production preview.
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
+import { openAdvancedTool } from './settings-navigation.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -82,10 +83,21 @@ async function journey(reducedMotion) {
   await turn(() => page.goForward(), '.page-0 .launch', './#start')
   await turn(click('button', 'Try an example'), '.page-2 .sp-model')
   await page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"] .rc-exit').click()
-  await turn(click('button', 'Send to phone'), '.page-1 .setup-roll')
-  await turn(click('button', 'Back'), '.page-2 .sp-model')
+  await page.evaluate(()=>{window.handoffModel=document.querySelector('.page-2 .sp-model')})
+  await click('button','Send to phone')()
+  const handoff=page.locator('dialog.phone-handoff[open]')
+  await handoff.locator('.phone-symbol svg').waitFor()
+  assert.equal(await page.locator('.setup .page-1, dialog.tape-gate[open]').count(),0)
+  const fingerprint=await handoff.locator('.phone-ref').innerText()
+  await page.waitForTimeout(150)
+  assert.equal(await handoff.locator('.phone-ref').innerText(),fingerprint)
+  assert.deepEqual(await page.evaluate(()=>window.transfers.splice(0)),[],'The single handoff screen does not replace the working scene')
+  if(reducedMotion==='reduce')assert.equal(await handoff.locator('.handoff-path').first().evaluate(el=>getComputedStyle(el).animationName),'none')
+  await handoff.getByRole('button',{name:'Close',exact:true}).click()
+  await handoff.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(()=>window.handoffModel===document.querySelector('.page-2 .sp-model')),true)
   await turn(click('button', 'Open workspace'), '.sp-work', './#work')
-  await turn(click('button', 'Open drawing'), '.desk .drawing')
+  await turn(() => openAdvancedTool(page, 'Floor plan'), '.desk .drawing')
   await turn(click('button', 'Back to twin'), '.sp-work')
   await page.close()
 }

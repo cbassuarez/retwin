@@ -32,6 +32,8 @@
 "Scan note · %@" = "Nota del escaneo · %@";
 "Plan details" = "Detalles del plano";
 "%ld lines   ·   %.2f × %.2f m" = "%ld líneas   ·   %.2f × %.2f m";
+"Open camera" = "Abrir cámara";
+"Settings" = "Ajustes";
 "Place in room" = "Colocar en la sala";
 "Depth and camera available" = "Sensor de profundidad y cámara disponibles";
 "Camera and motion available" = "Cámara y sensor de movimiento disponibles";
@@ -222,3 +224,14 @@
 "No clear position here. Scan more floor." = "No hay espacio libre aquí. Escanea más suelo.";
 "The wall reference changed. Choose another position." = "Cambió la referencia de la pared. Elige otra posición.";
 "Placement blocked. Move away from the obstacle." = "Colocación bloqueada. Aléjate del obstáculo.";
+
+/* Tape selection */
+"Change tape" = "Cambiar cinta";
+"Model" = "Modelo";
+"Width" = "Ancho";
+"Color" = "Color";
+"Original roll" = "Rollo original";
+"Use this roll" = "Usar este rollo";
+"Couldn’t change tape. Check tracking and try again." = "No se pudo cambiar la cinta. Comprueba el seguimiento y vuelve a intentarlo.";
+"This width needs more clear floor. Scan the edges or try a narrower roll." = "Este ancho necesita más espacio libre en el suelo. Escanea los bordes o prueba con un rollo más estrecho.";
+"This plan uses different rolls. Edit them in the workspace." = "Este plano utiliza varios rollos. Edítalos en el espacio de trabajo.";

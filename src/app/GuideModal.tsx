@@ -1,5 +1,6 @@
 import { t as tr } from '../i18n'
 import { guideText } from '../i18n/guidance'
+import { commands } from './aboutCommands'
 // Setup guide for the current profile: a modal dialog, so the view and the flow stay uncluttered.
 import { Close } from './icons'
 import type { Profile } from '../lib/profiles'
@@ -7,17 +8,17 @@ import { Button, Dialog } from './ui'
 
 export function GuideModal({ profile, floorOnly, floorGuide, onClose }: { profile: Profile; floorOnly?:boolean; floorGuide?:boolean; onClose: () => void }) {
   const steps = floorGuide ? [
-    'Choose Open camera or Use Retwin Field. Scan the floor. Drag the twin or turn it with two fingers. It snaps to the grid or a wall.',
-    'On a supported phone choose Place here. Follow the highlighted tape. Quick Look offers a manual preview only.',
-    'Look at the tape from another angle. Tracking and camera observations can share errors. Check important points independently.',
-    'Open Placement tools for manual measurements and printed tags.'
-  ] : floorOnly ? [
+    commands('Choose {tape}, then {camera} or {field}. Scan the floor. Drag the twin or turn it with two fingers. It snaps to the grid or a wall.', { tape:'Choose tape', camera:'Open camera', field:'Use Retwin Field' }),
+    commands('Tap {lock} and follow the highlighted tape. Tap the roll to change tape without moving the twin. Quick Look offers a manual preview only.', { lock:'Lock position' }),
+    tr('Look at the tape from another angle. Tracking and camera observations can share errors. Check important points independently.'),
+    commands('For manual measurements and printed tags, open {settings} → {advanced} → {placement}.', { settings:'Settings', advanced:'Advanced', placement:'Placement tools' }),
+  ] : (floorOnly ? [
     'Check the placement under Plan → Edit placement. Compare the origin and direction to the drawing.',
     'Keep at least four measured tags in view on the same level floor. If any move, scan the floor again.',
     'Step sideways slowly. Hold still at each angle to calibrate. Stop if the guides drift.',
     'Use independent marks spread across the layout, including the far end. Record the miss at each location.',
     'In Save, choose Return field report. Import that file on the computer to review the job.'
-  ] : profile.steps
+  ] : profile.steps).map(guideText)
   return (
     <Dialog labelledBy="guide-title" className="modal" onClose={onClose}>
       <div>
@@ -32,7 +33,7 @@ export function GuideModal({ profile, floorOnly, floorGuide, onClose }: { profil
             {steps.map((s, i) => (
               <li key={i} className="flex gap-2 text-[13px] leading-[19px]">
                 <span className="step-num">{i + 1}</span>
-                <span>{guideText(s)}</span>
+                <span>{s}</span>
               </li>
             ))}
           </ol>

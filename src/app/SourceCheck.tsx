@@ -5,6 +5,8 @@ import type { Vec3 } from '../lib/linalg'
 import { compareDimensions, letters, spans, usableTriangle, type SourceDimensions, type Triangle } from '../lib/sourceDimensions'
 import { limit, type SourceComparison } from '../lib/sourceReview'
 import { scaleCandidate, type SourceScale } from '../lib/sourceScale'
+import { drawing } from './sourceSectionPath'
+import { ExtraRecord } from './ExtraDistance'
 import { measure, metres, type Units } from '../lib/units'
 import '../styles/sourceCheck.css'
 
@@ -33,7 +35,7 @@ export function ScaleReceipt({ scale, units }: { scale: SourceScale; units: Unit
       </tr>)}</tbody>
     </table>
     <p>{t('Difference')} · A–C {dim(Math.abs(adjusted.deltas[1]!),units)} · B–C {dim(Math.abs(adjusted.deltas[2]!),units)}</p>
-    <p>{t('Check another length and the floor before taping.')}</p>
+    {!scale.extra && <p>{t('Check the model before taping.')}</p>}
   </div>
 }
 
@@ -63,7 +65,10 @@ export function SourceRecord({ scan, units, lines }: { scan: ScanMeta; units: Un
         </g>)}
       </svg>
     </div>}
-    {scale ? <ScaleReceipt scale={scale} units={units} /> : <>
+    {scale ? <>
+      <ScaleReceipt scale={scale} units={units} />
+      {open && scale.extra && <ExtraRecord units={units} scale={scale} extra={scale.extra} lines={paths} />}
+    </> : <>
     <dl className="source-gaps">
       {spans.map(([a,b],i) => <div key={i}>
         <dt>{letters[a]}–{letters[b]}</dt>
@@ -96,24 +101,6 @@ type Props = {
   onChange: (data: SourceDimensions, invalid: boolean) => void
 }
 
-function drawing(lines: Vec3[][]) {
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
-  for (const line of lines) for (const [x,,z] of line) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x)
-    z0 = Math.min(z0, z); z1 = Math.max(z1, z)
-  }
-  const scale = Math.min(280/(x1-x0), 154/(z1-z0))
-  const xy = ([x,z]: number[]) => [170 + (x-(x0+x1)/2)*scale, 106 + (z-(z0+z1)/2)*scale]
-  const path = lines.map(line => 'M' + line.map(([x,,z]) => xy([x,z]).join(',')).join('L')).join('')
-  // One small target per screen cell is enough, even for dense scan contours.
-  const targets = new Map<string, string>()
-  for (const line of lines) for (const [x,,z] of line) {
-    const [u,v] = xy([x,z])
-    targets.set(Math.round(u/6)+','+Math.round(v/6), 'M'+u+','+v+'h0')
-  }
-  return { path, xy, dots: [...targets.values()].join('') }
-}
-
 export function SourceCheck(props: Props) {
   // Defer drawing a dense contour until requested. Keep drafts on close.
   const [opened, setOpened] = useState(false)
@@ -128,8 +115,8 @@ function SectionInputs({ lines, units, data, cut, onChange, adjust, rejected }: 
   const [focus, highlight] = useState(0)
   const [raw, setRaw] = useState<(string | undefined)[]>([])
   const language = locale()
-  useEffect(() => { setRaw([]); select(undefined) }, [lines,language])
-  const { path, xy, dots } = useMemo(() => drawing(lines), [lines])
+  useEffect(() => { setRaw([]); select(undefined) }, [data.points,language])
+  const { path, xy, dots } = useMemo(() => drawing(lines, true), [lines])
   const { points, measured } = data
   const { lengths, deltas, status } = compareDimensions(data, limit)
   const factor = status === 'scale' ? scaleCandidate(data) : undefined

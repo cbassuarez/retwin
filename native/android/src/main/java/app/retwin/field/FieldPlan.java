@@ -13,8 +13,8 @@ import java.util.List;
 /** Retwin and ARCore both use right-handed coordinates and metres.
  * The exported XZ coordinates are already in the planner's selected frame. */
 final class FieldPlan {
-    final String name, text, planId, revision, jobId;
-    private String binding;
+    final String name, text, planId, revision, jobId, rollId;
+    private String binding, reportRevision;
     String reviewNote = "";
     final List<FloatBuffer> guides = new ArrayList<>();
     final List<FloatBuffer> lengths = new ArrayList<>();
@@ -29,8 +29,11 @@ final class FieldPlan {
     final double floor, centreX, centreZ, radius, stopLimitMm, left, right, top, bottom;
     TwoMarks marks;
 
-    FieldPlan(String text) throws JSONException {
+    FieldPlan(String text) throws JSONException { this(text, ""); }
+
+    private FieldPlan(String text, String rollId) throws JSONException {
         this.text = text;
+        this.rollId = rollId;
         JSONObject s = new JSONObject(text);
         JSONObject attributes = s.getJSONObject("attributes");
         JSONObject handoff = attributes.optJSONObject("handoff");
@@ -117,6 +120,9 @@ final class FieldPlan {
             throw new JSONException("Choose a new plan.");
         JSONArray lanes = new JSONArray(json);
         if (lanes.length() != guides.size()) throw new JSONException("Check the tape lines.");
+        String expected = lanes.getJSONObject(0).optString("reportRevision", rollId.isEmpty() ? revision : "");
+        if (!expected.matches("[a-f0-9]{16}") || (rollId.isEmpty() && !revision.equals(expected)))
+            throw new JSONException("Check the tape revision.");
         for (int i = 0; i < lanes.length(); i++) {
             JSONObject lane = lanes.getJSONObject(i);
             double width = lane.getDouble("width");
@@ -166,7 +172,19 @@ final class FieldPlan {
         JSONObject baseline = lanes.getJSONObject(0).optJSONObject("baseline");
         marks = TwoMarks.read(baseline, this);
         if (baseline != null) loadDiamonds(baseline.optJSONArray("spots"));
+        reportRevision = expected;
         binding = token;
+    }
+
+    /** Rebuild buffers off the GL thread. All coordinates must still match the
+     * original phone export, even when returning to the as-issued roll. */
+    FieldPlan withRoll(TapeOptions.Roll roll, String lanes) throws JSONException {
+        FieldPlan next = new FieldPlan(text, roll.id);
+        next.applyLanes(binding, lanes);
+        for (int i=0; i<next.widths.size(); i++) {
+            if (!roll.matches(next.widths.get(i), next.colors.get(i))) throw new JSONException("Check the roll.");
+        }
+        return next;
     }
 
     // Checkpoints are overlays only. They cannot add evidence or become tappable vertices.
@@ -208,7 +226,7 @@ final class FieldPlan {
         JSONObject h = row.getJSONObject("attributes").getJSONObject("handoff");
         return binding != null && "report".equals(h.getString("kind")) &&
             planId.equals(h.getString("planId")) && revision.equals(h.getString("revision")) &&
-            revision.equals(h.getString("reportRevision")) && jobId.equals(h.getString("jobId"));
+            reportRevision.equals(h.getString("reportRevision")) && jobId.equals(h.getString("jobId"));
     }
 
     private static double metric(JSONArray p, int i) throws JSONException {

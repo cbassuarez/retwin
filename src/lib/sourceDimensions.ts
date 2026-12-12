@@ -53,6 +53,13 @@ export function suggestTriangle(lines: Vec3[][]): Triangle | undefined {
   return result && usableTriangle(result) ? result : undefined
 }
 
+/** A visibility change can leave all three corners intact. A new section
+ * has a different frame even when its coordinates happen to coincide. */
+export function retainsCorners(section: Vec3[][] | undefined, original: Vec3[][] | undefined, visible: Vec3[][], points: Triangle) {
+  return !!section && section === original &&
+    points.every(([x,z]) => visible.some(line => line.some(([u,,v]) => x === u && z === v)))
+}
+
 export function validSourceDimensions(d: SourceDimensions) {
   return !!d && Array.isArray(d.points) && d.points.length === 3 &&
     d.points.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && Math.abs(n) < 1000)) &&

@@ -537,11 +537,31 @@ export async function requestPersistence() {
   }
 }
 
-export function setStock(d: SessionThing, st: TapeStock) {
+// The roll picker replaces one shared roll. Imported guides can spell out
+// that same stock ID or inherit it. Never overwrite a mixed set of guides.
+export function canReplaceLayoutStock(d:SessionThing) {
+  const prior = d.features.site.properties.tapeStockId
+  return !d.features.layout.properties.lines.some(l=>l.lane?.stockId && l.lane.stockId !== prior)
+}
+
+export function replaceLayoutStock(d:SessionThing, stock:TapeStock, options?:{preserveReference:boolean}) {
+  if (!canReplaceLayoutStock(d)) return
+  for (const line of d.features.layout.properties.lines) if (line.lane?.stockId) line.lane.stockId = stock.id
+  // In a locked field job the reference and printed tag positions already
+  // exist. Only the guide material changes.
+  if (options?.preserveReference) setGuideStock(d,stock)
+  else setStock(d,stock)
+}
+
+function setGuideStock(d:SessionThing, st:TapeStock) {
   const sp = d.features.site.properties
   sp.tapeStockId = st.id
   if (st.family === 'Measured') { sp.customStock = st; sp.measuredTapeWidth = st.width } else sp.measuredTapeWidth = undefined
   sp.tapeWidth = st.width
+}
+
+export function setStock(d: SessionThing, st: TapeStock) {
+  setGuideStock(d,st)
   const previousWidth = d.features.key.properties.scene.shapes[0]?.tapeWidth
   for (const sh of d.features.key.properties.scene.shapes) {
     sh.color = [...st.color]

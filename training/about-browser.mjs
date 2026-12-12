@@ -2,6 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { openAdvancedTool } from './settings-navigation.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -184,7 +185,7 @@ async function openDownloadedRoom(page) {
   await page.locator('.source-record summary').click()
   await page.locator('.source-record svg').waitFor()
   assert.match(await page.locator('.source-record').innerText(), /157.48 in/)
-  await page.getByRole('button', { name:'Open drawing' }).click()
+  await openAdvancedTool(page, 'Floor plan')
   await page.getByRole('button', { name:'Field sheet' }).click()
   await page.locator('.fs-page').first().waitFor()
   const headings = await page.locator('.fs-page header').allInnerTexts()

@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, EdgesGeometry, Float16BufferAttribute, Group, InterleavedBuffer,
-  InterleavedBufferAttribute, LineBasicMaterial, LineSegments, Matrix4, Mesh, Points,
+  InterleavedBufferAttribute, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, Points,
   ShaderMaterial, Vector3, type IUniform, type Raycaster,
 } from 'three'
 import { cameraPoints, isGaussian } from './cameraPoints'
@@ -174,6 +174,16 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
   // Small CAD files benefit from crisp cut-edge highlights. A scanned mesh's
   // millions of irregular edges would obliterate the interior and stall AR.
   const vertices = meshes.reduce((n,p)=>n+(p.geometry.index?.count ?? p.geometry.attributes.position.count),0)
+  // A compact solid paired with Gaussians also tells us which parts of the
+  // tape sit behind it. Write depth after blending the splats so the far
+  // tape can recede without filling any holes in the visible point layer.
+  const masks = source==='gaussian' && vertices<=30000 ? meshes.map(({geometry,matrix})=>{
+    const mask=attach(group,new Mesh(geometry,new MeshBasicMaterial({
+      colorWrite:false, depthWrite:true, transparent:true, side:DoubleSide, forceSinglePass:true,
+    })),matrix)
+    mask.renderOrder=-1
+    return mask
+  }) : []
   const contours:LineSegments<EdgesGeometry, LineBasicMaterial>[] = []
   if (vertices <= 30000) for (const {geometry,matrix} of meshes) {
     if (!geometry.attributes.position.count) continue
@@ -187,6 +197,7 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
     if (!styles.includes(value) || disposed) return
     selected = value
     for (const p of points) p.visible = visibility.value>0 && value==='splat'
+    for (const mask of masks) mask.visible=visibility.value>0 && value==='splat'
     for (const m of panels) {
       m.visible = visibility.value>0 && value!=='splat'
       m.material.uniforms.wire.value = value==='wireframe'
@@ -232,7 +243,8 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
   }
   style(selected)
   opacity(1)
-  return {group,source,styles,style,opacity,hit,dispose() {
+  return {group,source,styles,style,opacity,hit,hasMask:masks.length>0,
+    get occlusion(){return selected==='splat'?visibility.value:0},dispose() {
     if (disposed) return
     disposed = true
     group.removeFromParent()
@@ -240,6 +252,7 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
       obj.geometry.dispose()
       obj.material.dispose()
     }
+    for (const mask of masks) mask.material.dispose()
     group.clear()
   }}
 }

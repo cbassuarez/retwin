@@ -131,6 +131,66 @@ export default {
     "Comprueba otra longitud y el piso antes de pegar la cinta adhesiva.",
     "Confira outra medida e o piso antes de aplicar a fita adesiva."
   ],
+  "Check another distance": ["Weitere Strecke prüfen", "Vérifier une autre distance", "別の区間の距離を確認", "Comprobar otra distancia", "Conferir outra distância"],
+  "Measure straight from {start} to {end} in the original room, {height} above the floor. Choose a clear path and enter your reading before you compare.": [
+    "Messen Sie im ursprünglichen Raum {height} über dem Boden in gerader Linie von {start} bis {end}. Wählen Sie eine Strecke ohne Hindernisse und geben Sie den Messwert vor dem Vergleich ein.",
+    "Dans la pièce d’origine, mesurez en ligne droite de {start} à {end}, à {height} au-dessus du sol. Choisissez un trajet sans obstacle et saisissez votre mesure avant de comparer.",
+    "元の部屋で、床から {height} の高さで {start} から {end} までの直線距離を測ってください。途中に障害物のない区間を選び、比較する前に実測値を入力してください。",
+    "En la sala original, mide en línea recta de {start} a {end}, a {height} del piso. Elige un tramo sin obstáculos e ingresa tu medida antes de comparar.",
+    "No ambiente original, meça em linha reta de {start} até {end}, a {height} do piso. Escolha um trecho sem obstáculos e insira a medida antes de comparar."
+  ],
+  "Point {point} is also on the original triangle.": [
+    "Punkt {point} liegt auch auf dem ursprünglichen Dreieck.",
+    "Le point {point} se trouve aussi sur le triangle d’origine.",
+    "点 {point} は元の三角形上にもあります。",
+    "El punto {point} también está en el triángulo original.",
+    "O ponto {point} também faz parte do triângulo original."
+  ],
+  "Try another pair": ["Anderes Punktpaar wählen", "Essayer une autre paire de points", "別の組み合わせを試す", "Probar otro par de puntos", "Testar outro par de pontos"],
+  "Compare distance": ["Strecke vergleichen", "Comparer la distance", "距離を比較", "Comparar distancia", "Comparar distância"],
+  "This reading is saved with the plan. It never changes the scale.": [
+    "Dieser Messwert wird mit dem Plan gespeichert. Er ändert den Maßstab nicht.",
+    "Cette mesure est enregistrée avec le plan. Elle ne modifie jamais l’échelle.",
+    "この実測値はプランと一緒に保存されます。この値で縮尺が変わることはありません。",
+    "Esta medida se guarda con el plano. Nunca modifica la escala.",
+    "Esta medida é salva com a planta. Ela nunca altera a escala."
+  ],
+  "The adjusted distance differs by {distance}. Check the corners and units. If they match, rescan this area.": [
+    "Die angepasste Strecke weicht um {distance} ab. Prüfen Sie die Ecken und Einheiten. Wenn beides stimmt, scannen Sie diesen Bereich erneut.",
+    "Après ajustement, l’écart est de {distance}. Vérifiez les angles et les unités. S’ils correspondent, scannez à nouveau cette zone.",
+    "調整後の距離と実測値に {distance} の差があります。コーナーと単位を確認してください。どちらも合っていれば、この範囲を再スキャンしてください。",
+    "La distancia ajustada difiere en {distance} de tu medida. Verifica las esquinas y las unidades. Si coinciden, vuelve a escanear esta zona.",
+    "A distância ajustada difere em {distance} da sua medida. Confira os cantos e as unidades. Se estiverem corretos, digitalize esta área novamente."
+  ],
+  "This distance agrees within {limit}. The rest of the model and its placement still need a check.": [
+    "Die Abweichung beträgt bei dieser Strecke höchstens {limit}. Prüfen Sie noch den Rest des Modells und seine Platzierung.",
+    "Pour cette distance, l’écart ne dépasse pas {limit}. Vérifiez aussi le reste du modèle et son positionnement.",
+    "この区間では実測値との差が {limit} 以内です。モデルのほかの部分と配置も確認してください。",
+    "La diferencia en esta distancia no supera {limit}. Aún falta comprobar el resto del modelo y su colocación.",
+    "A diferença nessa distância não passa de {limit}. Ainda falta conferir o restante do modelo e seu posicionamento."
+  ],
+  "No other distinct corners are available here. Check another distance in the room before taping.": [
+    "Hier sind keine weiteren Ecken eindeutig erkennbar. Prüfen Sie vor dem Abkleben eine andere Strecke im Raum.",
+    "Aucun autre angle ne se distingue ici. Vérifiez une autre distance dans la pièce avant de poser le ruban adhésif.",
+    "ここではほかのコーナーを識別できません。テープを貼る前に、部屋の別の区間の距離を確認してください。",
+    "Aquí no se distinguen otras esquinas. Comprueba otra distancia en la sala antes de pegar la cinta adhesiva.",
+    "Não há outros cantos bem definidos aqui. Confira outra distância no ambiente antes de aplicar a fita adesiva."
+  ],
+  "These points are outside the current outline. The reading refers to the original adjusted section.": [
+    "Diese Punkte liegen außerhalb des aktuellen Umrisses. Der Messwert bezieht sich auf den ursprünglichen Schnitt nach der Maßstabsanpassung.",
+    "Ces points sont en dehors du contour actuel. La mesure se rapporte à la coupe d’origine après ajustement de l’échelle.",
+    "これらの点は現在の輪郭の外にあります。実測値は縮尺を調整したときの元の断面に対応しています。",
+    "Estos puntos quedan fuera del contorno actual. La medida corresponde a la sección original tras ajustar la escala.",
+    "Esses pontos ficam fora do contorno atual. A medida corresponde à seção original após o ajuste de escala."
+  ],
+  "Record again": ["Messwert neu erfassen", "Saisir à nouveau la mesure", "実測値を再入力", "Volver a registrar la medida", "Registrar a medida novamente"],
+  "Check the model before taping.": [
+    "Prüfen Sie vor dem Abkleben das Modell.",
+    "Vérifiez le modèle avant de poser le ruban adhésif.",
+    "テープを貼る前にモデルを確認してください。",
+    "Comprueba el modelo antes de pegar la cinta adhesiva.",
+    "Confira o modelo antes de aplicar a fita adesiva."
+  ],
   "File": ["Datei", "Fichier", "ファイル", "Archivo", "Arquivo"],
   "Adjusted": ["Angepasst", "Ajusté", "調整後", "Ajustado", "Ajustado"],
   "Aligning again will remove the A–B scale correction and the current outline. Continue?": [

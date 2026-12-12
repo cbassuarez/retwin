@@ -10,11 +10,14 @@ import { PlanView } from './PlanView'
 
 const ScanPreview = lazy(() => import('./ScanPreview').then(m => ({ default: m.ScanPreview })))
 
-export function Drawing({ session, scan, compact, focus, onFocus, excluded, station }: {
+export function Drawing({ session, scan, compact, focus, onFocus, excluded, station, orbit: controlled, setOrbit: onOrbit }: {
+  orbit?: boolean; setOrbit?:(value:boolean)=>void
   session: SessionThing; scan?: LiveScan; compact?: boolean; focus: number; onFocus: (i: number, fraction?: number) => void
   excluded?: number[]; station?: number
 }) {
-  const [orbit, setOrbit] = useState(!!compact)
+  const [local, setLocal] = useState(false)
+  const orbit = controlled ?? local
+  const setOrbit = onOrbit ?? setLocal
   const f = session.features
   const site = f.site.properties
   const stock = stockById(site.tapeStockId, site.customStock)

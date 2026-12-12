@@ -32,6 +32,8 @@
 "Scan note · %@" = "スキャンメモ · %@";
 "Plan details" = "図面の詳細";
 "%ld lines   ·   %.2f × %.2f m" = "線 %ld 本   ·   %.2f × %.2f m";
+"Open camera" = "カメラを開く";
+"Settings" = "設定";
 "Place in room" = "室内に配置";
 "Depth and camera available" = "深度センサーとカメラを利用可能";
 "Camera and motion available" = "カメラとモーションセンサーを利用可能";
@@ -222,3 +224,14 @@
 "No clear position here. Scan more floor." = "ここには空きがありません。床をもっと広くスキャンしてください。";
 "The wall reference changed. Choose another position." = "壁の基準が変わりました。別の位置を選んでください。";
 "Placement blocked. Move away from the obstacle." = "配置できません。障害物から離れてください。";
+
+/* Tape selection */
+"Change tape" = "テープを変更";
+"Model" = "モデル";
+"Width" = "幅";
+"Color" = "色";
+"Original roll" = "元のロール";
+"Use this roll" = "このロールを使用";
+"Couldn’t change tape. Check tracking and try again." = "テープを変更できませんでした。トラッキングを確認してもう一度お試しください。";
+"This width needs more clear floor. Scan the edges or try a narrower roll." = "この幅にはより広い床面が必要です。端をスキャンするか、幅の狭いテープを選んでください。";
+"This plan uses different rolls. Edit them in the workspace." = "この図面では複数のロールを使用しています。ワークスペースで編集してください。";

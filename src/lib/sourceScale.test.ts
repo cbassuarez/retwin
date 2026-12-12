@@ -13,7 +13,7 @@ import { scaleSection } from './scaleSection'
 import { newSession, parseSession, type ScanMeta } from './session'
 import { compareDimensions, type Landmark, type SourceDimensions } from './sourceDimensions'
 import { limit } from './sourceReview'
-import { scaleCandidate, scaleNotice, validSourceScale, type SourceScale } from './sourceScale'
+import { scaleCandidate, scaleDisagreement, scaleNotice, spanResult, validSourceScale, type SourceScale } from './sourceScale'
 import { phonePlan, planRevision } from './transfer'
 
 function triangle(factor: number, acError = 0, bcError = 0): SourceDimensions {
@@ -93,6 +93,62 @@ runInNewContext(readFileSync('native/shared/generated/registration.js', 'utf8'),
 const native = host.RetwinRegistration
 
 describe('corrected scan handoff', () => {
+  it.each([0, limit, -limit, limit + .00001, -.03])('retains a withheld reading with signed error %f without refitting', async error => {
+    const s = adjustedRoom()
+    const original = planRevision(s)
+    const scan = s.features.twin.properties.scans[0]
+    const scale = scan.sourceScale!
+    const { factor, after } = scale
+    const [[x,,z],[u,,v]] = s.features.layout.properties.lines[0].pts
+    const distance = Math.hypot(x-u,z-v)
+    const extra = { points: [[x,z],[u,v]] as [Landmark, Landmark], measured: distance - error }
+    scale.extra = extra
+    const conflict = Math.abs(error) > limit
+    expect(spanResult(extra).difference).toBeCloseTo(error,10)
+    expect(spanResult(extra).disagrees).toBe(conflict)
+    if (conflict) {
+      // A generic warning must not conceal a known disagreement.
+      expect(planSafetyIssue(s)).toMatch(/scan/i)
+      scan.reviewNote = scaleDisagreement
+    }
+    expect(validSourceScale(scale)).toBe(true)
+    expect(planRevision(s)).not.toBe(original)
+    const text = await phonePlan(s).text()
+    const plan = parseSession(text)
+    const [lane] = JSON.parse(native.nativeLanes(text))
+    expect(lane.reviewNote).toBe(conflict ? scaleDisagreement : scaleNotice)
+    expect(checkResult(plan)).toMatchObject({ count:0, pass:false, fail:false })
+    const observation = { platform:'ios', method:'manual', count:0, angle:.2, x:3, z:2, floorY:-1.3, marks:[] }
+    const report = parseSession(native.nativeReport(text, JSON.stringify(observation), native.planBinding(text)))
+    expect(report.features.twin.properties.scans[0].sourceScale).toEqual({ ...scale, factor, after, extra })
+    expect(report.features.layout.properties.lines).toEqual(s.features.layout.properties.lines)
+    expect(checkResult(report)).toMatchObject({ count:0, pass:false })
+    // Changing only the reading invalidates the original handoff.
+    plan.features.twin.properties.scans[0].sourceScale!.extra!.measured += .000001
+    expect(native.validPlan(JSON.stringify(plan))).toBe(false)
+  })
+
+  it('rejects a reused calibration distance, impossible readings and a hidden conflict on import', async () => {
+    const plan = parseSession(await phonePlan(adjustedRoom()).text())
+    const scan = plan.features.twin.properties.scans[0]
+    const scale = scan.sourceScale!
+    const [a,b] = scale.after
+    for (const extra of [null, {}, { points:[a,b], measured:4 },
+      { points:[[1,1],[a[0]+.001,a[1]]], measured:1 },
+      { points:[[1,1],[1.1,1]], measured:.1 }, { points:[[1,1],a], measured:0 },
+      { points:[[1,1],a], measured:1000 }, { points:[[1,1],a], measured:'1' }]) {
+      expect(validSourceScale({ ...scale, extra } as SourceScale)).toBe(false)
+    }
+    scale.extra = { points:[[1,1],a], measured:1 }
+    for (const hidden of [scaleNotice,'The original floor or edges need a separate check. Preview only.']) {
+      scan.reviewNote = hidden
+      plan.attributes.handoff!.revision = planRevision(plan)
+      const text = JSON.stringify(plan)
+      expect(() => parseSession(text)).toThrow()
+      expect(native.validPlan(text)).toBe(false)
+    }
+  })
+
   it.each(['ios', 'android'])('keeps the correction and warning through %s without grading the result', async platform => {
     const s = adjustedRoom()
     expect(planSafetyIssue(s)).toBeUndefined()

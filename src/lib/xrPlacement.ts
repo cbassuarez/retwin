@@ -1,6 +1,7 @@
-import { t as tr } from '../i18n'
+import { t as tr, displayMeasure } from '../i18n'
+import { measure, regionalUnits, type Units } from './units'
 /// <reference types="webxr" />
-import { ArrowHelper, Group, Matrix4, Mesh, Vector3, type Scene,type WebGLRenderer } from 'three'
+import { ArrowHelper, GreaterDepth, Group, Matrix4, Mesh, Vector3, type Scene,type WebGLRenderer } from 'three'
 import { snapToRoom, fitsRoom, type Point, type Pose } from './gridSnap'
 import { XRRoom } from './xrRoom'
 import { XRGrid } from './xrGrid'
@@ -11,7 +12,7 @@ import { cameraFootprint, registerCameraTape, withCameraStock } from './cameraSt
 import { cameraTwin } from './cameraTwin'
 import { CameraInteraction, type CameraTools, type ViewFrame } from './cameraInteraction'
 import type { ScanMeta } from './session'
-import { XRTape } from './xrTape'
+import { XRTape, type Check } from './xrTape'
 
 type Node = {x:number;y:number}
 type Tracked = {center:Hit;yaw:number}
@@ -44,6 +45,9 @@ export function rigidGesture(start:Tracked,a:Vector3[],b:Vector3[]):Tracked{
 export class Walk {
   proposal?:Tracked
   private active='place'
+  private units:Units
+  private brief=false
+  private readingKey=''
   private run=0
   private pointers=new Map<number,Node>()
   private matrix?:{projection:Matrix4;world:Matrix4}
@@ -111,17 +115,24 @@ export class Walk {
   private events=new AbortController()
   constructor(private plan:RoomGuide,private root:HTMLElement,private ui:SpatialOverlay,private mesh:Group, private hint:HTMLElement,
     private accept:HTMLButtonElement,session:XRSession|undefined,renderer:WebGLRenderer,scene:Scene){
+    this.units=root.dataset.units==='mm'||root.dataset.units==='in'?root.dataset.units:regionalUnits()
     this.paths=ui.visualBounds?[ui.visualBounds]:cameraFootprint(plan)
     // Only this walk owns the replaceable list of bands. Caller, session and
     // baseline remain immutable. Every change keeps the same center and yaw.
     this.plan={...plan}
     registerCameraTape(root,stock=>{
-      if(this.active!=='place'||this.input?.dragging||this.dropped||this.rejected||ui.visualBounds||
+      const locked=this.active==='tape'||this.active==='check'
+      if((!locked&&this.active!=='place')||this.input?.dragging||this.dropped||this.rejected||ui.visualBounds||
         !this.room.valid||(!this.inTray&&(!this.proposal||!this.mesh.visible)))return false
       const next=withCameraStock(this.plan,stock)
       if(!next)return false
       const paths=cameraFootprint(next)
-      if(!this.inTray&&this.proposal){
+      if(locked){
+        // The tracked anchor can differ slightly from the original proposal.
+        // Test the wider band here, without asking the solver to move the twin.
+        const {x,z}=mesh.position
+        if(!fitsRoom({x,z,yaw:mesh.rotation.y},paths,this.room.walls,this.room.floors))return false
+      }else if(!this.inTray&&this.proposal){
         const pose={x:this.proposal.center.x,z:this.proposal.center.z,yaw:this.proposal.yaw}
         if(!this.basis||!fitsRoom(pose,paths,this.room.walls,this.room.floors))return false
         const winner=snapToRoom({target:pose,paths,grid:this.basis,walls:this.room.walls,floors:this.room.floors,previous:this.lastSnap})
@@ -136,10 +147,16 @@ export class Walk {
       this.plan.runs=next.runs
       this.styleTape()
       this.paths=paths
-      this.tape?.clear()
-      this.seenAt=-Infinity
-      this.accept.disabled=true
-      this.snapAt=performance.now()
+      if(locked){
+        // Keep the run, observation mode and lock. Offsets sampled against the
+        // previous band cannot be applied to the replacement.
+        this.select(this.run)
+      }else{
+        this.tape?.clear()
+        this.seenAt=-Infinity
+        this.accept.disabled=true
+        this.snapAt=performance.now()
+      }
       root.dispatchEvent(new Event('retwin-tape'))
       return true
     },this.events.signal)
@@ -207,18 +224,36 @@ export class Walk {
       }
     }
   }
+  private layerTape(child:Mesh, order:number){
+    if(Array.isArray(child.material))return
+    const face=child.material
+    face.depthTest=this.twin.hasMask
+    face.depthWrite=false
+    child.renderOrder=order
+    if(!this.twin.hasMask||child.children.length)return
+    // Keep a faint outline at occluded pixels. The unobstructed tape stays
+    // full strength and the entire run returns as the twin fades away.
+    const ghost=face.clone()
+    ghost.depthFunc=GreaterDepth
+    const behind=new Mesh(child.geometry,ghost)
+    behind.renderOrder=order
+    behind.onBeforeRender=()=>{ghost.opacity=face.opacity*(1-.78*this.twin.occlusion)}
+    child.add(behind)
+  }
   private styleTape(){
     for(const child of this.mesh.children)if(child instanceof Mesh){
       child.visible=true
       child.material.transparent=true
-      child.material.opacity=.98
-      child.material.depthTest=false
-      child.material.depthWrite=false
-      child.renderOrder=4
+      child.material.opacity=this.active==='place'?.98:.15
+      this.layerTape(child,4)
     }
   }
   reset(keepRoom=false){
     this.input?.reset()
+    this.brief=false
+    this.readingKey=''
+    delete this.root.dataset.brief
+    delete this.root.dataset.evidence
     this.ready=this.dropped=this.rejected=false
     this.saved=undefined
     this.inTray=!!this.input&&this.twin.source!=='empty'
@@ -359,7 +394,7 @@ export class Walk {
       this.ui.tools.visibility.disabled=!!this.input?.dragging
       this.ui.tools.isolate.disabled=!!this.input?.dragging
     }
-    if(this.input)this.action(tray?tr('Preview on grid'):this.ui.visualBounds?tr('Preview only'):tr('Lock position'))
+    if(this.input)this.action(tray?tr('Preview on grid'):this.ui.visualBounds?tr('Pin preview'):tr('Lock position'))
     if(tray&&valid&&!this.rejected){
       this.accept.hidden=false
       this.mesh.visible=false
@@ -400,8 +435,8 @@ export class Walk {
        Math.hypot(p.x-center.x,p.z-center.z)<(floors.length?1.25:.45))this.seenAt=time
     const supported=this.simulated||time-this.seenAt<500
     this.grid.visible=supported||floors.length>0
-    this.accept.hidden=!!this.ui.visualBounds
-    this.accept.disabled=!!this.ui.visualBounds||!!this.input?.dragging||this.pointers.size>0||!supported||time-this.snapAt<125
+    this.accept.hidden=false
+    this.accept.disabled=!!this.input?.dragging||this.pointers.size>0||!supported||time-this.snapAt<125
     if(!supported){
       this.message(tr("Aim near the center of the twin to confirm the floor."))
       return
@@ -421,6 +456,8 @@ export class Walk {
   }
   private select(i:number){
     this.tape?.clear()
+    this.readingKey=''
+    this.reading()
     this.run=Math.min(this.plan.runs.length-1,Math.max(0,i))
     disposeRoom(this.path);this.path.clear()
     const single=roomMesh({...this.plan,runs:[this.plan.runs[this.run]]},false)
@@ -430,40 +467,108 @@ export class Walk {
     back.hidden=next.hidden=this.plan.runs.length===1
     back.disabled=this.run===0
     next.disabled=this.run===this.plan.runs.length-1
-    this.hint.textContent=this.active==='tape'?tr("Follow the highlighted tape. Check a corner before continuing."):tr("Aim at the tape from two angles.")
+    if(this.ui.tools){
+      this.ui.tools.count.textContent=this.plan.runs.length===1?'':tr('Run {current} of {total}',{current:this.run+1,total:this.plan.runs.length})
+      this.message(this.simulated?'':
+        this.active==='tape'?tr('Tape the highlighted line. Keep the phone still.'):tr('Aim at a straight section of tape to see the offset here.'))
+    }else this.message(this.active==='tape'?tr("Follow the highlighted tape. Check a corner before continuing."):tr("Aim at the tape from two angles."))
     for(const child of single.children)if(child instanceof Mesh){
       child.material.transparent=true;child.material.opacity=this.active==='tape'?.94:.18
-      child.material.depthTest=false
-      child.renderOrder=5
+      this.layerTape(child,5)
     }
+  }
+  private reading(check?:Check){
+    const tools=this.ui.tools
+    if(!tools)return
+    const {offset,evidence}=check??{}
+    const amount=offset==null?NaN:Math.abs(offset)
+    const hasReading=!!evidence&&Number.isFinite(amount)
+    const visual=this.simulated||check?.visualOnly===true
+    const mode=hasReading?evidence:visual?'visual':'waiting'
+    const key=mode+':'+amount
+    if(key===this.readingKey)return
+    this.readingKey=key
+    this.root.dataset.evidence=mode
+    // No fractional millimeters or exact zero. Display an unsigned local
+    // distance. The world-space arrow supplies its actual direction.
+    const limit=this.units==='in' ? .00127 : .001
+    const distance=displayMeasure(measure(Math.max(amount,limit),this.units,this.units==='in'?2:0))
+    tools.distance.textContent=hasReading?(amount<limit?tr('Under {distance}',{distance}):distance):'—'
+    tools.verdict.textContent=hasReading?(evidence==='steady'?tr('Single-view estimate'):tr('Multi-view estimate')):
+      visual?tr('Visual check only'):tr('No reading yet')
+  }
+  edit(){
+    if(this.active==='place'||!this.proposal||!this.input)return
+    this.input.edit()
+    this.tape?.clear()
+    this.readingKey=''
+    this.brief=false
+    delete this.root.dataset.brief
+    delete this.root.dataset.evidence
+    this.root.dataset.fixed='false'
+    this.root.dataset.step=this.active='place'
+    this.target=this.proposal
+    this.inTray=this.dropped=this.rejected=false
+    this.saved=undefined
+    this.seenAt=-Infinity
+    this.snapAt=performance.now()
+    this.accept.disabled=true
+    this.accept.hidden=false
+    this.action(this.ui.visualBounds?tr('Pin preview'):tr('Lock position'))
+    this.path.visible=this.indicator.visible=false
+    this.ui.back.hidden=this.ui.next.hidden=true
+    this.styleTape()
+    this.root.focus?.({preventScroll:true})
   }
   locked(){
     this.grid.visible=false
     this.pointers.clear()
-    this.ui.turn.hidden=this.ui.isolate.hidden=true
-    if(this.input){
-      this.input.lock()
-      if(this.ui.tools)this.ui.tools.status.textContent=this.simulated?tr("Simulated tape"):tr("Position locked")
-    }else this.twin.group.visible=false
+    this.ui.turn.hidden=true
+    this.ui.isolate.hidden=this.twin.source==='empty'
+    this.input?.lock()
+    if(this.ui.visualBounds){
+      // A visual pin has no tape, observations, grade or persistence.
+      this.root.dataset.step=this.active='view'
+      if(this.ui.tools)this.ui.tools.status.textContent=tr('Preview only')
+      this.accept.hidden=this.accept.disabled=true
+      this.message(tr('Move around the twin. Edit placement to move it again.'))
+      this.ui.tools?.edit.focus?.({preventScroll:true})
+      return
+    }
+    if(this.ui.tools){
+      this.root.dataset.brief='true'
+      this.brief=true
+      this.ui.tools.status.textContent=tr('Locked')
+    }
     this.active='tape';this.root.dataset.step=this.active
     for(const child of this.mesh.children)if(child instanceof Mesh)child.material.opacity=.15
     this.select(0)
-    this.accept.disabled=false;this.accept.textContent=tr("Check tape")
+    this.accept.disabled=false
+    this.action(this.brief?tr('Start taping'):tr('Check tape'))
     if(!this.reduce&&!this.simulated)navigator.vibrate?.(15)
   }
   advance(){
-    if(this.active==='place')return
+    if(this.active==='place'||this.active==='view')return
+    if(this.brief){
+      this.brief=false
+      delete this.root.dataset.brief
+      this.action(tr('Check tape'))
+      return
+    }
     this.active=this.active==='tape'?'check':'tape'
     this.root.dataset.step=this.active
     this.accept.textContent=this.active==='tape'?tr("Check tape"):tr("Back to tape")
     this.select(this.run)
   }
   check(frame:XRFrame,pose:XRViewerPose){
-    if(this.active!=='check'||!this.tape)return
+    if(!this.tape||this.active==='place'||(!this.input&&this.active!=='check'))return
     this.mesh.updateMatrixWorld(true)
     this.indicator.visible=false
-    const {message,point,correction}=this.tape.observe(frame,pose,this.mesh,this.run)
-    this.hint.textContent=tr(message)
+    const check=this.tape.observe(frame,pose,this.mesh,this.run)
+    const {message,point,correction}=check
+    this.reading(check)
+    this.message(this.active==='tape'&&!check.evidence&&!check.visualOnly?
+      tr('Tape the highlighted line. Keep the phone still.'):tr(message))
     if(point&&correction&&correction.length()>.001){
       const length=correction.length()
       this.indicator.position.copy(point);this.indicator.position.y+=.008
@@ -474,6 +579,7 @@ export class Walk {
   }
   dispose(){
     this.events.abort()
+    if(this.ui.tools)this.ui.tools.edit.onclick=null
     this.ui.turn.onclick=this.ui.back.onclick=this.ui.next.onclick=this.ui.isolate.onclick=null
     this.grid.removeFromParent();this.grid.dispose();disposeRoom(this.grid)
     this.input?.dispose();this.twin.dispose()

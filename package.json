@@ -22,6 +22,7 @@
     "test:intent": "node training/intent-browser.mjs",
     "test:about": "node training/about-browser.mjs",
     "test:reading": "node training/reading-browser.mjs",
+    "test:seo": "node --test training/seo.test.mjs",
     "build:registration": "node native/shared/build.mjs"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "fflate": "^0.8.2",
     "framer-motion": "^12.39.0",
+    "jose": "^6.3.1",
     "js-aruco2": "^2.0.0",
     "lucide-react": "1.17.0",
     "qrcode-generator": "2.0.4",

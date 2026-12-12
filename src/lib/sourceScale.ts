@@ -1,5 +1,8 @@
-import { compareDimensions, validSourceDimensions, type SourceDimensions, type Triangle } from './sourceDimensions'
+import { compareDimensions, validSourceDimensions, type Landmark, type SourceDimensions, type Triangle } from './sourceDimensions'
 import { limit } from './sourceReview'
+
+/** Direct measurement on the frozen, adjusted section. Never a scale input. */
+export type ExtraSpan = { points: [Landmark, Landmark]; measured: number }
 
 /** The scale always comes from A–B alone. Keep the uncorrected triangle
  * and actual recut vertices so residuals can be recomputed on receipt. */
@@ -8,9 +11,40 @@ export type SourceScale = {
   before: SourceDimensions
   after: Triangle
   cut: number
+  extra?: ExtraSpan
 }
 
 export const scaleNotice = 'Scale adjusted from A–B. Preview only.'
+export const scaleDisagreement = 'Source measurements disagree. Preview only.'
+
+const separation = ([x,z]: Landmark, [u,v]: Landmark) => Math.hypot(x-u, z-v)
+
+export function spanResult({ points: [start, end], measured }: ExtraSpan) {
+  const adjusted = separation(start, end)
+  const difference = adjusted - measured
+  return { adjusted, difference, disagrees: Math.abs(difference) > limit + 1e-10 }
+}
+
+function validExtra({ after, extra }: SourceScale) {
+  if (extra === undefined) return true
+  if (!extra || !Array.isArray(extra.points) || extra.points.length !== 2 ||
+      !extra.points.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && Math.abs(n) < 1000)) ||
+      !Number.isFinite(extra.measured) || extra.measured <= 0 || extra.measured >= 1000) return false
+  // D must be a different spot. A four-corner room can reuse one original
+  // corner as the far end, in which case its coordinates must be identical.
+  const [d, end] = extra.points
+  return separation(d, end) >= .4 && after.every(p => separation(p,d) >= .1) &&
+    after.every(p => separation(p,end) === 0 || separation(p,end) >= .1)
+}
+
+export function scaleConflict(scale: SourceScale) {
+  return !!scale.extra && spanResult(scale.extra).disagrees
+}
+
+export function validScaleNote(scale: SourceScale, note?: string) {
+  return scaleConflict(scale) ? note === scaleDisagreement :
+    note === scaleNotice || note === 'The original floor or edges need a separate check. Preview only.'
+}
 
 export function scaleCandidate(data: SourceDimensions): number | undefined {
   if (!validSourceDimensions(data)) return
@@ -33,7 +67,7 @@ export function validSourceScale(value: SourceScale) {
   const expected = scaleCandidate(before)
   if (expected == null || Math.abs(expected-factor) > 1e-10) return false
   const recut: SourceDimensions = { points: after, measured: before.measured }
-  if (!validSourceDimensions(recut)) return false
+  if (!validSourceDimensions(recut) || !validExtra(value)) return false
   // The same 0.5 mm tolerance used by floorContours when joining vertices.
   // Check the actual recut spans again, including any rounding or taper.
   return after.every(([x,z],i) => Math.hypot(x-factor*before.points[i][0], z-factor*before.points[i][1]) <= .0005) &&

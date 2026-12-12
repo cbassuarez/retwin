@@ -116,7 +116,7 @@ export function CheckPanel({ ctx, captured, onRetake }: { ctx: AppCtx; captured:
           <Readout label={msg("Green checks in tolerance")} value={green ? msg('{count} of {total}',{count:greenOk,total:green}) : '—'} />
         </div>
         <div className="mt-3">
-          {pass ? <Badge tone="ok">{msg("Sampled points passed")}</Badge> : fail ? <Badge tone="bad">{msg("Field checks failed")}</Badge> : <Badge tone="neutral">{msg('{points} distinct points',{points})} · {coverageHint ? coverageHintText(coverageHint,msg) : (needsGreen ? greenHint : msg("5 required"))}</Badge>}
+          {pass ? <Badge tone={sourceNote ? 'neutral' : 'ok'}>{msg("Sampled points passed")}</Badge> : fail ? <Badge tone="bad">{msg("Field checks failed")}</Badge> : <Badge tone="neutral">{msg('{points} distinct points',{points})} · {coverageHint ? coverageHintText(coverageHint,msg) : (needsGreen ? greenHint : msg("5 required"))}</Badge>}
           <p className="hint mt-2">{msg('At least 90% of locations must stay inside the original predictions. A repeat cannot erase a miss. Every miss must meet the original limit, current limit and {limit}. Check each guide, both ends and five floor locations when there is a floor.',{limit:displayMeasure(measure(INCH / 4, units))})}</p>
           {count < checks.entries.length && <p className="hint mt-2">{msg("* Earlier checks with incomplete data or a different setup do not count toward the result.")}</p>}
         </div>

@@ -51,11 +51,14 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
     if(!w||!h)return
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,2))
     renderer.setSize(w,h,false)
-    const factor=Math.max(w/390,h/845)
+    // In a short landscape preview the controls occupy the right pane.
+    // Reframe this simulated camera only. Never modify XR view matrices.
+    const split=w>=600&&h<480
+    const factor=split?Math.min(w*.50/390,h/520):Math.max(w/390,h/845)
     camera.fov=78
     camera.near=Math.min(.02,.03*scale)
     camera.far=Math.max(30,40*scale)
-    camera.setViewOffset(390*factor,845*factor,(390*factor-w)/2,(845*factor-h)/2,w,h)
+    camera.setViewOffset(390*factor,845*factor,195*factor-(split?w*.25:w*.5),422.5*factor-h/2,w,h)
     camera.position.set(.85,1.62,4.55).multiplyScalar(scale)
     camera.lookAt(0,.91*scale,0)
     camera.updateMatrixWorld()
@@ -65,10 +68,10 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
   const clear=()=>{walk.reset();root.dataset.fixed='false'}
   nodes.exit.onclick=onClose
   nodes.reset.onclick=clear
+  nodes.spatial.edit.onclick=()=>walk.edit()
   nodes.accept.onclick=()=>{
     if(nodes.accept.disabled)return
     if(walk.tray)walk.pick()
-    else if(subject.visualBounds)return
     else if(root.dataset.fixed==='true')walk.advance()
     else if(walk.proposal){walk.locked();root.dataset.fixed='true'}
   }

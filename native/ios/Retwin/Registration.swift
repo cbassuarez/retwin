@@ -65,9 +65,59 @@ struct CheckpointMesh {
     }
 }
 
+/// Widths are in meters. The empty ID restores the exact exported roll,
+/// including a caliper measurement that differs from the nominal product.
+struct TapeChoices: Decodable {
+    struct Roll: Decodable, Identifiable, Equatable {
+        let id, brand, name, colorName: String
+        var model: String
+        let width: Double
+        let color: XYZ
+        let preferred: Bool
+    }
+    let units: String
+    private(set) var options: [Roll]
+
+    mutating func groupOriginal() {
+        guard let original = options.first, original.id.isEmpty, !original.brand.isEmpty,
+              let model = options.dropFirst().first(where: { $0.brand == original.brand && $0.name == original.name })
+        else { return }
+        // Preserve the issued ID and exact width, but don't show a duplicate
+        // product row or swatch if this is already a standard variant.
+        options.removeAll { !$0.id.isEmpty && $0.model == model.model && $0.width == original.width &&
+            $0.color == original.color && $0.colorName == original.colorName }
+        options[0].model = model.model
+    }
+
+    var models: [Roll] {
+        var seen = Set<String>()
+        return options.filter { seen.insert($0.model).inserted }
+    }
+
+    func widths(for roll: Roll) -> [Double] {
+        Set(options.filter { $0.model == roll.model }.map(\.width)).sorted()
+    }
+
+    func colors(for roll: Roll) -> [Roll] {
+        options.filter { $0.model == roll.model && $0.width == roll.width }
+    }
+
+    func selection(model: String, current: Roll, width: Double? = nil) -> Roll {
+        let candidates = options.filter { $0.model == model }
+        let target = width ?? current.width
+        guard let closest = candidates.min(by: { abs($0.width-target) < abs($1.width-target) }) else { return current }
+        let choices = colors(for: closest)
+        return choices.first(where: { $0.colorName == current.colorName }) ??
+            choices.first(where: \.preferred) ?? closest
+    }
+}
+
 struct Plan {
     let text: String
     let binding: String
+    let rollID: String
+    let tapes: TapeChoices
+    var currentRoll: TapeChoices.Roll? { tapes.options.first { $0.id == rollID } }
     // Keep measured misses at the same precision as the web report. Only the
     // RealityKit transform comparison needs a single-precision threshold.
     let physicalLimit: Double
@@ -125,7 +175,7 @@ struct Plan {
     }
     struct Point: Equatable {
         let id = UUID()
-        let binding: String
+        let binding, rollID: String
         let lineId, label: String
         let index: Int
         let position: XZ
@@ -139,7 +189,7 @@ struct Plan {
                 let xz = XZ(p.x,p.z)
                 let gap = simd_distance(position, xz)
                 guard gap < distance else { continue }
-                nearest = Point(binding: binding, lineId: lane.id, label: lane.label, index: index, position: xz)
+                nearest = Point(binding: binding, rollID: rollID, lineId: lane.id, label: lane.label, index: index, position: xz)
                 distance = gap
             }
         }
@@ -152,12 +202,30 @@ struct Plan {
         guard data.count <= Self.maxBytes else { throw Problem.oversized }
         guard let text = String(data: data, encoding: .utf8),
               let doc = try? JSONDecoder().decode(Document.self, from: data) else { throw Problem.invalid }
-        let binding = try engine.planBinding(text)
-        let lanes = try engine.lanes(text)
+        try self.init(text: text, binding: engine.planBinding(text), name: doc.attributes.name,
+                      height: doc.features.site.properties.floorToCenter,
+                      limit: doc.features.key.properties.tolerance.green,
+                      lanes: engine.lanes(text, rollID: ""), tapes: engine.tapes(text), rollID: "")
+    }
+
+    /// Regenerate the physical bands only. The original file, job identity,
+    /// dimensions and layout coordinates stay authoritative.
+    func replacingTape(with rollID: String, engine: Registration) throws -> Plan {
+        guard let roll = tapes.options.first(where: { $0.id == rollID }) else { throw Problem.invalid }
+        let next = try engine.lanes(text, rollID: rollID)
+        guard lanes.count == next.count, zip(lanes,next).allSatisfy({ old,new in
+            old.id == new.id && old.pts == new.pts && old.side == new.side && old.plane == new.plane &&
+                abs(new.width - Float(roll.width)) < 1e-6 && new.color == roll.color
+        }) else { throw Problem.invalid }
+        return try Plan(text: text, binding: binding, name: name, height: height, limit: physicalLimit,
+                        lanes: next, tapes: tapes, rollID: rollID)
+    }
+
+    private let height: Float
+    private init(text: String, binding: String, name: String, height: Float, limit: Double,
+                 lanes: [Lane], tapes: TapeChoices, rollID: String) throws {
         guard !lanes.isEmpty, Set(lanes.map(\.id)).count == lanes.count else { throw Problem.invalid }
         guard lanes.reduce(0, { $0 + $1.pts.count }) <= 100_000 else { throw Problem.oversized }
-        let height = doc.features.site.properties.floorToCenter
-        let limit = doc.features.key.properties.tolerance.green
         guard height > 0, height < 1000, limit.isFinite, limit > 0 else { throw Problem.invalid }
         var inks = [XYZ]()
         var vertices = [XYZ](), triangles = [UInt32](), materials = [UInt32]()
@@ -199,7 +267,10 @@ struct Plan {
         self.text = text
         self.binding = binding
         physicalLimit = min(limit, 0.00635)
-        name = doc.attributes.name
+        self.name = name
+        self.height = height
+        self.tapes = tapes
+        self.rollID = rollID
         center = (minimum + maximum) * 0.5
         size = maximum - minimum
         let origin = center
@@ -270,7 +341,7 @@ final class Registration {
             else { throw Plan.Problem.engine }
         context.evaluateScript(source)
         guard context.exception == nil, let api = context.objectForKeyedSubscript("RetwinRegistration"),
-              api.hasProperty("planBinding"), api.hasProperty("nativeLanes"),
+              api.hasProperty("planBinding"), api.hasProperty("nativeLanes"), api.hasProperty("nativeTapeOptions"),
               api.hasProperty("nativeReport"), api.hasProperty("recommend") else { throw Plan.Problem.engine }
         bridge = api
     }
@@ -281,8 +352,18 @@ final class Registration {
         return binding
     }
 
-    func lanes(_ text: String) throws -> [Plan.Lane] {
-        guard let result = bridge.invokeMethod("nativeLanes", withArguments: [text])?.toString(),
+    func tapes(_ text: String) throws -> TapeChoices {
+        guard let result = bridge.invokeMethod("nativeTapeOptions", withArguments: [text])?.toString(),
+              var choices = try? JSONDecoder().decode(TapeChoices.self, from: Data(result.utf8)),
+              choices.options.isEmpty || choices.options.first?.id == "",
+              Set(choices.options.map(\.id)).count == choices.options.count
+        else { throw Plan.Problem.invalid }
+        choices.groupOriginal()
+        return choices
+    }
+
+    func lanes(_ text: String, rollID: String) throws -> [Plan.Lane] {
+        guard let result = bridge.invokeMethod("nativeLanes", withArguments: [text, rollID])?.toString(),
               let lanes = try? JSONDecoder().decode([Plan.Lane].self, from: Data(result.utf8))
         else { throw Plan.Problem.invalid }
         return lanes
@@ -291,7 +372,7 @@ final class Registration {
     func report(_ plan: Plan, _ record: FieldRecord) throws -> Data {
         let payload = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
         guard record.belongs(to: plan),
-              let value = bridge.invokeMethod("nativeReport", withArguments: [plan.text, payload, record.binding]),
+              let value = bridge.invokeMethod("nativeReport", withArguments: [plan.text, payload, record.binding, plan.rollID]),
               value.isString, let result = value.toString(), !result.isEmpty else { throw Plan.Problem.report }
         return Data(result.utf8)
     }
@@ -309,14 +390,17 @@ struct FieldRecord: Encodable {
     // Keep these local. A return is bound to what was confirmed, not whichever
     // file is open when the share sheet finishes preparing.
     private enum CodingKeys: String, CodingKey { case platform, x, z, angle, floorY, method, count, marks }
-    let id = UUID()
+    private(set) var id = UUID()
     let binding: String
+    private(set) var rollID: String
     private let source: String
     let limitMm: Double
     struct Mark: Encodable {
         let lineId: String
         let index: Int
         let missMm: Double
+        // This ID refers to the stock in use at the time of measurement.
+        let rollId: String
     }
     let platform = "ios"
     let x, z, angle, floorY: Float
@@ -339,6 +423,7 @@ struct FieldRecord: Encodable {
 
     init(placement: Placement, plan: Plan, matches: Int) {
         binding = plan.binding
+        rollID = plan.rollID
         source = plan.text
         limitMm = plan.physicalLimit * 1000
         let origin = placement.matrix(planCenter: plan.center).columns.3
@@ -351,7 +436,17 @@ struct FieldRecord: Encodable {
     }
 
     func belongs(to plan: Plan) -> Bool {
-        binding == plan.binding && source.utf8.elementsEqual(plan.text.utf8)
+        binding == plan.binding && rollID == plan.rollID && source.utf8.elementsEqual(plan.text.utf8)
+    }
+
+    func replacingTape(from current: Plan, to next: Plan) -> Self? {
+        guard stopReason == nil, belongs(to: current), current.rollID != next.rollID else { return nil }
+        // Preserve every recorded measurement and the exact confirmed transform.
+        // A share prepared for the old roll cannot represent this revision.
+        var revised = self
+        revised.rollID = next.rollID
+        revised.id = UUID()
+        return revised.belongs(to: next) ? revised : nil
     }
 
     func stillCurrent(_ current: FieldRecord?, plan: Plan?) -> Bool {
@@ -360,9 +455,9 @@ struct FieldRecord: Encodable {
     }
 
     mutating func record(_ point: Plan.Point, miss: Double) throws {
-        guard point.binding == binding, miss.isFinite, (0...1_000_000).contains(miss),
+        guard point.binding == binding, point.rollID == rollID, miss.isFinite, (0...1_000_000).contains(miss),
               marks.count < 500 else { throw Plan.Problem.report }
         // Repeating a measurement never deletes a previous miss.
-        marks.append(Mark(lineId: point.lineId, index: point.index, missMm: miss))
+        marks.append(Mark(lineId: point.lineId, index: point.index, missMm: miss, rollId: rollID))
     }
 }

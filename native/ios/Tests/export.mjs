@@ -5,15 +5,36 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 const { outputFiles: [file] } = await build({
   stdin: {
-    contents: "export { newSession, parseSession } from './session'; export { phonePlan, fieldReport, importTransfer } from './transfer'; export { checkResult } from './checks'",
+    contents: "export { newSession, parseSession } from './session'; export { phonePlan, fieldReport, importTransfer } from './transfer'; export { checkResult } from './checks'; export { stockById } from './tape'",
     resolveDir: fileURLToPath(new URL('../../../src/lib/', import.meta.url)), loader: 'ts'
   },
   write: false, bundle: true, format: 'esm', platform: 'node'
 })
-const { newSession, phonePlan, fieldReport, parseSession, importTransfer, checkResult } = await import('data:text/javascript;base64,' + Buffer.from(file.contents).toString('base64'))
+const { newSession, phonePlan, fieldReport, parseSession, importTransfer, checkResult, stockById } = await import('data:text/javascript;base64,' + Buffer.from(file.contents).toString('base64'))
 if (process.argv[3] === 'read') {
   const read = async name => parseSession(await readFile(process.argv[2] + '/' + name + '.retwin.json','utf8'))
   const source = await read('shop.plan')
+  const retaped = await importTransfer(await read('retaped.report'), [source], async () => false)
+  const { handoff } = retaped.attributes
+  assert.equal(handoff.revision, source.attributes.handoff.revision)
+  assert.equal(handoff.jobId, source.thingId)
+  assert.notEqual(handoff.reportRevision, handoff.revision)
+  assert.equal(retaped.features.site.properties.tapeStockId, 'gaffer-fluorescent-yellow-24')
+  assert.equal(retaped.features.site.properties.tapeWidth, .024)
+  assert.equal(retaped.features.site.properties.measuredTapeWidth, undefined)
+  assert.deepEqual(retaped.features.layout, source.features.layout)
+  assert.deepEqual(retaped.features.key, source.features.key)
+  const fixed = retaped.features.site.properties.nativePlacement
+  assert.deepEqual(fixed.marks,[{lineId:'run',index:3,missMm:1.25,rollId:'gaffer-fluorescent-yellow-24',
+    tapeStockId:'gaffer-fluorescent-yellow-24',tapeWidth:.024}])
+  assert.deepEqual({...fixed, marks:[]}, {...(await read('match.report')).features.site.properties.nativePlacement, marks:[]})
+  const restored = await read('restored.report')
+  assert.equal(restored.features.site.properties.measuredTapeWidth, .0475)
+  assert.deepEqual(restored.features.site.properties.nativePlacement.marks,[
+    {lineId:'run',index:3,missMm:1.25,rollId:'gaffer-fluorescent-yellow-24',tapeStockId:'gaffer-fluorescent-yellow-24',tapeWidth:.024},
+    {lineId:'run',index:3,missMm:2.5,rollId:'',tapeStockId:stockById(source.features.site.properties.tapeStockId).id,tapeWidth:.0475},
+  ])
+  console.log('PASS • iOS → web changed/restored roll, original lock and job identity, revised report and retained per-roll observations')
   for (const method of ['match','manual']) {
     const report = await importTransfer(await read(method + '.report'), [source], async () => false)
     const {handoff} = report.attributes
@@ -33,7 +54,8 @@ if (process.argv[3] === 'read') {
     assert.equal(entry.count,method === 'match' ? 6 : 0)
     if (method === 'match') {
       assert.ok(Math.hypot(entry.x - 1.4, entry.z + 2.1) < 1e-5)
-      assert.deepEqual(entry.marks,[{lineId:'run',index:3,missMm:12.5},{lineId:'run',index:3,missMm:0}])
+      assert.deepEqual(entry.marks,[12.5,0].map(missMm=>({lineId:'run',index:3,missMm,rollId:'',
+        tapeStockId:stockById(source.features.site.properties.tapeStockId).id,tapeWidth:.0475})))
     } else {
       assert.ok(Math.hypot(entry.x - 2.75, entry.z + 0.5) < 1e-5)
       assert.deepEqual(entry.marks,[])

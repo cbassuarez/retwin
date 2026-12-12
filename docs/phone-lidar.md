@@ -10,11 +10,15 @@ The dimension check is optional. When the file has units and the outline is clea
 2. In the original room, measure A–B, A–C and B–C separately at the stated cut height. Measure each straight line directly, including the diagonal. Calculating the diagonal from the other readings would assume the angle you need to check. The default section is 50.8 mm above the estimated floor. A protruding lip, a sloped wall at another height and a projected image are different references.
 3. Compare all three distances. Agreement within 6.35 mm applies only to these spans. A partial or inconsistent set travels as preview only. If no single scale fits, check the units, corners and height. For a shape conflict, capture the corners and wall base again from the opposite direction. For a rim, check the source height with a plumb measurement and inspect the new cut.
 
+Hiding a tape line keeps the readings if all three corners remain visible on the same section. If a corner goes away, Retwin keeps the plan in preview and leaves the old readings off the new points. Restoring the original corners brings the readings back unless you entered new ones. On a plan with multiple scans, the camera and both Field apps prioritize a missing floor over a routine reminder, in either scan order.
+
 **Compare another scan** checks a second pass at the original file scales. A compatible reference and sufficient overlap are required. The comparison looks both ways, including returns that only appear on the second scan. The largest sampled gap is capped at a search radius of 100 mm. A value at the cap is a lower bound. A missing wall and incomplete coverage can produce the same result.
 
 ## Inspect floor heights
 
 On a scan with an uncertain floor, confirm any missing units and select the reference. Open **Inspect floor heights** under the source warning. The camera action stays available without opening the inspector.
+
+Retwin checks the middle 80% of near-horizontal surface area within 100 mm of the fitted floor. It counts the portion of each triangle below a given height, including triangles that cross the edge of the band. A 16 mm ramp drawn with two triangles used to show just 5.33 mm between their centers. The surface spans 12.8 mm between the 10th and 90th percentiles, enough to flag the ramp for review. The floor position, section and 6.35 mm threshold stay fixed.
 
 1. Blue squares sit below the estimated source floor. Orange squares sit above it. A and B start on a separated pair with a large height difference. Blank areas lack consistent support. Check that both points represent exposed floor and the same physical surfaces you intend to measure.
 2. Select A or B and tap a different square or use the arrow keys. The short blue lines show distances from the selected center to nearby edges of the section. Match those edges to real features first. A cut can include objects and gaps. Moving a point clears its old reading.
@@ -39,6 +43,20 @@ The result stays **preview only**. Compare the file, adjusted and measured lengt
 
 For an example, stretch only the depth of a 4 m by 2.4 m room by 2%. The 4 m wall stays exact while the depth changes by 48 mm. A translation of the entire room by 100 mm preserves all three distances. Check position against independent marks in the destination.
 
+## Check a distance outside the correction triangle
+
+After **Adjust scale using A–B**, open **Check another distance**. This optional step leaves the route to camera preview open. A–C and B–C helped decide whether to accept the adjustment, so a new reading can reveal a problem they missed.
+
+1. Find D and E on the adjusted outline. In a four-corner room the second point will be one of A, B or C. This checks a new distance but shares a corner with the original triangle. Use **Try another pair** before measuring if either point is unclear or the path is obstructed. A cut through the model cannot establish physical access.
+2. In the original room, measure the straight horizontal distance at the indicated cut height from one common level. Record the reading before viewing the prediction. Never calculate it from the other distances or assume a right angle.
+3. Choose **Compare distance**. Retwin shows the adjusted length, the measurement and their difference, calculated as adjusted minus measured. A discrepancy above 6.35 mm in either direction changes the warning to **Source measurements disagree. Preview only.** Recheck the landmarks and units, then rescan that area if they match. Retwin never uses this reading to select a different multiplier.
+
+**Record again** keeps the same pair. The previous result stays in force until you submit the replacement. The plan retains the latest reading, so keep the full series in a separate field log for acceptance. The source check is part of the plan revision. A phone transfer preserves it without the mesh. If a cut or edit removes the points, Retwin keeps the original result off the current drawing. A field sheet can label a single conflicting pair whose original points are still present. A matching distance never clears preview status, adds a placement sample or verifies another location.
+
+The [pair selector](../src/lib/extraSpan.ts) prefers actual legs between two new corners, then other clear spans, then a shared endpoint. It considers spans at least 400 mm long. A new point must be at least 100 mm from each original corner. Each endpoint must have a unique match on both sections within 0.5 mm of its expected position. The limited search can decline to suggest a pair. Hidden tape cannot make a wall disappear from the obstruction check.
+
+The [browser test](../training/scale-browser.mjs) enlarges the example file by 2% and moves a recessed corner 30 mm before scaling. A–B, A–C and B–C agree after correction. The adjusted D–E return is 980 mm against a synthetic reading of 950 mm. The plan keeps the 30 mm discrepancy through export, reopening and printing. A second run without the distortion checks the adjacent 750 mm return in inches. These are controlled software tests. Neither is a physical measurement of a phone capture.
+
 The saved plan contains the selected section coordinates and lengths in meters. A phone export omits the mesh. A source measurement never counts as a field check. Changing reference, geometry or cut invalidates the original comparisons. Agreement covers only those distances and says nothing about the rest of the model, vertical placement, handedness, or rotation.
 
 ## Provisional CAD check
@@ -47,9 +65,11 @@ The [section test](../src/lib/scaleSection.test.ts) scales copies of the [refere
 
 After correction at a 2 in cut, the largest discrepancy across ten drawing corners and the 60 in floor-to-center height was under 0.1 mm in both cases. This tests the calculation on ideal geometry with known dimensions. It provides no estimate of phone scan accuracy, real floor error or camera placement error.
 
-## Independent laser survey
+## Independent laser surveys
 
 In the [Honka comparison](phone-survey.md), 6 of 24 comparable spans agreed within 6.35 mm. There was insufficient survey support for 16 more. No single scale fit all measured spans. The middle 80% of nearby floor heights varied by 32.4 mm in that mesh. Wall and rim imports now both use the measured variation when checking for sensitive edges. The layout remains a preview.
+
+Retwin declined automatic placement for [Koivu](phone-survey.md#koivu). A separate floor experiment found that the choice of vertical axis changed which points could be compared. Establish a common level independently before using a height difference to diagnose a phone scan. Neither room establishes field accuracy.
 
 ## November development scans
 
@@ -80,6 +100,6 @@ The comparison design draws on [Treccani, Adami and Fregonese’s cross-app stud
 
 ## Reproduction
 
-Run `npm test -- floorHeights preparation` for local sampling, overlapping surfaces, signed drops and the stepped-floor warning. Run `node training/floor-browser.mjs` against the production preview with the same Playwright settings as the browser suite. It compares flat and stepped OBJ imports with identical wall cuts through to phone export.
+Run `npm test -- floorHeights preparation floorStability extraSpan SourceSpanCaption` for local sampling, overlapping surfaces, signed drops, changing mesh density and corner selection. Run `node training/floor-browser.mjs` and `node training/scale-browser.mjs` against the production preview with the same Playwright settings as the browser suite. They check flat, sloped and stepped OBJ imports, hidden and restored lines, and the warnings and measurements in phone plans and field sheets.
 
 Run `npm test -- sourceDimensions scaleSection sourceScale sourceNotice sourceReview floorStability cutSensitivity previewFrame` for geometry, scale and transfer tests. The optional `phoneCapture.scan` suite reads the three numbered sample caches in the ignored `local-twins/` directory. Set `RETWIN_SOURCE_SCANS` to the private directory with all four matching GLB and sample pairs, then run `npm test -- sourceScans phoneCapture.scan`. With the production preview running, `npm run test:about` checks the downloaded example through import, adjustment, save, reopen, undo and transfer. The simulated camera run in `npm run test:browser` follows the corrected plan into a field report.

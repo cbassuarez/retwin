@@ -1,13 +1,18 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, X } from 'lucide-react'
-import { t } from '../i18n'
+import { Download, X, Share2 } from 'lucide-react'
+import { displayMeasure, t } from '../i18n'
 import type { SessionThing } from '../lib/session'
 import { downloadFile, phonePlan, sharePlan, supportsPlanShare } from '../lib/transfer'
 import type { makePhoneLink } from '../lib/phoneLink'
 import { Dialog } from './ui'
 import { sourceNotice } from './sourceNotice'
+import { AboutGrid } from './SectionDrawing'
+import { HandoffGraphic } from './HandoffGraphic'
+import { stockById } from '../lib/tape'
+import { formatTape, regionalUnits } from '../lib/units'
 import '../styles/phoneCode.css'
+import '../styles/phoneHandoff.css'
 
 type Link = NonNullable<Awaited<ReturnType<typeof makePhoneLink>>>
 
@@ -20,7 +25,7 @@ function SymbolGrid({ link }: {link: Link}) {
   // A fractional module width can make adjacent squares a pixel wider or
   // narrower. Round to a whole number of pixels per module when supported.
   const width = `round(down, min(100%, max(260px, 50dvh, ${2*size}px)), ${size}px)`
-  return <figure className="phone-symbol" style={{width}}>
+  return <figure className="phone-symbol" style={{width,'--handoff-modules':size+'px'} as CSSProperties}>
     <svg viewBox={'0 0 '+size+' '+size} role="img" aria-label={t('Scan with your phone')} shapeRendering="crispEdges">
       <rect fill="#fff" width={size} height={size}/>
       <path fill="#00346e" d={path}/>
@@ -35,6 +40,9 @@ export function PhoneCode({session, onClose}:{session:SessionThing;onClose:()=>v
   const [result, setResult] = useState<Result>()
   const [message, setMessage] = useState('')
   const note = sourceNotice(session)
+  const site = session.features.site.properties
+  const stock = stockById(site.tapeStockId,site.customStock)
+  const units = session.attributes.units ?? regionalUnits()
   useEffect(() => {
     let canceled = false
     async function create() {
@@ -49,18 +57,34 @@ export function PhoneCode({session, onClose}:{session:SessionThing;onClose:()=>v
     return () => { canceled = true }
   }, [session])
   const data = result === 'error' ? undefined : result
-  return createPortal(<Dialog className="phone-card" labelledBy={id} onClose={onClose}>
-    <header>
-      <h2 id={id} tabIndex={-1} data-autofocus>{data?.link ? t('Scan with your phone') : t('Send to phone')}</h2>
+  return createPortal(<Dialog className="phone-card phone-handoff" labelledBy={id} onClose={onClose} closeOnBackdrop={false}>
+    <AboutGrid />
+    <header className="handoff-header">
+      <img className="handoff-brand" src="./retwin.svg" alt="retwin" width="116" height="27"/>
+      <span className="dimension" aria-hidden="true"/>
+      <span className="handoff-project"><bdi>{session.attributes.name || t('Untitled layout')}</bdi></span>
       <button type="button" onClick={onClose} aria-label={t('Close')}><X/></button>
     </header>
-    <strong>{session.attributes.name || t('Untitled layout')}</strong>
-    {!result ? <p role="status">{t('Preparing code…')}</p> :
-      !data ? <p role="alert">{t('Retwin cannot create this file. Check the lines and measurements.')}</p> :
-      data.link ? <>
-        <SymbolGrid link={data.link}/>
-        <p>{t('Anyone with this code can open the plan. The scan stays here.')}</p>
-      </> : <p role="status">{data.link === null ? t('This plan is too large for a QR code. Transfer the file instead.') : t('QR unavailable. Transfer the plan file instead.')}</p>}
+    <main className="handoff-main">
+      <div className="handoff-world">
+        <div className="handoff-copy">
+          <p className="handoff-kicker">{t('Send to phone')}</p>
+          <h2 id={id} tabIndex={-1} data-autofocus>{t('Scan with your phone')}</h2>
+          <div className="handoff-stock"><span style={{backgroundColor:'rgb('+stock.color.join(',')+')'}}/>
+            <bdi>{stock.name}</bdi><span className="num">{displayMeasure(formatTape(site.measuredTapeWidth ?? site.tapeWidth,units))}</span>
+          </div>
+        </div>
+        <HandoffGraphic lines={session.features.layout.properties.lines}/>
+      </div>
+      <div className="handoff-code" aria-live="polite" aria-busy={!result}>
+        {!result ? <p role="status" className="handoff-wait">{t('Preparing code…')}</p> :
+          !data ? <p role="alert">{t('Retwin cannot create this file. Check the lines and measurements.')}</p> :
+          data.link ? <SymbolGrid link={data.link}/> :
+          <p role="status">{data.link === null ? t('This plan is too large for a QR code. Transfer the file instead.') : t('QR unavailable. Transfer the plan file instead.')}</p>}
+        {data?.link && <p className="handoff-privacy">{t('Anyone with this code can open the plan. The scan stays here.')}</p>}
+      </div>
+    </main>
+    <footer className="handoff-footer">
     {note && <p className="phone-warning">{note}</p>}
     {data && <div className="phone-actions">
       <button type="button" onClick={()=>{
@@ -70,8 +94,9 @@ export function PhoneCode({session, onClose}:{session:SessionThing;onClose:()=>v
       {supportsPlanShare(navigator,data.file) && <button type="button" onClick={async()=>{
         const status = await sharePlan(navigator,data.file)
         setMessage(status==='shared' ? 'Check that the file arrived.' : status==='unavailable' ? 'This device cannot share this file. Download it first.' : 'Share canceled.')
-      }}>{t('Share plan')}</button>}
+      }}><Share2 size={17}/>{t('Share plan')}</button>}
     </div>}
     {message && <p role="status">{t(message)}</p>}
+    </footer>
   </Dialog>, document.body)
 }

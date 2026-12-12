@@ -23,6 +23,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     interface Callbacks {
         void status(int revision, String message, boolean canMatch, boolean canConfirm, boolean confirmed,
                     Action action, boolean ready);
+        void changedRoll(RollChange change, boolean applied);
         void spatial(int revision, String prompt, SpatialGuide.Stage stage, boolean ready, boolean previous, boolean next, boolean align);
         void infer(int generation, String walls);
         void measure(int revision, int guide, int index);
@@ -38,6 +39,9 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     private FieldPlan plan;
     private TwoMarks marks;
     private SpatialGuide spatial;
+    private final RoomSensing measuredRoom = new RoomSensing();
+    private boolean senseDepth;
+    private RollChange pendingRoll;
     private float[] secondA;
     private FieldCanvas canvas;
     private FloorGrid grid;
@@ -66,6 +70,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
         if (session != next || plan != layout || marks != selected) reset();
         marks = selected;
         spatial = quick && selected==null ? new SpatialGuide(layout,depth) : null;
+        senseDepth = depth;
         if (spatial!=null) spatial.animate=animate;
         clock.restart();
         session = next;
@@ -87,6 +92,8 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     private void releasePlacement() {
+        pendingRoll = null;
+        measuredRoom.reset();
         if (grid!=null) grid.clear();
         if (spatial!=null) spatial.reset();
         state.lost();
@@ -129,6 +136,16 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
         if (spatial==null || !current(revision) || spatial.stage!=expected ||
             !clock.steady(SystemClock.elapsedRealtime()) || state.placement==null) return;
         if (spatial.advance(expected,step)) state.propose(state.placement,0);
+    }
+
+    // Commit on the next tracked frame so a stale wall or missing floor can
+    // never be hidden by a picker that stayed open during a camera move.
+    void changeRoll(RollChange change) {
+        if (!current(change.revision) || pendingRoll!=null || plan!=change.before) {
+            ui.changedRoll(change,false);
+            return;
+        }
+        pendingRoll=change;
     }
 
     void tap(FieldCanvas.Projection frame, float x, float y, float radius) {
@@ -303,6 +320,15 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
                         (!survey.supported() || (!state.confirmed && !survey.current(now)))) {
                     loss(FieldText.WALLS_LOST.text());
                     return;
+                }
+                if (spatial==null && state.confirmed)
+                    measuredRoom.scan(session,pose.inverse(),floor,frame,now,senseDepth);
+                if (pendingRoll!=null) {
+                    RollChange change=pendingRoll;
+                    pendingRoll=null;
+                    boolean applied=current(change.revision) && change.apply(plan,state,spatial,measuredRoom);
+                    if (applied) plan=change.after;
+                    ui.changedRoll(change,applied);
                 }
                 // Keep all virtual cues off the physical marks until both independent repeats are complete.
                 if (marks == null || state.placement != null)

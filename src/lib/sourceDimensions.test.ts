@@ -6,7 +6,7 @@ import { meshSamples, trianglesInFrame } from './loaders'
 import { prepare } from './preparation'
 import { newSession, parseSession, serializeSession } from './session'
 import {
-  compareDimensions, sourceWarning, suggestTriangle, usableTriangle, validSourceDimensions,
+  compareDimensions, retainsCorners, sourceWarning, suggestTriangle, usableTriangle, validSourceDimensions,
   type SourceDimensions, type Triangle,
 } from './sourceDimensions'
 import { limit } from './sourceReview'
@@ -18,6 +18,17 @@ const diagonal = Math.hypot(4, 2.4)
 const measured: SourceDimensions['measured'] = [4, 2.4, diagonal]
 
 describe('source dimensions', () => {
+  it('retains readings only at exact, visible vertices of the original section', () => {
+    const section: import('./linalg').Vec3[][] = [
+      [[-2,0,0], [2,0,0]], [[-2,0,2.4], [1,0,2.4]], [[0,0,1], [1,0,1]],
+    ]
+    expect(retainsCorners(section, section, section.slice(0,2), points)).toBe(true)
+    expect(retainsCorners(section, section, section.slice(1), points)).toBe(false)
+    expect(retainsCorners(section, section, section.slice(), points)).toBe(true)
+    expect(retainsCorners(section, structuredClone(section), section, points)).toBe(false)
+    expect(retainsCorners(section, section, section, [[-2,0], [2,0], [-2,2.400001]])).toBe(false)
+  })
+
   it('takes three real corners from the imported example and puts the longest span last', () => {
     const header = exampleRoomObj()
     const scene = new OBJLoader().parse(header)

@@ -1,6 +1,6 @@
 import { mapIssue } from './floorMap'
 import { sourceWarning, validSourceDimensions } from './sourceDimensions'
-import { scaleNotice, validSourceScale } from './sourceScale'
+import { validScaleNote, validSourceScale } from './sourceScale'
 import { v3, type Vec3 } from './linalg'
 import { validPlacement } from './nativePlacement'
 import { profileById } from './profiles'
@@ -163,7 +163,7 @@ function validScan(scan: ScanMeta) {
   const correction = scan.sourceScale
   if (correction !== undefined && (!m || !section || (!wall && !fit) || fit?.calibration ||
       scan.sourceDimensions !== undefined || !validSourceScale(correction) ||
-      scan.reviewNote !== scaleNotice && scan.reviewNote !== 'The original floor or edges need a separate check. Preview only.')) return false
+      !validScaleNote(correction, scan.reviewNote))) return false
   if (m === undefined) return true // Unaligned scans and older fit records have no matrix.
   const scale = fit?.calibration?.scale ?? correction?.factor ?? 1
   return vector(m, 16) && m[12] === 0 && m[13] === 0 && m[14] === 0 && m[15] === 1 &&

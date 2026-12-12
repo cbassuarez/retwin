@@ -32,6 +32,8 @@
 "Scan note · %@" = "Scan note · %@";
 "Plan details" = "Plan details";
 "%ld lines   ·   %.2f × %.2f m" = "%ld lines   ·   %.2f × %.2f m";
+"Open camera" = "Open camera";
+"Settings" = "Settings";
 "Place in room" = "Place in room";
 "Depth and camera available" = "Depth and camera available";
 "Camera and motion available" = "Camera and motion available";
@@ -222,3 +224,14 @@
 "No clear position here. Scan more floor." = "No clear position here. Scan more floor.";
 "The wall reference changed. Choose another position." = "The wall reference changed. Choose another position.";
 "Placement blocked. Move away from the obstacle." = "Placement blocked. Move away from the obstacle.";
+
+/* Tape selection */
+"Change tape" = "Change tape";
+"Model" = "Model";
+"Width" = "Width";
+"Color" = "Color";
+"Original roll" = "Original roll";
+"Use this roll" = "Use this roll";
+"Couldn’t change tape. Check tracking and try again." = "Couldn’t change tape. Check tracking and try again.";
+"This width needs more clear floor. Scan the edges or try a narrower roll." = "This width needs more clear floor. Scan the edges or try a narrower roll.";
+"This plan uses different rolls. Edit them in the workspace." = "This plan uses different rolls. Edit them in the workspace.";

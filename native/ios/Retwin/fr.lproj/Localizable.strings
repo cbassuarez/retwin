@@ -32,6 +32,8 @@
 "Scan note · %@" = "Note du scan · %@";
 "Plan details" = "Détails du plan";
 "%ld lines   ·   %.2f × %.2f m" = "%ld lignes   ·   %.2f × %.2f m";
+"Open camera" = "Ouvrir la caméra";
+"Settings" = "Réglages";
 "Place in room" = "Placer dans la pièce";
 "Depth and camera available" = "Capteur de profondeur et caméra disponibles";
 "Camera and motion available" = "Caméra et capteur de mouvement disponibles";
@@ -222,3 +224,14 @@
 "No clear position here. Scan more floor." = "Aucun emplacement dégagé ici. Scannez davantage de sol.";
 "The wall reference changed. Choose another position." = "La référence murale a changé. Choisissez une autre position.";
 "Placement blocked. Move away from the obstacle." = "Placement bloqué. Éloignez-vous de l’obstacle.";
+
+/* Tape selection */
+"Change tape" = "Changer de ruban";
+"Model" = "Modèle";
+"Width" = "Largeur";
+"Color" = "Couleur";
+"Original roll" = "Rouleau d’origine";
+"Use this roll" = "Utiliser ce rouleau";
+"Couldn’t change tape. Check tracking and try again." = "Impossible de changer de ruban. Vérifiez le suivi et réessayez.";
+"This width needs more clear floor. Scan the edges or try a narrower roll." = "Cette largeur demande plus d’espace au sol. Scannez les bords ou choisissez un rouleau plus étroit.";
+"This plan uses different rolls. Edit them in the workspace." = "Ce plan utilise plusieurs rouleaux. Modifiez-les dans l’espace de travail.";

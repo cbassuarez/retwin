@@ -89,9 +89,63 @@ precondition(!before.stillCurrent(separate, plan: plan))
 let wrapped = FieldRecord(placement: Placement(center: .zero, angle: .pi * 1.5, floorY: 0), plan: plan, matches: 0)
 precondition(abs(wrapped.angle + .pi / 2) < 0.0001)
 try engine.report(plan,separate).write(to: directory.appendingPathComponent("manual.report.retwin.json"))
-try record.record(.init(binding: plan.binding, lineId: "run", label: "", index: 23, position: .zero), miss: 2)
+try record.record(.init(binding: plan.binding, rollID: plan.rollID, lineId: "run", label: "", index: 23, position: .zero), miss: 2)
 precondition((try? engine.report(plan,record)) == nil)
 print("PASS • phone export, report and stale rejection, metric geometry, distinct views, abstention, \(match.count)-corner match, 1:1 pose and centered rotation")
+
+do {
+    let original = plan.currentRoll!
+    let choices = plan.tapes
+    precondition(original.id == "" && original.model == "scotchblue")
+    precondition(choices.widths(for: original).contains(0.0475))
+    precondition(choices.models.filter { $0.model == "scotchblue" }.count == 1)
+    let cloth = choices.selection(model: "pro-gaff", current: original)
+    precondition(cloth.width == 0.048)
+    let narrow = choices.selection(model: cloth.model, current: cloth, width: 0.024)
+    guard let ink = choices.colors(for: narrow).first(where: { $0.colorName == "Fluorescent Yellow" })
+    else { fatalError("Expected Pro Gaff color missing") }
+    let changed = try plan.replacingTape(with: ink.id, engine: engine)
+    precondition(changed.binding == plan.binding && changed.text == plan.text)
+    precondition(changed.center == plan.center && changed.size == plan.size)
+    precondition(changed.currentRoll == ink && changed.lanes[0].width == 0.024)
+    precondition(changed.lanes[0].pts == plan.lanes[0].pts && changed.vertices != plan.vertices)
+    precondition(changed.inks == [ink.color])
+    let route = TapeRoute(changed)
+    precondition(route.runs.map(\.id) == TapeRoute(plan).runs.map(\.id))
+    precondition(route.runs[0].width == 0.024 && route.runs[0].color == ink.color)
+    guard let displayed = changed.displayedPose(transform, locked: pose) else { fatalError("Lock lost") }
+    precondition(simd_distance(displayed.center, pose.center) < 0.00001 && abs(displayed.angle-pose.angle) < 0.00001)
+    var shifted = transform
+    shifted.columns.3.x += 0.002
+    precondition(abs(changed.displayedPose(shifted, locked: pose)!.center.x - pose.center.x - 0.002) < 1e-5)
+    shifted.columns.3.z += 0.02
+    precondition(changed.displayedPose(shifted, locked: pose) == nil)
+    var revised = before.replacingTape(from: plan, to: changed)!
+    precondition(revised.x == before.x && revised.z == before.z && revised.angle == before.angle)
+    precondition(revised.count == before.count && revised.method == before.method && revised.floorY == before.floorY)
+    precondition(!before.belongs(to: changed) && !revised.belongs(to: plan))
+    precondition((try? revised.record(point, miss: 1)) == nil)
+    precondition((try? engine.report(changed, before)) == nil)
+    precondition(record.replacingTape(from: plan, to: changed) == nil)
+    precondition(revised.replacingTape(from: changed, to: duplicate) == nil)
+    precondition(!before.stillCurrent(revised, plan: changed))
+    try revised.record(changed.nearestPoint(to: point.position, within: 0.01)!, miss: 1.25)
+    try engine.report(changed, revised).write(to: directory.appendingPathComponent("retaped.report.retwin.json"))
+    let restored = try changed.replacingTape(with: "", engine: engine)
+    precondition(restored.vertices == plan.vertices && restored.inks == plan.inks)
+    precondition(restored.currentRoll?.width == 0.0475)
+    var back = revised.replacingTape(from: changed, to: restored)!
+    try back.record(point, miss: 2.5)
+    precondition(back.marks.map(\.rollId) == [ink.id, ""])
+    precondition(back.marks.map(\.missMm) == [1.25, 2.5])
+    precondition(!revised.stillCurrent(back, plan: restored))
+    precondition(back.x == before.x && back.z == before.z && back.angle == before.angle)
+    try engine.report(restored, back).write(to: directory.appendingPathComponent("restored.report.retwin.json"))
+    precondition((try? changed.replacingTape(with: "unknown", engine: engine)) == nil)
+    precondition(sides.currentRoll == nil)
+    precondition((try? sides.replacingTape(with: ink.id, engine: engine)) == nil)
+    print("PASS • locked roll change, tracked transform, sight geometry, measured restore, evidence separation and mixed-plan refusal")
+}
 
 // A measurement exactly at the limit is allowed. The very next representable
 // value must stop this placement, including when a project requests 15 mm.
@@ -565,6 +619,13 @@ do {
     precondition(!site().keyHeld(keyed))
     precondition(site([wall(-0.908)]).resolve(aimed,keeping:keyed) == keyed)
     precondition(!site([wall(-0.85)]).keyHeld(keyed))
+    var resized = room
+    resized.size.y += 0.06
+    precondition(!resized.keyHeld(keyed))
+    precondition(resized.keyHeld(keyed, referenceSize: size) && resized.blocker(keyed.pose) == nil)
+    resized.size.y += 0.04
+    precondition(resized.blocker(keyed.pose) != nil)
+    precondition(!site([wall(-0.85)]).keyHeld(keyed, referenceSize: size))
     let blocked = site([wall(-0.24,1)])
     let alternative = blocked.resolve(aimed)!
     precondition(blocked.blocker(aimed) != nil && blocked.blocker(alternative.pose) == nil)

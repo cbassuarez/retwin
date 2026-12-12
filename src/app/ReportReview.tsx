@@ -8,6 +8,7 @@ import { checkResult } from '../lib/checks'
 import type { SessionThing } from '../lib/session'
 import { reportSource } from '../lib/transfer'
 import { measure, unitValue } from '../lib/units'
+import { stockById } from '../lib/tape'
 import { Printer } from './icons'
 import { TransferActions } from './PhoneTransfer'
 import { Badge, Button, fmtLen } from './ui'
@@ -34,6 +35,7 @@ export function ReportReview({ session, sessions, onClose, onOpen }: {
   const { plan, localChanged, fieldChanged } = reportSource(session, sessions)
   const { entries } = session.features.checks.properties
   const { lines } = session.features.layout.properties
+  const preview = session.features.twin.properties.scans.some(scan => scan.reviewNote)
   const camera = session.features.camera.properties
   const ar=session.features.site.properties.nativePlacement
   const floorMap = session.features.site.properties.floorMap
@@ -86,11 +88,11 @@ export function ReportReview({ session, sessions, onClose, onOpen }: {
           <p>{msg('Local origin')} ({units}) · X {formatNumber(unitValue(ar.x, units))} · Y {formatNumber(unitValue(ar.floorY, units))} · Z {formatNumber(unitValue(ar.z, units))}</p>
           <p>{msg("The device coordinate system was local to this placement. These observations carry no accuracy grade.")}</p>
           {ar.marks.length ? <div className="report-table"><table className="data-table">
-            <thead><tr><th>{msg("Floor guide")}</th><th>{msg("Point")}</th><th>{msg("Measured miss")}</th></tr></thead>
-            <tbody>{ar.marks.map((m,i)=><tr key={i}><td>{lines.find(l=>l.id===m.lineId)?.label}</td><td>{m.index+1}</td><td>{result.nativeOverLimit.includes(m) ? <strong>{msg('STOP')} · <span>{displayMeasure(measure(m.missMm / 1000, units))}</span></strong> : displayMeasure(measure(m.missMm / 1000, units))}</td></tr>)}</tbody>
+            <thead><tr><th>{msg("Floor guide")}</th><th>{msg("Point")}</th><th>{msg("Tape")}</th><th>{msg("Measured miss")}</th></tr></thead>
+            <tbody>{ar.marks.map((m,i)=><tr key={i}><td>{lines.find(l=>l.id===m.lineId)?.label}</td><td>{m.index+1}</td><td>{m.tapeWidth === undefined ? '—' : <>{m.tapeStockId === 'measured' ? msg("Measured tape") : stockById(m.tapeStockId).name} · {displayMeasure(measure(m.tapeWidth, units))}</>}</td><td>{result.nativeOverLimit.includes(m) ? <strong>{msg('STOP')} · <span>{displayMeasure(measure(m.missMm / 1000, units))}</span></strong> : displayMeasure(measure(m.missMm / 1000, units))}</td></tr>)}</tbody>
           </table></div>: <p>{msg("No independent measurements recorded.")}</p>}
         </section> : <section aria-label={msg("Recorded checks")}>
-          <h2>{msg("Field checks")} <Badge tone={result.fail ? 'bad' : result.pass && !mismatch && plan ? 'ok' : 'neutral'}>
+          <h2>{msg("Field checks")} <Badge tone={result.fail ? 'bad' : result.pass && !preview && !mismatch && plan ? 'ok' : 'neutral'}>
             {result.fail ? msg("Failed") : result.pass ? msg("Field samples passed") : msg("Incomplete")}
           </Badge></h2>
           <p>{msg('{inside} of {points} locations inside the predicted range · {ok} of {green} green checks within tolerance',{inside:result.inside,points:result.points,ok:result.greenOk,green:result.green})}</p>

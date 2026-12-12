@@ -1,0 +1,25 @@
+name = "retwin-accounts"
+main = "worker.ts"
+compatibility_date = "2026-08-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "accounts.retwin.app", custom_domain = true }]
+
+[vars]
+ORIGIN = "https://accounts.retwin.app"
+APP_ORIGIN = "https://retwin.app"
+AUTH0_ISSUER = "https://retwin.us.auth0.com"
+AUTH0_CLIENT_ID = "bcBDmLDiAA9N6sbAvdrLBQJzP2Vl4308"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "retwin-licenses-live"
+database_id = "dc52188b-3f2c-4321-9324-af85d27ee4ea"
+
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "2248"
+simple = { limit = 20, period = 60 }
+
+[triggers]
+crons = ["17 * * * *"]

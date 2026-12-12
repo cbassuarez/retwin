@@ -115,3 +115,29 @@ it('retains a source warning on a native handoff without transferring attachment
   expect(lane.reviewNote).toBe('Check the source floor.')
   expect(text).not.toContain('local-source')
 })
+
+const routine = 'Check the source scale and floor independently before taping.'
+const mismatch = 'Source measurements disagree. Preview only.'
+const missing = 'Source floor missing. Preview only.'
+const custom = 'Recheck the north wall.'
+
+it.each([
+  [routine, missing, missing],
+  [mismatch, missing, missing],
+  [custom, mismatch, mismatch],
+  ['  ', custom, custom],
+  ['', '  ', undefined],
+])('selects the native warning for "%s" and "%s" in either scan order', async (a, b, expected) => {
+  const source = structuredClone(plan)
+  const scans = source.features.twin.properties.scans
+  scans.push({ id:'a', name:'North', triangles:1, visible:true, blobs:[], reviewNote:a },
+    { id:'b', name:'South', triangles:1, visible:true, blobs:[], reviewNote:b })
+  for (const order of [[a,b], [b,a]]) {
+    const text = await phonePlan(source).text()
+    const [lane] = JSON.parse(api.nativeLanes(text))
+    expect(lane.reviewNote).toBe(expected)
+    const report = parseSession(api.nativeReport(text, JSON.stringify(capture), api.planBinding(text)))
+    expect(report.features.twin.properties.scans.map(scan => scan.reviewNote)).toEqual(order)
+    scans.reverse()
+  }
+})

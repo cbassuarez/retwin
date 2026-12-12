@@ -126,8 +126,16 @@ export function Segmented<T extends string>({
   const strip = useSelectionStrip(value)
   return (
     <div className={`seg${block ? ' seg-block' : ''}`} role="radiogroup" aria-label={ariaLabel}>
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)}>
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)}
+          tabIndex={o.value === value ? 0 : -1} onKeyDown={e=>{
+            const step = e.key==='ArrowRight'||e.key==='ArrowDown' ? 1 : e.key==='ArrowLeft'||e.key==='ArrowUp' ? -1 : 0
+            if (!step) return
+            e.preventDefault()
+            const next = (i + step + options.length) % options.length
+            e.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+            onChange(options[next].value)
+          }}>
           {o.label}{value === o.value && strip}
         </button>
       ))}

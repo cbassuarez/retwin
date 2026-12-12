@@ -4,7 +4,7 @@ import type { Barrier, Point, Pose } from './gridSnap'
 
 const span = 16, resolution = 768, scale = resolution / span
 
-// One mask for all four ink layers. Every polygon is in the tracking frame.
+// One mask for all three ink layers. Every polygon is in the tracking frame.
 // This texture is only for display. Placement always uses the original geometry.
 export function paintFloor(ctx: CanvasRenderingContext2D, basis: Pose, floors: Point[][], walls: Barrier[], hit?: Point) {
   const {x,z,yaw}=basis, c=Math.cos(yaw), s=Math.sin(yaw)

@@ -1,3 +1,4 @@
+import { SettingsPanel } from './SettingsPanel'
 import { PageTurn } from './PageTurn'
 import { t, formatNumber, displayMeasure } from '../i18n'
 import { useMemo, useState, lazy, Suspense } from 'react'
@@ -20,7 +21,7 @@ import '../styles/desk.css'
 import '../styles/spatial.css'
 import { EdgeTools } from './EdgeTools'
 import { TransferActions } from './PhoneTransfer'
-import { setStock } from '../lib/session'
+import { replaceLayoutStock } from '../lib/session'
 import { SourceRecord } from './SourceCheck'
 import { sourceNotice } from './sourceNotice'
 import { rememberRoll } from '../lib/label'
@@ -34,7 +35,9 @@ const FieldSheet = lazy(() => import('./FieldSheet').then(m => ({ default: m.Fie
 
 type Action = { text: string; place?:boolean; send?:boolean; label?: string; step?: StepId; run?: () => void }
 
-export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
+export function PlanDesk({ ctx, unsaved, next, step, start, spatial, settings, closeSettings, onAccount }: {
+  onAccount?:()=>void
+  settings:boolean; closeSettings:()=>void
   spatial:boolean
   ctx: AppCtx; unsaved: boolean; next: Action | null; step: (id: StepId) => void; start: () => void
 }) {
@@ -48,7 +51,11 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
   const [station, setStation] = useState(0)
   const [room, place] = useState<'guide'|'tags'|null>(null)
   const [drawing,show]=useState(false)
-  function setTape(st:TapeStock) {patch(d=>setStock(d,st));rememberRoll(st)}
+  const [orbit, setOrbit]=useState(false)
+  // Replacing a roll retires checks made against the old tape. Keep an
+  // already open camera mounted until its picker is actually closed.
+  const [cameraOpen, setCameraOpen]=useState(false)
+  function setTape(st:TapeStock) {patch(d=>replaceLayoutStock(d,st));rememberRoll(st)}
   function edge(side:LaneSide){
     patch(s=>{
       const active=s.features.layout.properties.lines[focus]
@@ -76,6 +83,13 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
   const floor = line?.plane === 'floor'
   const closed = line && line.pts.length > 3 && v3.norm(v3.sub(line.pts[0], line.pts[line.pts.length - 1])) < .001
   const note=sourceNotice(session)
+  const menu=settings && <SettingsPanel onAccount={onAccount} ctx={ctx} canPlace={canPlace} blocked={blocked} onClose={closeSettings}
+    onOpen={destination=>{
+      closeSettings()
+      if(destination==='floor'){setOrbit(false);show(true)}
+      else if(destination==='placement')place('guide')
+      else step(destination)
+    }}/>
   const guide=room && (!blocked || room === 'tags') && <Suspense fallback={<p role="status">{t('Opening placement…')}</p>}>
     {room==='guide'?<RoomGuide ctx={ctx} focus={focus} close={()=>place(null)} tags={()=>place('tags')} wall={()=>{place(null);start()}}/>:
       <RoomPlacement ctx={ctx} close={()=>place(null)} print={()=>{place(null);ctx.openTagSheet()}}/>}
@@ -95,21 +109,19 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
       {note&&<p className="sp-notice">{note}</p>}
       {f.twin.properties.scans.map(scan => <SourceRecord key={scan.id} scan={scan} units={units} lines={lines} />)}
       {!blocked&&<div className="sp-action">
-        {(primaryPlacement||checks.count>0)&&<Suspense fallback={<span>{t('Preparing camera…')}</span>}>
-          <DirectCamera session={session} scan={scan} onStock={setTape} />
+        {(primaryPlacement||checks.count>0||cameraOpen)&&<Suspense fallback={<span>{t('Preparing camera…')}</span>}>
+          <DirectCamera session={session} scan={scan} onStock={setTape} onPicker={setCameraOpen}/>
         </Suspense>}
-        {!primaryPlacement&&!checks.count&&<TransferActions session={session} report={false} onStock={setTape}/>}
+        {!primaryPlacement&&!checks.count&&!cameraOpen&&<TransferActions session={session} report={false} onStock={setTape}/>}
       </div>}
       {floor&&!blocked&&<EdgeTools side={line?.lane?.side} onClose={()=>select(-1)} onEdge={edge}/>}
-      <div className="sp-links"><button disabled={blocked} onClick={()=>place('guide')}>{t('Placement tools')}</button>
-        <button onClick={()=>show(true)}>{t('Open drawing')}</button>
-        <button onClick={()=>step('save')}>{t('Session files')}</button></div>
     </aside>
+    {menu}
     {guide}
   </div></PageTurn>
   return <PageTurn scope="desk" scene="drawing"><div className="desk">
-    {spatial&&<button className="sp-return" onClick={()=>show(false)}>{t('Back to twin')}</button>}
-    <Drawing session={session} scan={scan} focus={focus} station={station} onFocus={select} />
+    {spatial&&<button className="sp-return" onClick={()=>{setOrbit(false);show(false)}}>{t('Back to twin')}</button>}
+    <Drawing orbit={orbit} setOrbit={setOrbit} session={session} scan={scan} focus={focus} station={station} onFocus={select} />
     <aside className="desk-panel" aria-label={t('Layout details')}>
       {note && <p className="sp-notice">{note}</p>}
       <div className="desk-summary">
@@ -175,7 +187,7 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
             <span>{rollColor(stock)} · {t(stock.family)}</span>
             <span className="num">{displayMeasure(formatTape(site.measuredTapeWidth ?? site.tapeWidth, units))}</span><ChevronRight/>
           </button>
-          <button className="desk-verify" onClick={() => step('check')} data-state={danger ? 'bad' : checks.pass ? 'ok' : ''}>
+          <button className="desk-verify" onClick={() => step('check')} data-state={danger ? 'bad' : checks.pass && !note ? 'ok' : ''}>
             <span>{checkLabel}</span>
             <span className="num">{checks.points} / 5</span><ChevronRight/>
           </button>
@@ -185,16 +197,18 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
         {next && <p data-danger={danger || undefined}>{next.text}</p>}
         <div>
           <button className="desk-paper crepe" {...paperContact} disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> {t('Field sheet')}</button>
-          {next?.send ? <TransferActions drawing session={session} onStock={setTape} report={false} disabled={unsaved}/> :
-            next?.label && <button className="desk-go crepe crepe-primary" {...paperContact} data-preload={primaryPlacement && scan ? 'room' : undefined} onClick={primaryPlacement ? ()=>place('guide') : next.run ?? (() => next.step && step(next.step))}>{next.label}<ArrowRight aria-hidden /></button>}
+          {primaryPlacement ? <Suspense fallback={<span>{t('Preparing camera…')}</span>}>
+            <DirectCamera session={session} scan={scan} onStock={setTape} disabled={blocked}/>
+          </Suspense> : next?.send ? <TransferActions drawing session={session} onStock={setTape} report={false} disabled={unsaved}/> :
+            next?.label && <button className="desk-go crepe crepe-primary" {...paperContact} onClick={next.run ?? (() => next.step && step(next.step))}>{next.label}<ArrowRight aria-hidden /></button>}
         </div>
         <div className="desk-room">
-          {!blocked && canPlace && !primaryPlacement && <button className="desk-camera" data-preload={scan ? 'room' : undefined} onClick={()=>place('guide')}>{t('Placement tools')} <ChevronRight /></button>}
           {canPlace && !unsaved && !checks.fail && site.floorMap && <button className="desk-camera" data-preload="placement" onClick={()=>place('tags')}>{t('Edit placement')} <ChevronRight /></button>}
           {!blocked && !next?.run && (!canPlace || site.floorMap) && <button className="desk-camera" onClick={start}>{t('Open field view')} <ChevronRight /></button>}
         </div>
       </div>
     </aside>
+    {menu}
     {guide}
     {sheet && !unsaved && <Suspense fallback={<div role="status" className="absolute inset-0 p-6">{t('Preparing field sheet…')}</div>}>
       <FieldSheet session={session} onClose={() => print(false)} />

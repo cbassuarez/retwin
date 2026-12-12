@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Hash, Layers, RotateCcw, RotateCwSquare, Scan, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Hash, Layers, LockKeyhole, SquarePen, RotateCcw, RotateCwSquare, Scan, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
-import { changeCameraTape } from '../lib/cameraStock'
-import { stockById } from '../lib/tape'
+import { planSafetyIssue } from '../lib/planSafety'
+import { changeCameraTape, clearsCameraRim } from '../lib/cameraStock'
+import { stockById, type TapeStock } from '../lib/tape'
 import type { SessionThing } from '../lib/session'
 import { TapeGate, type CameraTape } from './TapeGate'
 import { Mitre } from './Mitre'
@@ -16,7 +17,8 @@ export function cameraNodes(root: HTMLDivElement) {
   return {
     root, accept: button('accept'), reset: button('reset'), exit: button('exit'), hint: node<HTMLParagraphElement>('hint'),
     spatial: {
-      turn: button('turn'), back: button('back'), next: button('next'), isolate: button('eye'),
+      edit: button('edit'), verdict: node<HTMLSpanElement>('verdict'), distance: node<HTMLElement>('distance'),
+      count: node<HTMLElement>('count'), turn: button('turn'), back: button('back'), next: button('next'), isolate: button('eye'),
       tray: button('tray'), thumbnail: node<HTMLCanvasElement>('thumbnail'), lift: node<HTMLCanvasElement>('lift'),
       visibility: node<HTMLInputElement>('visibility'), percent: node<HTMLOutputElement>('percent'),
       appearance: button('appearance'), styles: [...root.querySelectorAll<HTMLButtonElement>('button[data-style]')],
@@ -33,7 +35,7 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
   { children, caution, simulated = false, onAR, tapeSession, onStock, tapeReady }, ref,
 ) {
   const [picker, pick] = useState<'roll'|'launch'>()
-  const [rejected, reject] = useState(false)
+  const [rejected, reject] = useState<TapeStock>()
   const site = tapeSession?.features.site.properties
   const stock = site && stockById(site.tapeStockId, site.customStock)
   const [sheet, setSheet] = useState<Sheet>()
@@ -72,7 +74,7 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
     }
     const watch = new MutationObserver(() => {
       if (!root.classList.contains('running') || root.hidden ||
-          (sheet === 'appearance' && (root.dataset.step !== 'place' || root.dataset.tray === 'true' || opener?.hidden))) close()
+          (sheet === 'appearance' && (root.dataset.tray === 'true' || opener?.hidden))) close()
     })
     watch.observe(root, { attributes: true, attributeFilter: ['class', 'hidden', 'data-step', 'data-tray'] })
     if (opener) watch.observe(opener, { attributes: true, attributeFilter: ['hidden'] })
@@ -88,17 +90,21 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
   useEffect(()=>{
     const root = controls.current?.parentElement
     if (!root || !picker) return
+    const locked = root.dataset.fixed === 'true'
     const watch = new MutationObserver(()=>{
-      if (!root.classList.contains('running') || root.hidden) pick(undefined)
+      // A lost anchor ends the current placement. Don't apply an open
+      // edit to a new placement if tracking restarts behind the picker.
+      if (!root.classList.contains('running') || root.hidden || (locked && root.dataset.fixed !== 'true')) pick(undefined)
     })
-    watch.observe(root, { attributes:true, attributeFilter:['class','hidden'] })
+    watch.observe(root, { attributes:true, attributeFilter:['class','hidden','data-fixed'] })
     return ()=>watch.disconnect()
   },[picker])
 
   const modelTitle = t('Model appearance')
   const helpTitle = t('Placement help')
   const close = t('Close')
-  return <div ref={ref} className={simulated ? 'rc-camera rc-sim running' : 'rc-camera'} tabIndex={0}
+  return <div ref={ref} className={simulated ? 'rc-camera rc-sim running' : 'rc-camera'}
+    data-units={tapeSession?.attributes.units} tabIndex={0}
     role="group" aria-label={simulated ? t('Camera preview') : t('Camera view')} onContextMenu={e => e.preventDefault()}>
     {children}
     <div className="rc-ring" aria-hidden="true" hidden><i /></div>
@@ -110,35 +116,56 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
       <div className="rc-top">
         <button className="rc-exit" type="button" aria-label={simulated ? close : t('Exit AR')} title={simulated ? close : t('Exit AR')}><X /></button>
         <div className="rc-badge">
-          <Hash className="rc-grid-icon" /><Scan className="rc-scan-icon" /><TriangleAlert className="rc-alert-icon" />
+          <LockKeyhole className="rc-locked-icon" /><Hash className="rc-grid-icon" /><Scan className="rc-scan-icon" /><TriangleAlert className="rc-alert-icon" />
           <span className="rc-status">{t('Finding floor')}</span>
         </div>
         <div className="rc-actions">
           {stock && onStock && <button type="button" className="rc-roll" aria-label={t('Change tape')} title={t('Change tape')}
-            aria-haspopup="dialog" aria-expanded={!!picker} onClick={()=>{reject(false);pick('roll')}}>
+            aria-haspopup="dialog" aria-expanded={!!picker} onClick={()=>{reject(undefined);pick('roll')}}>
             <svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round">
               <path d="M11 3a9 9 0 0 0 0 18h13v-4h-5.5A9 9 0 0 0 11 3Z" fill={'rgb('+stock.color.join(',')+')'}/>
               <circle cx="11" cy="12" r="4" fill="var(--rc-panel)"/>
             </svg>
           </button>}
+          <button type="button" className="rc-edit" aria-label={t('Edit placement')} title={t('Edit placement')}>
+            <SquarePen /><span>{t('Edit')}</span>
+          </button>
           <button className="rc-reset" type="button" aria-label={t('Reset')} title={t('Reset')}><RotateCcw /></button>
           <button className="rc-help" type="button" ref={help} aria-haspopup="dialog" aria-expanded={sheet === 'help'}
             aria-label={helpTitle} title={helpTitle} onClick={() => setSheet('help')}><CircleHelp /></button>
         </div>
       </div>
+      <p className="rc-local">{t('Unanchored preview.')}</p>
       {(simulated || caution) && <div className="rc-notices">
         {simulated && <div className="rc-sim-label">
           <p className="rc-simulation">{t('Simulation only. No room tracking.')}</p>
           {onAR && <button type="button" className="rc-open-ar" onClick={()=>{
-            if (!tapeReady && tapeSession) { reject(false); pick('launch') }
+            if (!tapeReady && tapeSession) { reject(undefined); pick('launch') }
             else onAR()
           }}>{t('Open in AR')}</button>}
         </div>}
         {caution && <p className="rc-warning">{caution}</p>}
       </div>}
       <div className="rc-bottom">
+        <section className="rc-brief" aria-label={t('Position locked')}>
+          <svg viewBox="0 0 110 86" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+            <path opacity=".35" strokeDasharray="2 4" d="M10 73h96 M20 60h74 M52 51h42 M15 83 57 49 M53 82l10-33 M104 81 81 48"/>
+            <path stroke="var(--rc-blue)" strokeWidth="4" d="m61 68 7-12h20l5 5"/>
+            <path d="M14 76l20-38 19 38M34 39v41M30 38h8M30 42h8"/>
+            <rect x="24" y="5" width="20" height="31" rx="3.2" fill="var(--rc-panel)"/>
+            <path d="M24 26h20M32 32h4"/>
+            <circle cx="29.5" cy="10.5" r="1.8" fill="currentColor"/>
+            <path stroke="var(--rc-blue)" strokeDasharray="2.5 4" d="m49 19 45 28m-45-17 14 19"/>
+          </svg>
+          <h2>{t('Ready to tape.')}</h2>
+          <p>{t('Walk around to check the fit. When you’re ready, set your phone on a tripod or a stable surface and leave it still while you tape.')}</p>
+        </section>
         <p className="rc-hint" role="status" aria-atomic="true" />
         <div className="rc-dock">
+          <div className="rc-reading">
+            <div><strong>{t('Tape offset')}</strong><span className="rc-count" /></div>
+            <div><strong className="rc-distance" /><span className="rc-verdict" /></div>
+          </div>
           <div className="rc-slider">
             <button className="rc-eye" type="button" aria-label={t('Hide twin')} title={t('Hide twin')} aria-pressed="true">
               <Eye /><EyeOff />
@@ -162,11 +189,14 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
     </div>
     {picker && tapeSession && <TapeGate camera session={tapeSession} onClose={()=>pick(undefined)}>
       {(preview,change)=><>
-        {rejected && <p role="alert">{t('Reset placement or check the tape width before changing rolls.')}</p>}
+        {rejected && rejected===change && <p role="alert">{t('Couldn’t apply this roll. Check the tape width and floor clearance.')}</p>}
         <Mitre onClick={()=>{
           if (change) {
             const root = controls.current?.parentElement
-            if (!root || !changeCameraTape(root,change)) { reject(true);return }
+            if (!root || planSafetyIssue(preview) || !clearsCameraRim(preview) || !changeCameraTape(root,change)) {
+              reject(change)
+              return
+            }
             onStock?.(change)
           }
           pick(undefined)
@@ -187,6 +217,7 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
             </button>)}
         </div>
         <div className="rc-instructions" hidden={sheet !== 'help'}>
+          <p className="rc-locked-tip">{t('Move around the twin. Edit placement to move it again.')}</p>
           <p className="rc-model-only">{t('Pull the miniature onto the grid, or tap it for a suggestion.')}</p>
           <p className="rc-model-only">{t('Drag the twin to move it. Drag the target or floor for a closer view.')}</p>
           <p className="rc-model-only">{t('Tap the eye to hide the twin. Hold for a quick look.')}</p>

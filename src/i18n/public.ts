@@ -232,12 +232,12 @@ export default {
     "Escolha {send}. Transfira o arquivo para o celular e escolha {open}. O código QR abre o site. O arquivo contém o plano e as anotações. A digitalização 3D fica no dispositivo de origem.",
   ],
   "Work offline": ["Offline arbeiten", "Travailler hors ligne", "オフラインで作業", "Trabajar sin conexión", "Trabalhar offline"],
-  "Open the site and your plan online first. Test them offline before you leave. For a paper copy, choose {drawing}, then {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.": [
-    "Öffnen Sie Website und Plan zuerst online. Testen Sie beides vor der Abfahrt offline. Wählen Sie zum Drucken {drawing} und dann {sheet}. Mit {report} können Sie die Messungen am Computer prüfen. Der ursprüngliche Plan bleibt separat.",
-    "Ouvrez d’abord le site et le plan en ligne. Testez-les hors ligne avant de partir. Pour imprimer, choisissez {drawing}, puis {sheet}. Utilisez {report} pour vérifier les mesures sur votre ordinateur. Le plan d’origine reste distinct.",
-    "最初にオンラインでサイトと図面を開き、出発前にオフラインで試してください。印刷するには {drawing}、次に {sheet} を選びます。パソコンで測定値を確認するには {report} を使います。元の図面は別に保管されます。",
-    "Abre primero el sitio y el plano con conexión. Pruébalos sin conexión antes de salir. Para imprimir, elige {drawing} y luego {sheet}. Usa {report} para revisar las mediciones en tu computadora. El plano original se mantiene separado.",
-    "Primeiro abra o site e o plano com conexão à internet. Teste os dois offline antes de sair. Para imprimir, escolha {drawing} e depois {sheet}. Use {report} para revisar as medições no computador. O plano original fica separado.",
+  "Open the site and your plan online first. Test them offline before you leave. For a paper copy, open {settings} → {advanced} → {drawing} in the workspace, then choose {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.": [
+    "Öffnen Sie Website und Plan zuerst online. Testen Sie beides vor der Abfahrt offline. Öffnen Sie zum Drucken im Arbeitsbereich {settings} → {advanced} → {drawing} und wählen Sie dann {sheet}. Mit {report} können Sie die Messungen am Computer prüfen. Der ursprüngliche Plan bleibt separat.",
+    "Ouvrez d’abord le site et le plan en ligne. Testez-les hors ligne avant de partir. Pour imprimer, ouvrez {settings} → {advanced} → {drawing} dans l’espace de travail, puis choisissez {sheet}. Utilisez {report} pour vérifier les mesures sur votre ordinateur. Le plan d’origine reste distinct.",
+    "最初にオンラインでサイトと図面を開き、出発前にオフラインで試してください。印刷するには作業画面で「{settings} → {advanced} → {drawing}」を開き、「{sheet}」を選びます。パソコンで測定値を確認するには {report} を使います。元の図面は別に保管されます。",
+    "Abre primero el sitio y el plano con conexión. Pruébalos sin conexión antes de salir. Para imprimir, abre {settings} → {advanced} → {drawing} en el espacio de trabajo y elige {sheet}. Usa {report} para revisar las mediciones en tu computadora. El plano original se mantiene separado.",
+    "Primeiro abra o site e o plano com conexão à internet. Teste os dois offline antes de sair. Para imprimir, abra {settings} → {advanced} → {drawing} na área de trabalho e selecione {sheet}. Use {report} para revisar as medições no computador. O plano original fica separado.",
   ],
   "Keep a copy": ["Kopie aufbewahren", "Conserver une copie", "コピーを保存", "Guardar una copia", "Guardar uma cópia"],
   "If you clear browser storage, you can lose your work. Export a backup after each job. Keep the original 3D files separately. Share plans and reports only with the people who need them.": [

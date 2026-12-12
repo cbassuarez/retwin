@@ -35,6 +35,7 @@ jobs:
           VITE_FIELD_API: ${{ vars.RETWIN_FIELD_LIVE && 'https://licenses.retwin.app' || '' }}
           VITE_FIELD_CHECKOUT: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).checkout || '' }}
           VITE_FIELD_PUBLIC_KEY: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).publicKey || '' }}
+      - run: npm run test:seo
       - name: Verify public policy pages and checkout mode
         env:
           LIVE: ${{ vars.RETWIN_FIELD_LIVE && 'yes' || 'no' }}

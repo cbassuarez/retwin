@@ -175,8 +175,7 @@
   .guide-icon .guide-detail { transform: none; }
 }
 
-.phone-link { display: flex; align-items: center; gap: 12px; padding: 2px 6px 2px 20px; background: var(--retwin-paper); color: #14395e; border-left: 1px solid #0059bd61; }
-.phone-link strong { color: var(--retwin-blueprint); }
+.phone-link { display: flex; align-items: center; gap: 18px; padding: 2px 6px 2px 28px; background: var(--retwin-citron); color: var(--retwin-overprint); }
 .phone-link div { flex: auto; }
 /* Keep the QR quiet zone. 33 modules at three pixels each. */
 .phone-link img { flex: none; width: 99px; height: 99px; }
@@ -279,4 +278,20 @@
 }
 @media (max-width: 390px) {
   .launch-actions .mitre.import-action { padding-inline: 8px; gap: 6px; }
+}
+
+/* Keep the imported file action readable beside the two compact utilities. */
+@media (max-width: 1060px) {
+  .welcome nav .account-action { justify-content: center; min-width: 44px; }
+  .welcome nav .account-action span { display: none; }
+  .welcome > header > nav .account-action .guide-icon { display: block; width: 20px; height: 20px; }
+}
+@media (max-width: 520px) {
+  .welcome > header:has(.account-action) { gap: 6px; }
+  .welcome > header:has(.account-action) .dimension { display: none; }
+  .welcome > header > nav:has(.account-action) { gap: 4px; min-width: 0; }
+  .welcome-home nav:has(.account-action) > .import-action { white-space: normal; text-wrap: balance; line-height: 1.15; }
+}
+@media (max-width: 390px) {
+  .welcome-home nav:has(.account-action) > .import-action svg { display: none; }
 }

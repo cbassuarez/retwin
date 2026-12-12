@@ -11,3 +11,14 @@
 .rc-failed button{min-height:44px;color:var(--accent);border:1px solid currentColor}
 @media(max-width:600px){.rc-preview[open]{width:100vw;height:100dvh;border-radius:0}}
 body:has(.rc-preview[open]){overflow:hidden}
+
+@media (max-height:479px) and (min-width:600px) {
+  .rc-preview[open] {width:100vw;height:100dvh;border-radius:0}
+  .rc-preview .rc-camera.rc-sim {
+    background-color:var(--rc-panel);
+    background-size:50% auto;background-position:left center
+  }
+  .rc-sim .rc-controls {background:linear-gradient(90deg,transparent 45%,var(--rc-panel) 50%)}
+  .rc-sim .rc-bottom {align-self:center}
+  .rc-sim .rc-controls .rc-bottom .rc-dock {box-shadow:none}
+}
