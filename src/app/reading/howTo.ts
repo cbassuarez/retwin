@@ -3,12 +3,12 @@ import type { Reading } from './types'
 export default {
   title: ['How to use retwin', 'So verwenden Sie retwin', 'Comment utiliser retwin', 'retwin の使い方', 'Cómo usar retwin', 'Como usar o retwin'],
   description: [
-    'Turn a 3D scan into a full-size floor layout. Try a sample room, place the plan on your phone or by hand, then check the tape against real marks.',
-    'Übertragen Sie einen 3D-Scan in Originalgröße auf den Boden. Üben Sie im Beispielraum, platzieren Sie den Plan und prüfen Sie die Klebelinien.',
-    'Tracez un plan au sol à taille réelle à partir d’un scan 3D. Essayez la pièce fournie, placez le plan et vérifiez la pose du ruban adhésif.',
-    '3D スキャンから床に実寸でレイアウトを描く手順です。サンプルの部屋で練習し、スマートフォンまたは手作業で配置して、実際の印とテープの位置を照合します。',
-    'Pasa de un escaneo 3D a un trazado a escala real. Prueba la sala de ejemplo, coloca el plano con el teléfono o a mano y comprueba la cinta.',
-    'Transforme um escaneamento 3D em um traçado em tamanho real. Teste a sala de exemplo, posicione a planta pelo celular ou à mão e confira a fita.',
+    'Turn a 3D scan into a full-size floor layout. Try a sample exhibit, place the plan on your phone or by hand, then check the tape against real marks.',
+    'Übertragen Sie einen 3D-Scan in Originalgröße auf den Boden. Üben Sie mit einem Exponat, platzieren Sie den Plan und prüfen Sie die Klebelinien.',
+    'Tracez un plan au sol à taille réelle à partir d’un scan 3D. Essayez le modèle fourni, placez le plan et vérifiez la pose du ruban adhésif.',
+    '3D スキャンから床に実寸でレイアウトを描く手順です。展示物の例で練習し、スマートフォンまたは手作業で配置して、実際の印とテープの位置を照合します。',
+    'Pasa de un escaneo 3D a un trazado a escala real. Prueba la pieza de ejemplo, coloca el plano con el teléfono o a mano y comprueba la cinta.',
+    'Transforme um escaneamento 3D em um traçado em tamanho real. Teste a peça de exemplo, posicione a planta pelo celular ou à mão e confira a fita.',
   ],
   intro: [
     'Start with one corner. You can practice on screen without a scan. To mark the floor, bring a roll of masking tape and a tape measure.',
@@ -21,7 +21,7 @@ export default {
   sections: [
     {
       id: 'example',
-      title: ['Explore the example room', 'Den Beispielraum erkunden', 'Explorer la pièce fournie', 'サンプルの部屋を見てみる', 'Explora la sala de ejemplo', 'Explore a sala de exemplo'],
+      title: ['Place the example exhibit', 'Das Beispielexponat platzieren', 'Placer le modèle fourni', '展示物の例を配置する', 'Coloca la pieza de ejemplo', 'Posicione a peça de exemplo'],
       paragraphs: [
         [
           'On the home page, choose [[Try retwin]] or, if a previous project appears, [[New layout]]. Then select [[Try an example]].',
@@ -32,12 +32,12 @@ export default {
           'Na página inicial, escolha [[Try retwin]] ou, se aparecer um projeto anterior, [[New layout]]. Depois selecione [[Try an example]].',
         ],
         [
-          'Find the 4 m back wall. Follow the outline down the right side to the short turn inward. The open front is intentional.',
-          'Suchen Sie die 4 m lange Rückwand. Folgen Sie dem Umriss rechts bis zum kurzen Knick nach innen. Die Vorderseite ist absichtlich offen.',
-          'Repérez le mur du fond de 4 m. Suivez le contour à droite jusqu’au petit décrochement vers l’intérieur. La pièce est volontairement ouverte à l’avant.',
-          '奥の長さ 4 m の壁を見つけ、右側の輪郭を手前にたどって、内側に少し折れる部分を確認します。手前は意図的に開けてあります。',
-          'Busca la pared del fondo de 4 m. Sigue el contorno por el lado derecho hasta el pequeño entrante. El frente está abierto a propósito.',
-          'Localize a parede de 4 m ao fundo. Siga o contorno pela direita até o pequeno recuo. A frente está aberta de propósito.',
+          'On a phone, pick your tape before opening the camera. On a computer, the example opens in a preview. Drag the miniature onto the grid and trace its outline.',
+          'Auf dem Handy wählen Sie vor dem Öffnen der Kamera das Klebeband. Am Computer öffnet sich eine Vorschau. Ziehen Sie das Miniaturmodell auf das Raster und folgen Sie seinem Umriss.',
+          'Sur un téléphone, choisissez le ruban avant d’ouvrir la caméra. Sur ordinateur, l’exemple s’ouvre en aperçu. Faites glisser la miniature sur la grille et suivez son contour.',
+          'スマートフォンではカメラを開く前にテープを選びます。パソコンではプレビューが開きます。ミニチュアをグリッドにドラッグし、輪郭をなぞります。',
+          'En el teléfono, elige la cinta antes de abrir la cámara. En la computadora se abre una vista previa. Arrastra la miniatura a la cuadrícula y sigue su contorno.',
+          'No celular, escolha a fita antes de abrir a câmera. No computador, o exemplo abre em uma prévia. Arraste a miniatura para a grade e siga o contorno.',
         ],
       ],
     },
@@ -76,20 +76,20 @@ export default {
       title: ['Choose which edge to follow', 'Die Bezugskante wählen', 'Choisir le bord à suivre', 'テープの位置を決める', 'Elige qué borde seguir', 'Escolha a borda de referência'],
       paragraphs: [
         [
-          'Tap the roll beside the model. Match the width and color to your tape, then choose [[Use this roll]].',
-          'Tippen Sie auf die Rolle neben dem Modell. Stellen Sie Breite und Farbe Ihres Klebebands ein. Wählen Sie dann [[Use this roll]].',
-          'Touchez le rouleau à côté du modèle. Réglez la largeur et la couleur du ruban, puis choisissez [[Use this roll]].',
-          'モデルの横にあるロールをタップします。手元のテープに幅と色を合わせて「[[Use this roll]]」を選びます。',
-          'Toca el rollo junto al modelo. Ajusta el ancho y el color a los de tu cinta y elige [[Use this roll]].',
-          'Toque no rolo ao lado do modelo. Ajuste a largura e a cor de acordo com a sua fita e escolha [[Use this roll]].',
-        ],
-        [
           'Tap a line. Choose [[Center]] to put the middle of the tape on the line. With [[Left]] or [[Right]], one edge follows the line and the full width goes on the side shown.',
           'Tippen Sie auf eine Linie. Bei [[Center]] liegt die Bandmitte auf der Linie. Bei [[Left]] oder [[Right]] folgt eine Bandkante der Linie. Die gesamte Bandbreite liegt auf der angezeigten Seite.',
           'Touchez une ligne. Avec [[Center]], le milieu du ruban suit la ligne. Avec [[Left]] ou [[Right]], un bord suit la ligne et toute la largeur du ruban se trouve du côté indiqué.',
           '線をタップします。「[[Center]]」ではテープの中央を線に合わせます。「[[Left]]」または「[[Right]]」では片端を線に合わせ、テープの全幅が表示された側に来るように貼ります。',
           'Toca una línea. Elige [[Center]] para centrar la cinta sobre la línea. Con [[Left]] o [[Right]], un borde sigue la línea y todo el ancho de la cinta queda del lado indicado.',
           'Toque em uma linha. Escolha [[Center]] para centralizar a fita sobre a linha. Com [[Left]] ou [[Right]], uma borda acompanha a linha e toda a largura da fita fica do lado indicado.',
+        ],
+        [
+          'On your computer, select [[Send to phone]]. On your phone, tap [[Choose tape]]. Match the model, width and color to the roll you have. You can switch rolls in the camera view.',
+          'Am Computer wählen Sie „[[Send to phone]]“, auf dem Handy „[[Choose tape]]“. Wählen Sie Modell, Breite und Farbe Ihrer Klebebandrolle. In der Kameraansicht können Sie die Rolle wechseln.',
+          'Sur l’ordinateur, choisissez « [[Send to phone]] ». Sur le téléphone, choisissez « [[Choose tape]] ». Sélectionnez le modèle, la largeur et la couleur de votre ruban. Vous pouvez changer de rouleau dans la vue caméra.',
+          'パソコンでは「[[Send to phone]]」、スマートフォンでは「[[Choose tape]]」を選びます。手元のテープの製品、幅、色を指定します。カメラ画面でもテープを変更できます。',
+          'En la computadora, elige [[Send to phone]]. En el teléfono, pulsa [[Choose tape]]. Elige el modelo, el ancho y el color de tu cinta. Puedes cambiar de rollo en la vista de cámara.',
+          'No computador, selecione [[Send to phone]]. No celular, toque em [[Choose tape]]. Escolha o modelo, a largura e a cor da sua fita. Você pode trocar o rolo na visualização da câmera.',
         ],
       ],
     },
@@ -98,20 +98,20 @@ export default {
       title: ['Take the plan to the room', 'Den Plan mitnehmen', 'Emporter le plan sur place', '図面を現場に持っていく', 'Lleva el plano a la sala', 'Leve a planta ao local'],
       paragraphs: [
         [
-          'Already on your phone? Go to the next step. On a computer, choose [[Send plan]]. Transfer the downloaded file to your phone and open it with [[Import session]] on the home page.',
-          'Schon am Smartphone? Gehen Sie zum nächsten Schritt. Am Computer wählen Sie [[Send plan]]. Übertragen Sie die heruntergeladene Datei auf Ihr Smartphone und öffnen Sie sie auf der Startseite mit [[Import session]].',
-          'Vous êtes déjà sur le téléphone ? Passez à l’étape suivante. Sur l’ordinateur, choisissez [[Send plan]]. Transférez le fichier téléchargé sur le téléphone et ouvrez-le avec [[Import session]] sur la page d’accueil.',
-          'すでにスマートフォンを使っている場合は次の手順に進みます。パソコンでは「[[Send plan]]」を選び、ダウンロードしたファイルをスマートフォンに転送します。ホームの「[[Import session]]」からファイルを開きます。',
-          '¿Ya estás en el teléfono? Pasa al siguiente paso. En la computadora, elige [[Send plan]]. Transfiere el archivo descargado al teléfono y ábrelo con [[Import session]] en la página de inicio.',
-          'Já está no celular? Vá para a próxima etapa. No computador, escolha [[Send plan]]. Transfira o arquivo baixado para o celular e abra-o com [[Import session]] na página inicial.',
+          'Already on your phone? Skip to placement. On a computer, select [[Show QR code]] and scan it with your phone. Check that the codes on both screens match before you tap [[Open layout]].',
+          'Schon am Handy? Fahren Sie mit der Platzierung fort. Wählen Sie am Computer „[[Show QR code]]“ und scannen Sie den Code mit dem Handy. Vergleichen Sie die Codes auf beiden Bildschirmen, bevor Sie auf „[[Open layout]]“ tippen.',
+          'Déjà sur votre téléphone ? Passez à la mise en place. Sur l’ordinateur, choisissez « [[Show QR code]] » et scannez le code avec le téléphone. Vérifiez que les deux écrans affichent le même code avant de toucher « [[Open layout]] ».',
+          'すでにスマートフォンをお使いの場合は配置に進みます。パソコンで「[[Show QR code]]」を選び、スマートフォンで読み取ります。両方の画面のコードが一致することを確認し、「[[Open layout]]」をタップします。',
+          '¿Ya estás en el teléfono? Pasa a la colocación. En la computadora, elige [[Show QR code]] y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan antes de pulsar [[Open layout]].',
+          'Já está no celular? Passe para o posicionamento. No computador, selecione [[Show QR code]] e leia o código com o celular. Confira se os códigos nas duas telas são iguais antes de tocar em [[Open layout]].',
         ],
         [
-          'The QR code opens the site. The file carries the tape lines and notes. The original scan stays on the computer.',
-          'Der QR-Code öffnet die Website. Die Datei enthält die Klebelinien und Notizen. Der ursprüngliche Scan bleibt auf dem Computer.',
-          'Le code QR ouvre le site. Le fichier contient les lignes de ruban et les notes. Le scan d’origine reste sur l’ordinateur.',
-          'QR コードで開くのはサイトです。テープの線とメモは転送したファイルに入っています。元のスキャンはパソコンに残ります。',
-          'El código QR abre el sitio. El archivo contiene las líneas de cinta y las notas. El escaneo original se queda en la computadora.',
-          'O código QR abre o site. O arquivo contém as linhas de fita e as anotações. O modelo original fica no computador.',
+          'If the plan is too large for a QR code, choose [[Download plan]]. Transfer the file to your phone and select [[Import session]] on the home page. The original scan stays on the computer.',
+          'Ist der Plan zu groß für einen QR-Code, wählen Sie „[[Download plan]]“. Übertragen Sie die Datei auf Ihr Handy und wählen Sie auf der Startseite „[[Import session]]“. Der ursprüngliche Scan bleibt auf dem Computer.',
+          'Si le plan est trop volumineux pour un code QR, choisissez « [[Download plan]] ». Transférez le fichier sur le téléphone et choisissez « [[Import session]] » sur la page d’accueil. Le scan d’origine reste sur l’ordinateur.',
+          'プランが大きすぎてQRコードに収まらない場合は、「[[Download plan]]」を選びます。ファイルをスマートフォンに転送し、ホームで「[[Import session]]」を選びます。元のスキャンはパソコンに残ります。',
+          'Si el plano es demasiado grande para un código QR, elige [[Download plan]]. Transfiere el archivo al teléfono y elige [[Import session]] en la página de inicio. El escaneo original se queda en la computadora.',
+          'Se o plano for grande demais para um código QR, escolha [[Download plan]]. Transfira o arquivo para o celular e selecione [[Import session]] na página inicial. O escaneamento original fica no computador.',
         ],
         [
           'For a paper copy, choose [[Open workspace]], then [[Open drawing]] and [[Field sheet]].',

@@ -11,7 +11,6 @@ import { About } from './About'
 import { lazy, Suspense, useEffect } from 'react'
 import { GuideIcon } from './GuideIcon'
 import { type SessionThing } from '../lib/session'
-import { ChevronRight } from './icons'
 import { AboutGrid, HomeDrawing } from './SectionDrawing'
 import { documentPage, localizePage } from './publicPages'
 import { languageQuery, locale, t } from '../i18n'
@@ -43,7 +42,7 @@ function TitleBlock({ guide }: { guide: string }) {
       <div className="phone-link desk-only">
         <div>
           <strong>{t('Open on your phone')}</strong>
-          <p>{t('Scan to open retwin.app.')}<br />{t('Send the plan file separately.')}</p>
+          <p>{t('Scan to open retwin.app.')}</p>
         </div>
         <img width="99" height="99" src="./phone.svg" alt={t('QR code for https://retwin.app/')} />
       </div>
@@ -55,6 +54,8 @@ function ReadingLinks({ query }: { query:string }) {
   return <div className="reading-links">
     <a href={'./' + readingFiles.howTo + query}><BookOpen size={17} aria-hidden />{t('How to use retwin')}</a>
     <a href={'./' + readingFiles.blog + query}><Newspaper size={17} aria-hidden />{t('Blog')}</a>
+    <a lang="en" href="./privacy.html">Privacy</a>
+    <a lang="en" href="./terms.html">Terms</a>
   </div>
 }
 
@@ -147,11 +148,11 @@ export function Welcome({
               <div className="launch-actions">
                 {recent ? (
                   <Mitre onClick={onResume}>
-                    {recent.attributes.handoff?.kind === 'report' ? t('Review report') : t('Resume layout')} <ChevronRight className="advance" />
+                    {recent.attributes.handoff?.kind === 'report' ? t('Review report') : t('Resume layout')}
                   </Mitre>
                 ) : (
                   <Mitre href="#start">
-                    {t('Try retwin')} <ChevronRight className="advance" />
+                    {t('Try retwin')}
                   </Mitre>
                 )}
                 <Mitre secondary href={guide || '#about'}><GuideIcon name="book" />{t('About')}</Mitre>

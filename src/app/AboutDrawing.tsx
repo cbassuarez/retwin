@@ -53,7 +53,7 @@ function Dimension({ start, end, label }: { start: number[]; end: number[]; labe
 const lift = 42
 const height = exampleHeight * 57.5
 
-function Wall({ index, project }: { index: number; project: ReturnType<typeof camera>['project'] }) {
+function Wall({ index, project, prefix }: { prefix: string; index: number; project: ReturnType<typeof camera>['project'] }) {
   const from = examplePath[index], to = examplePath[index + 1]
   const [x, y] = project(from, lift)
   const [ex, ey] = project(to, lift)
@@ -63,7 +63,7 @@ function Wall({ index, project }: { index: number; project: ReturnType<typeof ca
   return (
     <g transform={transform}>
       <rect y={-height} width={w} height={height} fill={side ? '#0869ca' : '#0054b5'} fillOpacity=".91" />
-      <rect y={-height} width={w} height={height} fill="url(#wall-mesh)" />
+      <rect y={-height} width={w} height={height} fill={'url(#' + prefix + 'wall-mesh)'} />
       <rect y={-height} width={w} height={height} stroke="currentColor" strokeWidth="1.6" />
       <path d={'M0 -6H' + w} stroke="currentColor" strokeWidth=".9" />
       <path d={'M0 0V-' + height + 'H' + w} stroke="currentColor" strokeWidth="2.3" />
@@ -88,7 +88,7 @@ function heading(distance: number) {
   return angle
 }
 
-function TapeRoll({ distance, project }: { distance: number; project: ReturnType<typeof camera>['project'] }) {
+function TapeRoll({ distance, project, prefix }: { prefix: string; distance: number; project: ReturnType<typeof camera>['project'] }) {
   const angle = heading(distance), c = Math.cos(angle), s = Math.sin(angle)
   const [x, y] = project([0, 0])
   const [tx, ty] = project([c, s]), [nx, ny] = project([-s, c])
@@ -110,14 +110,14 @@ function TapeRoll({ distance, project }: { distance: number; project: ReturnType
   return (
     <g>
       <defs>
-        <linearGradient id="tape-edge">
+        <linearGradient id={prefix + 'tape-edge'}>
           <stop stopColor="#719b00" /><stop offset=".32" stopColor="#b7e510" />
           <stop offset=".63" stopColor="#e2ff66" /><stop offset="1" stopColor="#8cbb00" />
         </linearGradient>
-        <linearGradient id="tape-core">
+        <linearGradient id={prefix + 'tape-core'}>
           <stop stopColor="#f3d4a0" /><stop offset=".48" stopColor="#946839" /><stop offset="1" stopColor="#c19762" />
         </linearGradient>
-        <clipPath id="tape-bore"><circle r="24" /></clipPath>
+        <clipPath id={prefix + 'tape-bore'}><circle r="24" /></clipPath>
       </defs>
       <g transform={'matrix(' + [ux, uy, ax, ay, 0, 0] + ')'}>
         <ellipse rx="29" ry="19" fill="#003179" opacity=".35" />
@@ -125,10 +125,10 @@ function TapeRoll({ distance, project }: { distance: number; project: ReturnType
       </g>
       <g transform={'matrix(' + frame + ')'}>
         <path d={`M${-r} ${-half}a${r} ${h} 0 0 1 ${2*r} 0v${2*half}a${r} ${h} 0 0 0 ${-2*r} 0Z`}
-          fill="url(#tape-edge)" stroke="#99c705" strokeWidth=".7" />
+          fill={'url(#' + prefix + 'tape-edge)'} stroke="#99c705" strokeWidth=".7" />
         {depth > .002 && <g transform={`translate(0 ${half}) scale(1 ${depth})`}>
-          <g clipPath="url(#tape-bore)">
-            <circle cy={-Math.min(48, 2*half/depth)} r="53" stroke="url(#tape-core)" strokeWidth="58" />
+          <g clipPath={'url(#' + prefix + 'tape-bore)'}>
+            <circle cy={-Math.min(48, 2*half/depth)} r="53" stroke={'url(#' + prefix + 'tape-core)'} strokeWidth="58" />
           </g>
           <circle r="34" stroke="var(--retwin-citron)" strokeWidth="16" />
           <circle r="25" stroke="#f8dda9" strokeWidth="2" />
@@ -144,6 +144,58 @@ function TapeRoll({ distance, project }: { distance: number; project: ReturnType
   )
 }
 
+function projection(distance: number, yaw: number) {
+  const { project, matrix, floorMatrix } = camera(yaw)
+  const points = examplePath.map(p => project(p))
+  const floor = 'M' + points.join('L')
+  const laid = tracedPath(distance)
+  const tape = 'M' + laid.join('L')
+  const roll = project(laid[laid.length-1])
+  return { project, matrix, floorMatrix, points, floor, tape, distance, roll }
+}
+
+// The room key is a fixed print of the same geometry. Its SVG paints
+// need their own IDs so rotating the live demo never moves this grid.
+function RoomProjection({ view, prefix = '' }: { view: ReturnType<typeof projection>; prefix?: string }) {
+  const { project, matrix, floorMatrix, floor, tape, distance, roll } = view
+  return (
+    <>
+      <defs>
+        <pattern id={prefix + 'wall-mesh'} width="23" height="23" patternUnits="userSpaceOnUse">
+          <path d="M0 23V0H23" stroke="currentColor" strokeWidth="1.35" opacity=".72" />
+          <path d="M0 0L23 23" stroke="currentColor" opacity=".48" strokeWidth=".7" />
+        </pattern>
+        <pattern id={prefix + 'room-grid'} width="1" height="1" patternUnits="userSpaceOnUse" patternTransform={'matrix(' + matrix + ')'}>
+          <path d="M0 1V0H1" stroke="currentColor" strokeWidth=".05" opacity=".5" />
+        </pattern>
+      </defs>
+      <path d={floor + 'Z'} fill="#0051b4" fillOpacity=".65" />
+      <path d={floor + 'Z'} fill={'url(#' + prefix + 'room-grid)'} />
+      <path d={floor} stroke="currentColor" strokeDasharray="6 5" strokeWidth="1.6" />
+      <g className={prefix ? undefined : 'laid-tape'} transform={'matrix(' + floorMatrix + ')'} strokeWidth={tapeWidth / 100}>
+        <path d={tape} stroke="#003d8d" transform="translate(.025 .035)" />
+        <path d={tape} stroke="var(--retwin-citron)" />
+        <path d={tape} stroke="#e7ff95" strokeWidth=".014" />
+      </g>
+      <g stroke="currentColor" strokeWidth="1.2" strokeDasharray="4 4">
+        {examplePath.map((pt, i) => <path key={i} d={'M' + project(pt, lift) + 'v' + lift} />)}
+      </g>
+      {[1, 0, 2, 3, 4].map(index => <Wall key={index} index={index} project={project} prefix={prefix} />)}
+      <Dimension start={project(examplePath[1], lift+height+30)} end={project(examplePath[2], lift+height+30)} label="4 m" />
+      <Dimension start={project(examplePath[0], lift+height+30)} end={project(examplePath[1], lift+height+30)} label={formatNumber(2.4) + ' m'} />
+      <g className={prefix ? undefined : 'moving-roll'} transform={'translate(' + roll + ')'}><TapeRoll distance={distance} project={project} prefix={prefix} /></g>
+    </>
+  )
+}
+
+export function RoomKeyDrawing() {
+  return (
+    <svg className="faq-room" viewBox="0 -15 620 525" fill="none" aria-hidden="true">
+      <RoomProjection view={projection(perimeter, 0)} prefix="faq-" />
+    </svg>
+  )
+}
+
 // The projected floor itself is the control. A tap moves the roll to
 // that part of the room. Dragging follows the closest wall in either direction.
 export function AboutDrawing() {
@@ -155,12 +207,8 @@ export function AboutDrawing() {
   useMotionValueEvent(swivel, 'change', turn)
   const playback = useRef<ReturnType<typeof animate>>()
   const pressed = useRef<{ id: number; x: number; y: number; moved: boolean }>()
-  const { project, matrix, floorMatrix } = camera(still ? 0 : yaw)
-  const points = examplePath.map(p => project(p))
-  const floor = 'M' + points.join('L')
-  const laid = tracedPath(distance)
-  const tape = 'M' + laid.join('L')
-  const roll = project(laid[laid.length-1])
+  const view = projection(distance, still ? 0 : yaw)
+  const { points, roll } = view
 
   function move(from: number, to: number, seconds: number) {
     playback.current?.stop()
@@ -225,30 +273,7 @@ export function AboutDrawing() {
         onPointerLeave={() => swivel.set(0)}
         onLostPointerCapture={() => { pressed.current = undefined }}
         aria-label={t('The example room, 4 meters wide and 2.4 meters deep. Its five walls line up with the tape on the floor, leaving the front open.')}>
-        <defs>
-          <pattern id="wall-mesh" width="23" height="23" patternUnits="userSpaceOnUse">
-            <path d="M0 23V0H23" stroke="currentColor" strokeWidth="1.35" opacity=".72" />
-            <path d="M0 0L23 23" stroke="currentColor" opacity=".48" strokeWidth=".7" />
-          </pattern>
-          <pattern id="room-grid" width="1" height="1" patternUnits="userSpaceOnUse" patternTransform={'matrix(' + matrix + ')'}>
-            <path d="M0 1V0H1" stroke="currentColor" strokeWidth=".05" opacity=".5" />
-          </pattern>
-        </defs>
-        <path d={floor + 'Z'} fill="#0051b4" fillOpacity=".65" />
-        <path d={floor + 'Z'} fill="url(#room-grid)" />
-        <path d={floor} stroke="currentColor" strokeDasharray="6 5" strokeWidth="1.6" />
-        <g className="laid-tape" transform={'matrix(' + floorMatrix + ')'} strokeWidth={tapeWidth / 100}>
-          <path d={tape} stroke="#003d8d" transform="translate(.025 .035)" />
-          <path d={tape} stroke="var(--retwin-citron)" />
-          <path d={tape} stroke="#e7ff95" strokeWidth=".014" />
-        </g>
-        <g stroke="currentColor" strokeWidth="1.2" strokeDasharray="4 4">
-          {examplePath.map((pt, i) => <path key={i} d={'M' + project(pt, lift) + 'v' + lift} />)}
-        </g>
-        {[1, 0, 2, 3, 4].map(index => <Wall key={index} index={index} project={project} />)}
-        <Dimension start={project(examplePath[1], lift+height+30)} end={project(examplePath[2], lift+height+30)} label="4 m" />
-        <Dimension start={project(examplePath[0], lift+height+30)} end={project(examplePath[1], lift+height+30)} label={formatNumber(2.4) + ' m'} />
-        <g className="moving-roll" transform={'translate(' + roll + ')'}><TapeRoll distance={distance} project={project} /></g>
+        <RoomProjection view={view} />
       </svg>
     </div>
   )

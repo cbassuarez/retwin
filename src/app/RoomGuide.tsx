@@ -1,6 +1,8 @@
+import { CameraControls, cameraNodes } from './CameraControls'
+import { createPortal } from 'react-dom'
 import { t as msg, displayMeasure } from '../i18n'
 import { measure } from '../lib/units'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { roomGuide, reach, checkSpan, distance, nearestCorner, type FloorPoint, type RoomGuide as Plan } from '../lib/roomGuide'
 import { witnessIndices } from '../lib/roomControl'
 import { RoomChecks } from './RoomChecks'
@@ -9,7 +11,9 @@ import type { SpatialOverlay } from '../lib/xrPlacement'
 import { placeXR } from '../lib/roomXR'
 import { laneSideWords } from '../lib/tape'
 import type { LiveScan } from './ctx'
-import type { SessionThing } from '../lib/session'
+import { setStock, type SessionThing } from '../lib/session'
+import { TapeGate, type CameraTape } from './TapeGate'
+import { Mitre, paperContact } from './Mitre'
 import type { AppCtx } from './ctx'
 import { Close, ChevronLeft, ChevronRight, Download } from './icons'
 import { Dialog, fmtLen } from './ui'
@@ -17,6 +21,8 @@ import { downloadFile,phonePlan,sharePlan,supportsPlanShare } from '../lib/trans
 import { TransferActions } from './PhoneTransfer'
 import { sourceNotice } from './sourceNotice'
 import '../styles/roomGuide.css'
+
+const StudioPreview=lazy(()=>import('./CameraPreview').then(m=>({default:m.StudioPreview})))
 
 export function Diagram({ plan, index, select, spots }: { plan: Plan; spots?:number[]; index: number; select:(i:number)=>void }) {
   const { a, b, tall, corners, center } = plan
@@ -131,16 +137,37 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
 // AR Quick Look expects an image as the sole child of a rel=ar link.
 const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
 
-export function DirectCamera({session,scan,onLaunch,disabled}:{session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock}:CameraTape & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
   const plan=useMemo(()=>roomGuide(session),[session])
   const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
   return plan?<div className="sp-direct">
-    <Preview session={session} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+    <CameraEntry session={session} tapeReady={tapeReady} onStock={onStock} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
       scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
   </div>:null
 }
 
-function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled}:{session:SessionThing;direct?:boolean;onLaunch?:()=>void;disabled?:boolean;plan:Plan;unit:AppCtx['units'];scan:SpatialOverlay['scan'];floorY:number;measured:boolean}) {
+type EntryProps = CameraTape & {
+  session:SessionThing; direct?:boolean; onLaunch?:()=>void; disabled?:boolean
+  plan:Plan; unit:AppCtx['units']; scan:SpatialOverlay['scan']; floorY:number; measured:boolean
+}
+
+function CameraEntry(props:EntryProps) {
+  const [picking, pick] = useState(false)
+  if (props.tapeReady) return <Preview {...props}/>
+  return <>
+    <Mitre disabled={props.disabled} onClick={()=>pick(true)}>{msg('Choose tape')}</Mitre>
+    {picking && <TapeGate session={props.session} onClose={()=>pick(false)}>
+      {(session,stock,select)=>{
+        const plan = stock ? roomGuide(session,props.plan.compact) : props.plan
+        return plan && <div className="sp-direct"><Preview {...props} session={session} plan={plan}
+          onStock={roll=>{select(roll);props.onStock?.(roll)}}
+          onLaunch={()=>{if(stock) props.onStock?.(stock);props.onLaunch?.()}}/></div>
+      }}
+    </TapeGate>}
+  </>
+}
+
+function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady}:EntryProps) {
   const [apple] = useState(()=>document.createElement('a').relList.supports?.('ar') ?? false)
   const [xr, setXR] = useState<boolean>()
   const [unlocked,unlock]=useState<Plan>()
@@ -149,8 +176,7 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
   const [blocked,markBlocked]=useState<Plan>()
   const caution=sourceNotice(session)
   const [tapeOnly,showTapeOnly]=useState(false)
-  const turn=useRef<HTMLButtonElement>(null), previous=useRef<HTMLButtonElement>(null)
-  const next=useRef<HTMLButtonElement>(null),isolate=useRef<HTMLButtonElement>(null)
+  const [studio,showStudio]=useState(false)
   // Invalidate synchronously. On a switch to tape only, do not offer
   // the old private scene for the frame before effect cleanup.
   const assetKey=useMemo(()=>({}),[plan,apple,xr,measured,preview,tapeOnly,scan?.object,scan?.meta,floorY])
@@ -208,7 +234,12 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     setBusy(true)
     setError('')
     try {
-      await placeXR(plan,{root:overlay.current!,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!,spatial:{scan,floorY,turn:turn.current!,back:previous.current!,next:next.current!,isolate:isolate.current!}},controller.current.signal,measured)
+      const root=overlay.current!
+      if(measured)await placeXR(plan,{root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!},controller.current.signal,true)
+      else {
+        const nodes=cameraNodes(root)
+        await placeXR(plan,{...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}},controller.current.signal)
+      }
     } catch {
       markBlocked(plan)
       setError('AR could not start. Check camera permission or use the field app or Advanced.')
@@ -216,9 +247,11 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
   }
   return <div className="rg-preview">
     {xr===undefined?<p role="status">{msg("Preparing camera…")}</p>:
-     xr?<button className="rg-launch" disabled={busy||disabled} onClick={start}>{busy?msg("Opening camera…"):msg("Open camera")}</button>:null}
+     xr?<button className="rg-launch crepe crepe-primary" {...paperContact} disabled={busy||disabled} onClick={start}>{busy?msg("Opening camera…"):msg("Open camera")}</button>:null}
     {error && <p role="alert">{msg(error)}</p>}
-    {direct&&(xr===false||blocked===plan)&&<><button className="rg-launch" disabled={busy||disabled} onClick={sendToField}>{msg("Use Retwin Field")}</button>
+    {direct && scan && (xr===false||blocked===plan) && <Mitre secondary={!!xr} disabled={disabled||busy}
+      onClick={()=>showStudio(true)}>{msg('Preview placement')}</Mitre>}
+    {direct&&(xr===false||blocked===plan)&&<><button className={scan || xr ? "rg-launch rg-field" : "rg-launch crepe crepe-primary"} {...paperContact} disabled={busy||disabled} onClick={sendToField}><Download aria-hidden/>{msg("Use Retwin Field")}</button>
        <p role="status">{shared===plan?msg("Check that the file arrived."):msg("Open the file in Retwin Field to snap to the room.")}</p></>}
     {!xr&&xr!==undefined&&<details className="rg-unlocked" open={preview}
       onToggle={e=>{unlock(e.currentTarget.open?plan:undefined);showTapeOnly(false)}}>
@@ -233,21 +266,20 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     </details>}
     {!direct&&measured&&<p>{msg('Set A and B {span} apart.',{span:displayMeasure(fmtLen(plan.span,unit))+' '+unit})+' '+(xr?msg("Sight A, B, then both again."):msg("Align the rings with your marks."))}</p>}
     {!direct&&<p>{xr?msg("Camera checks are local estimates."):msg("Use Retwin Field for guided tape checks.")} {msg("Verify critical marks independently.")}</p>}
-    <div ref={overlay} className="rg-xr">
+    {!direct&&!measured&&scan&&<button className="rg-export" type="button" disabled={disabled||busy} onClick={()=>showStudio(true)}>{msg('Preview placement')}</button>}
+    {studio&&scan&&<Suspense fallback={<p role="status">{msg('Preparing camera…')}</p>}><StudioPreview session={session} scan={scan} onStock={onStock} tapeReady onClose={()=>showStudio(false)}/></Suspense>}
+    {!measured ? direct && tapeReady ? createPortal(<CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/>,document.body)
+      : <CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/> : <div ref={overlay} className="rg-xr">
       <div className="rg-toolbar">
         <button ref={exit}>{msg("Exit AR")}</button>
-        <button ref={turn} hidden>{msg("Turn")}</button>
-        <button ref={isolate} hidden>{msg("Tape only")}</button>
-        <button ref={previous} hidden>{msg("Previous")}</button>
-        <button ref={next} hidden>{msg("Next")}</button>
       </div>
       <div>
         {caution&&<p className="sp-notice">{caution}</p>}
         <p ref={hint} role="status" />
         <button ref={reset}>{msg("Reset")}</button>
-        <button ref={accept} className="rg-launch">{msg("Place here")}</button>
+        <button ref={accept} className="rg-launch crepe crepe-primary">{msg("Place here")}</button>
       </div>
-    </div>
+    </div>}
   </div>
 }
 
@@ -255,6 +287,7 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
   ctx: AppCtx; focus: number; close: ()=>void; tags: ()=>void; wall: ()=>void
 }) {
   const {session,units} = ctx
+  const setTape:NonNullable<CameraTape["onStock"]> = stock=>ctx.patch(d=>setStock(d,stock))
   const [measured,setMeasured]=useState(false)
   const meta=session.features.twin.properties.scans.find(m=>m.toKey&&m.visible&&ctx.scans.some(s=>s.meta.id===m.id))
   const scan=meta&&ctx.scans.find(s=>s.meta.id===meta.id)
@@ -283,13 +316,13 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
       {plan ? <>
         {mixed && <p>{msg("Showing floor lines only. Use Advanced for walls.")}</p>}
         {note&&<p className="sp-notice">{note}</p>}
-        <Preview session={session} plan={plan} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
+        <CameraEntry session={session} plan={plan} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
           scan={scan&&meta?{object:scan.object,meta}:undefined}/>
         <details>
           <summary>{msg("Use Retwin Field on a phone")}</summary>
           <p>{msg("Open this layout in the preview app to place, tape and check the work. The scan stays on this device.")}</p>
           {plan.compact&&<p>{msg("The app uses outside marks. Switch back before transferring.")}</p>}
-          <TransferActions session={session} report={false}/>
+          <TransferActions session={session} report={false} onStock={setTape}/>
         </details>
         <details className="rg-manual" onToggle={e=>{if(!e.currentTarget.open){setMeasured(false);setCompact(false)}}}>
         <summary>{msg("Advanced · Measure by hand")}</summary>
@@ -297,7 +330,7 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
           <input type="checkbox" checked={measured} onChange={e=>setMeasured(e.target.checked)}/>
           {msg("Use two marks in AR")}
         </label>}
-        {spots.length>0&&<button className="rg-verify-open" onClick={()=>showChecks(true)}>{msg("Check placement")} <ChevronRight/></button>}
+        {spots.length>0&&<button className="rg-verify-open crepe crepe-primary" onClick={()=>showChecks(true)}>{msg("Check placement")} <ChevronRight/></button>}
         <Measures plan={plan} toggle={()=>setCompact(!compact)} initial={Math.max(start,0)} unit={unit} setUnit={setUnit} limit={limit}/>
         </details>
       </> : <p>{msg("Add a floor line with two distinct points in Lines to place this plan.")}</p>}

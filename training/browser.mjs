@@ -46,17 +46,25 @@ async function download(button, prefix = '') {
   return path
 }
 
+async function sendToPhone(prefix = '') {
+  await click('Send to phone')
+  await page.locator('.tape-stock-picker').waitFor()
+  await click('Show QR code')
+  return download(page.getByRole('button', {name:'Download plan', exact:true}), prefix)
+}
+
 try {
   await checkGrid(browser)
   // Camera handoff without drawing or intermediate placement dialogs.
   // Only the OS capability check is simulated. No camera access is needed.
-  for(const platform of ['webxr','quicklook']){
+  for(const platform of ['webxr','quicklook','simulation']){
     page=await open(390,844)
     await page.addInitScript(platform=>{
       if(platform==='quicklook'){
         const supported=DOMTokenList.prototype.supports
         DOMTokenList.prototype.supports=function(token){return token==='ar'||supported.call(this,token)}
-      }else Object.defineProperty(navigator,'xr',{value:{
+      }else if(platform==='simulation') Object.defineProperty(navigator,'xr',{value:undefined})
+      else Object.defineProperty(navigator,'xr',{value:{
         isSessionSupported:async()=>true,
         requestSession:async()=>{
           document.body.dataset.userGesture=String(navigator.userActivation.isActive)
@@ -65,8 +73,11 @@ try {
       }})
     },platform)
     await page.goto(url+'#start')
+    await page.getByText(/GLB, glTF, OBJ/).waitFor()
     await click('Try an example')
-    const launch=page.getByRole('button',{name:platform==='webxr'?'Open camera':'Use Retwin Field',exact:true})
+    await page.locator('.page-1 .tape-stock-picker').waitFor()
+    const action = {webxr:'Open camera', quicklook:'Use Retwin Field', simulation:'Preview placement'}
+    const launch=page.getByRole('button',{name:action[platform],exact:true})
     await launch.waitFor()
     assert.equal(await page.locator('.desk,dialog.rg,.sp-choices,input[type=number]:visible').count(),0)
     assert.equal(await page.getByRole('button',{name:'Place in room'}).count(),0)
@@ -78,9 +89,21 @@ try {
       const fallback=await download(page.getByRole('button',{name:'Use Retwin Field',exact:true}),'denied-')
       assert.equal(JSON.parse(readFileSync(fallback,'utf8')).attributes.handoff.kind,'plan')
       assert.equal(await page.locator('a[rel=ar], dialog, .desk').count(),0)
+      await click('Back')
+      await page.getByRole('button',{name:'Choose tape',exact:true}).waitFor()
       await click('Open workspace')
       await page.locator('.sp-work').waitFor()
       assert.equal(await page.locator('dialog.rg,.desk').count(),0)
+    }else if(platform==='simulation'){
+      await launch.click()
+      const sim = page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"]')
+      await sim.locator('.rc-tray:enabled').tap()
+      await sim.and(page.locator('[data-tray="false"]')).waitFor()
+      await sim.locator('.rc-accept:enabled').waitFor()
+      assert.equal(await sim.locator('.rc-accept').innerText(),'Lock position')
+      await screen('exhibit-on-grid')
+      await sim.locator('.rc-exit').tap()
+      await launch.waitFor()
     }else{
       assert.equal(await page.locator('a[rel=ar]').count(),0)
       const fieldFile=await download(launch,'field-')
@@ -104,14 +127,14 @@ try {
   }
   console.log('Passed direct camera entry, permission denial, saved workspace and Quick Look export')
   const desk = page = await open(1350, 850)
-  await page.goto(url + '#start')
-  await page.getByText(/GLB, glTF, OBJ/).waitFor()
-  await click('Try an example')
+  // Use the five-wall About plan for the reference survey below.
+  await page.goto(new URL('?example=room#start', url).href)
   await page.locator('.sp-model').waitFor()
   assert.equal(await page.locator('.sp-choices').count(),0)
   assert.equal(await page.locator('input[type=number]:visible').count(),0)
-  // The normal desktop action sends directly, without opening a dialog or plan.
-  const directPlan=await download(page.getByRole('button',{name:'Send plan',exact:true}), 'direct-')
+  const directPlan = await sendToPhone('direct-')
+  await click('Close')
+  await click('Back')
   assert.equal(await page.locator('dialog, .desk').count(),0)
   const direct=JSON.parse(readFileSync(directPlan,'utf8'))
   assert.equal(direct.attributes.handoff.kind,'plan')
@@ -133,8 +156,7 @@ try {
     await click('Close')
   }
   await screen('desk')
-  await click('Send plan')
-  const plan = await download(page.getByRole('dialog').getByRole('button', { name: 'Send plan', exact: true }))
+  const plan = await sendToPhone()
 
   const units = JSON.parse(readFileSync(plan, 'utf8')).attributes.units
   assert.equal(units, 'in')
@@ -253,8 +275,7 @@ try {
   // Give the camera trial a corrected source. The room survey can align
   // the tape, but it cannot verify the original room or clear this notice.
   page = desk
-  await page.goto(url + '#start')
-  await click('Try an example')
+  await page.goto(new URL('?example=room#start', url).href)
   await page.locator('.source-check summary').click()
   for (const [i, length] of [4000, 2400, Math.hypot(4000, 2400)].entries()) {
     await page.locator('.source-check input').nth(i).fill(fromMm(length*1.02))
@@ -262,7 +283,7 @@ try {
   await click('Adjust scale using A–B')
   const caution = 'Scale adjusted from A–B. Preview only.'
   await text(caution).waitFor()
-  const cameraPlan = await download(page.getByRole('button',{name:'Send plan',exact:true}), 'corrected-')
+  const cameraPlan = await sendToPhone('corrected-')
 
   // The real detector and media pipeline see successive image frames only.
   page = await open(390, 844)
@@ -384,7 +405,7 @@ try {
   assert.equal(failures.length,2)
   assert(Math.abs(failures[1].measured - .008) < 1e-9)
   await page.getByText('Send a new plan without checks').click()
-  assert.equal(await page.getByRole('button',{name:'Send plan',exact:true}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Send to phone',exact:true}).count(),0)
   page = desk
   await page.goto(url + '#home')
   await read(checked)

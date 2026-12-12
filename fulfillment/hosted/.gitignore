@@ -1,4 +1,5 @@
 .wrangler/
+.sandbox-site/
 .dev.vars*
 .env*
 wrangler.live.toml

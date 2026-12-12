@@ -17,6 +17,27 @@ The previous wall check sampled just 5 mm above and below the 50.8 mm cut. It mi
 
 The check changes the warning and the highlighted segments. It leaves all vertices in place. A change in height can expose a real step or taper. Remeasure the base at the same station, check for a change of level, then recapture the wall and floor together from another direction. See [source checks](phone-lidar.md) for scale and repeat-capture checks.
 
+At the primary survey band, the narrow probe highlighted at least one endpoint segment on 6 of 18 out-of-tolerance spans. The wider probe highlighted 16 of 18. It also highlighted all six spans inside tolerance, compared with zero previously. The two remaining unmarked spans fell short by 26.0 mm and 7.0 mm. These flags indicate sensitivity to height. Neither color certifies a length.
+
+## Where the floor needs a check
+
+The [inspection grid](../src/lib/floorHeights.ts) chooses two areas from phone data before reading the survey. It starts with the largest height difference among supported centers at least two cell widths apart. That deliberately targets a possible problem. The pair does not estimate typical error.
+
+| Floor observation | Phone mesh | Laser survey |
+| --- | ---: | ---: |
+| A relative to its own floor | −16.60 mm | −5.55 mm |
+| B relative to its own floor | +29.75 mm | +1.56 mm |
+| Rise from A to B | 46.35 mm | 7.10 mm |
+| Middle 80% spread across 76 comparable centers | 33.95 mm | 8.89 mm |
+
+The locations are 4.53 m apart. Subtracting A from B cancels each file’s vertical origin. The rises differed by **39.25 mm** using unrounded values. The three registration seeds reproduced this difference to the displayed precision. A vertical shift of the whole file cannot resolve it. Physical objects, the export, tilt, registration and local reconstruction errors can all affect the readings.
+
+The 9 × 13 grid used 0.5 m squares. The phone supplied 78 usable centers. For each, take the median survey height within a horizontal radius of 50 mm and within 100 mm of the laser floor. Require ten points and a 10th to 90th percentile spread no greater than 12.7 mm. A had 50 points and B had 80. One other disk was empty and one mixed heights too widely. The 76-center comparison weights each common center once. The initial 32.4 mm warning instead weights nearby triangle centroids by area.
+
+The runner also tests what would happen if Retwin leveled the room. In the phone file alone, select upward faces with normal Y above 0.95 and centroids within 80 mm of the dominant −1.165 m band. Fit a plane to the 4,694 centroids by area, then repeat ten times with Huber weights and a 6.35 mm threshold. Rotate the plane normal upright about its intercept, recut 50.8 mm above the plane and use the same 24 survey spans without refitting the registration.
+
+The fitted tilt was 0.271°. All 24 spans remained measurable, but 15 absolute differences grew by over 0.01 mm. The median rose from 24.66 to 25.36 mm. Only 7 of 24 were within 6.35 mm. The trial is exploratory. Retwin preserves the original orientation and asks for independent measurements.
+
 ## Data and method
 
 The [MuSHRoom study](https://arxiv.org/html/2311.02778v2#S3) describes the iPhone 12 Pro Max capture with Polycam and the separately registered FARO Focus 3D X130 tripod scans. The [dataset authors](https://github.com/TUTvision/MuSHRoom) describe the Polycam mesh as a visualization in a different frame from the poses. We test that export as an ordinary user file. We use their downsampled survey points directly. This is a Retwin experiment outside the official benchmark.
@@ -46,4 +67,4 @@ tar -xOzf "$HONKA/honka_mesh_pd.tar.gz" room_datasets/honka/gt_pd.ply > "$HONKA/
 PYTHON=python3 node training/phone-survey.mjs "$HONKA" > "$HONKA/report.json"
 ```
 
-The [importer runner](../training/phone-survey.mjs) calls production geometry code. The [survey script](../training/phone-survey.py) contains the dataset-specific registration, station selection and scoring. The JSON retains both endpoints and the sign of each length difference, phone minus survey.
+The [importer runner](../training/phone-survey.mjs) calls production geometry code. The [survey script](../training/phone-survey.py) contains the dataset-specific registration, station selection and scoring. The JSON retains both endpoints, the highlighted segments at each crossing, the sign of each length difference and the grid comparisons. The separate leveling trial appears under `levelingTrial`. It never changes the production results.

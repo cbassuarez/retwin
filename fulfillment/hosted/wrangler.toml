@@ -4,6 +4,13 @@ compatibility_date = "2026-08-01"
 workers_dev = true
 preview_urls = false
 
+# Sandbox only. Never include the device test in the live configuration.
+[build]
+command = "node fulfillment/device/build.mjs"
+
+[assets]
+directory = "./.sandbox-site"
+
 [vars]
 ENVIRONMENT = "test"
 ORIGIN = "https://retwin-licenses-sandbox.cbassuarez.workers.dev"

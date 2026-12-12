@@ -25,7 +25,7 @@ function text(line: Line) {
 
 function OpenPlanner({ sample = false }: {sample?:boolean}) {
   return <Mitre href={readingHref(sample ? 'example' : 'start')}>
-    {t(sample ? 'Try an example' : 'Open planner')}<ChevronRight size={18} aria-hidden />
+    {t(sample ? 'Try an example' : 'Open planner')}
   </Mitre>
 }
 

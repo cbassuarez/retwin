@@ -6,7 +6,9 @@ import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), 'Use a loopback preview')
-const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE })
+const browser = await chromium.launch({
+  headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE, args: ['--enable-unsafe-swiftshader'],
+})
 const errors = []
 const setup = /\/Setup-.*\.js$/
 const cta = 'a.launch[href="#start"]'
@@ -77,12 +79,13 @@ try {
   }
   assert.equal(resources.filter(r => r.endsWith('/about.html')).length, 1)
   await activate(page)
-  assert.ok(!resources.some(r => /three\.module|loaders-|\.glb|\.worker-/.test(r)))
+  assert.ok(!resources.some(r => /three\.module|loaders-|exampleExhibit-|\.glb|\.worker-/.test(r)))
   const timing = await page.evaluate(() => performance.getEntriesByType('resource')
     .filter(r => /\/Setup-.*\.js$/.test(r.name)).map(r => r.transferSize))
   assert.equal(timing.filter(bytes => bytes > 500).length, 1, 'Only one full script transfer')
   console.log('Setup prefetched', distance, 'px before entry. Script transfer sizes', timing)
   await page.getByRole('button', { name: 'Try an example' }).click()
+  await page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"] .rc-exit').click()
   await page.getByRole('button', { name: 'Open workspace',exact:true }).click()
   await page.getByRole('button',{name:'Open drawing'}).click()
   const sheet = page.locator('.desk-paper:enabled')

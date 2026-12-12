@@ -2,7 +2,12 @@ import { t as msg } from '../i18n'
 import { useMemo, useState } from 'react'
 import type { LayoutLine, SessionThing } from '../lib/session'
 import { checkResult } from '../lib/checks'
-import { downloadFile, fieldReport, phonePlan, planRevision, sessionFileName, sharePlan, supportsPlanShare } from '../lib/transfer'
+import { downloadFile, fieldReport, planRevision, sessionFileName, sharePlan, supportsPlanShare } from '../lib/transfer'
+import { PhoneCode } from './PhoneCode'
+import { TapeGate } from './TapeGate'
+import { Mitre, paperContact } from './Mitre'
+import { ArrowRight, Smartphone } from 'lucide-react'
+import type { TapeStock } from '../lib/tape'
 import { Download, Upload } from './icons'
 import { Button, Section } from './ui'
 import { sourceNotice } from './sourceNotice'
@@ -46,7 +51,9 @@ const feedback = {
   blocked: 'The download failed. Check the browser settings.',
 }
 
-export function TransferActions({ session, report, disabled }: { session: SessionThing; report: boolean; disabled?: boolean }) {
+export function TransferActions({ session, report, disabled, onStock, drawing }: { drawing?:boolean; session: SessionThing; onStock?:(stock:TapeStock)=>void; report: boolean; disabled?: boolean }) {
+  const [picking, pick] = useState(false)
+  const [sending, sendPlan] = useState<SessionThing>()
   const [canShare] = useState(() => supportsPlanShare(navigator))
   const [status, setStatus] = useState<keyof typeof feedback>('idle')
   const busy = status === 'waiting'
@@ -55,10 +62,25 @@ export function TransferActions({ session, report, disabled }: { session: Sessio
   if (checks?.fail || checks?.issue || (review && !report))
     return <p role="alert" className="callout">{msg("Resolve the setup or failed checks before sending a fresh plan. You can still return the field report.")}</p>
 
+  if (!report) return <>
+    {drawing ? <button className="desk-go crepe crepe-primary" {...paperContact} disabled={disabled} onClick={()=>pick(true)}>
+      {msg("Send to phone")}<ArrowRight aria-hidden />
+    </button> : <div className="transfer-actions">
+      <Button variant="primary" disabled={disabled} onClick={()=>pick(true)}><Smartphone aria-hidden /> {msg("Send to phone")}</Button>
+    </div>}
+    {picking && <TapeGate session={session} onClose={()=>pick(false)}>
+      {(preview, change)=><Mitre disabled={disabled} onClick={()=>{
+        if (change) onStock?.(change)
+        sendPlan(preview)
+      }}>{msg('Show QR code')}</Mitre>}
+    </TapeGate>}
+    {sending && <PhoneCode session={sending} onClose={()=>sendPlan(undefined)} />}
+  </>
+
   async function send(share: boolean) {
     if (busy) return
     try {
-      const file = report ? fieldReport(session) : phonePlan(session)
+      const file = fieldReport(session)
       if (share) {
         setStatus('waiting')
         setStatus(await sharePlan(navigator, file))
@@ -78,10 +100,10 @@ export function TransferActions({ session, report, disabled }: { session: Sessio
   return <>
     <div className="transfer-actions" aria-busy={busy}>
       <Button variant="primary" disabled={busy || disabled} onClick={() => void send(false)}>
-        <Download /> {review ? msg("Download report") : report ? msg("Return field report") : msg("Send plan")}
+        <Download /> {review ? msg("Download report") : msg("Return field report")}
       </Button>
       {canShare && <Button disabled={busy || disabled} onClick={() => void send(true)}>
-        <Upload /> {report ? msg("Share report") : msg("Share plan")}
+        <Upload /> {msg("Share report")}
       </Button>}
     </div>
     <p className="transfer-result" role="status" aria-atomic="true" data-error={['error', 'unavailable', 'blocked'].includes(status)}>
@@ -90,7 +112,7 @@ export function TransferActions({ session, report, disabled }: { session: Sessio
   </>
 }
 
-export function PhoneTransfer({ session, unsaved }: { session: SessionThing; unsaved: boolean }) {
+export function PhoneTransfer({ session, unsaved, onStock }: { session: SessionThing; onStock:(stock:TapeStock)=>void; unsaved: boolean }) {
   const sourceNote = sourceNotice(session)
   const lines = session.features.layout.properties.lines
   const checks = session.features.checks.properties.entries.length
@@ -105,19 +127,10 @@ export function PhoneTransfer({ session, unsaved }: { session: SessionThing; uns
     {(!lines.length || (preset && !practice)) && (
       <p className="callout mt-2">{!lines.length ? msg("This plan has no tape lines.") : msg("This plan has only the preset lines.")} {msg("Use Twin or Lines to add your outline.")}</p>
     )}
-    <p className="hint mt-2">{sessionFileName(name, true)}</p>
-    <TransferActions key={revision} session={session} report={false} disabled={unsaved || !lines.length} />
-    <div className="transfer-recipient">
-      <img className="transfer-code" width="99" height="99" src="./phone.svg" alt={msg("QR code for retwin.app")} />
-      <div>
-        <strong>{msg("On the phone")}</strong>
-        <p>{msg("Open")} <a href="https://retwin.app/" target="_blank" rel="noreferrer">retwin.app</a>. {msg('Select')} <b>{msg("Import session")}</b> {msg("and choose the plan file.")}</p>
-        <p className="hint"><span className="transfer-code">{msg("The code opens the app only.")} </span>{msg("Calibrate the camera on the phone.")}</p>
-      </div>
-    </div>
+    <TransferActions session={session} report={false} disabled={unsaved || !lines.length} onStock={onStock}/>
   </>
   return (
-    <Section title={field || checks ? msg("Field report") : msg("Send plan")} aside={<span>{msg(lines.length===1?'{count} tape line':'{count} tape lines',{count:lines.length})}</span>}>
+    <Section title={field || checks ? msg("Field report") : msg("Send to phone")} aside={<span>{msg(lines.length===1?'{count} tape line':'{count} tape lines',{count:lines.length})}</span>}>
       {sourceNote && <p className="callout">{sourceNote}</p>}
       <div className="transfer-plan">
         {lines.length > 0 && <Thumbnail lines={lines} />}

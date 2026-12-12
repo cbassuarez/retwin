@@ -91,6 +91,28 @@ describe('public HTML without a browser or session', () => {
     expect(about.replace(/\s/g, ' ')).toMatch(/100 mm.*48 mm/)
   })
 
+  it('prints the six-question room key separately from the interactive tape diagram', () => {
+    expect(about).toContain('href="#faq"')
+    expect(about).toContain('id="faq-title">Frequently asked questions')
+    const key = about.match(/<section id="faq".*?<\/section>/s)?.[0] ?? ''
+    expect(key.match(/name="faq-topic"/g)).toHaveLength(6)
+    expect(key).toMatch(/<input id="faq-scale"[^>]*checked/)
+    for (const name of ['example', 'files', 'scale', 'tape', 'phone', 'offline']) {
+      expect(key).toContain('for="faq-' + name + '"')
+      expect(key).toContain('id="faq-' + name + '-answer"')
+    }
+    expect(key).toContain('Send to phone')
+    expect(key).toContain('Show QR code')
+    expect(key).not.toContain('about-drawing')
+    const ids = [...about.matchAll(/\sid="([^"]+)"/g)].map(match => match[1])
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ['wall-mesh', 'room-grid', 'tape-edge', 'tape-core', 'tape-bore']) {
+      expect(ids).toContain(id)
+      expect(ids).toContain('faq-' + id)
+      expect(key).toContain('url(#faq-' + id + ')')
+    }
+  })
+
   it('keeps the navigation drawings decorative and out of the tab order', () => {
     for (const html of [home, about]) {
       const drawings = html.match(/<svg class="guide-icon [^>]+>/g) ?? []
@@ -103,12 +125,22 @@ describe('public HTML without a browser or session', () => {
     }
   })
 
+  it.each(['privacy.html', 'terms.html'])('keeps %s readable before checkout and without scripts', path => {
+    for (const page of [home, about]) expect(page).toContain('href="./' + path + '"')
+    const html = read('public/' + path)
+    expect(html).toContain('rel="canonical" href="https://retwin.app/' + path + '"')
+    expect(html).toContain('Sebastian Suarez-Solis')
+    expect(html).toContain('mailto:support@retwin.app')
+    expect(html).not.toContain('<script')
+  })
+
   it('advertises exactly the public canonical URLs', () => {
     const robots = read('public/robots.txt')
     expect(robots).toContain('Sitemap: https://retwin.app/sitemap.xml')
     expect(robots).toContain('User-agent: *\nAllow: /')
     const urls = [...read('public/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
     expect(urls).toEqual([...Object.values(publicPages).map(page => page.url),
+      'https://retwin.app/privacy.html', 'https://retwin.app/terms.html',
       ...Object.values(readingFiles).map(path => publicPages.home.url + path)])
   })
 })

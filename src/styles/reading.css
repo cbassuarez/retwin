@@ -34,12 +34,6 @@
 .reading-page h1 { font-size:clamp(42px,4.18vw,66px); line-height:1.06; letter-spacing:-.046em; margin:18px 0 24px; }
 .reading-mast h1 { margin-bottom:0; font-size:clamp(50px,5.3vw,82px); }
 .reading-hero .reading-actions { margin-top:28px; }
-.reading-actions .mitre.launch { font-size:14px; padding-inline:37px 30px; }
-.reading-actions .mitre.launch:not(:lang(en)) {
-  font-size:14px; line-height:1.12; white-space:normal; text-align:center;
-  text-wrap:balance; padding:0 30px 1px 37px;
-}
-.reading-actions .mitre svg { flex:none; }
 .reading-demo { min-width:0; max-width:590px; width:100%; justify-self:center; }
 .reading-demo > svg { width:100%; }
 .reading-options { display:flex; margin-top:20px; border:1px solid #ffffff85; }
@@ -49,7 +43,7 @@
 }
 .reading-options button + button { border-inline-start:1px solid #ffffff85; }
 .reading-options button:hover { background:#064998; }
-.reading-options button[aria-pressed=true] { background:var(--retwin-citron); color:#003a7e; }
+.reading-options button[aria-pressed=true] { position:relative; background:#004899; color:white; font-weight:600; }
 .reading-options button:focus-visible { position:relative; z-index:1; outline-color:white; }
 .reading-demo figcaption { font-size:16px; line-height:1.46; margin-top:14px; min-height:3em; text-wrap:pretty; }
 .reading-key { display:flex; justify-content:center; gap:22px; font-size:14px; }
@@ -164,7 +158,6 @@
 @media (max-width:420px) {
   .reading-compare th { font-size:12px; hyphens:auto; }
   .reading-page > header nav a:first-child { display:none; }
-  .reading-page .reading-actions .mitre.launch { width:174px; height:51px; }
   .reading-page > header nav { gap:0; }
 }
 @media print {

@@ -1,7 +1,7 @@
 .language-menu {
   display:inline-flex; gap:7px; justify-content:center; align-items:center; flex:none;
   min-height:44px; min-width:44px; padding:8px 11px; border:1px solid var(--border-strong);
-  border-radius:3px; color:inherit; font:500 14px/1.2 'IBM Plex Sans',system-ui,sans-serif;
+  color:inherit; font:500 14px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 }
 .language-menu:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .language-menu:hover, .language-menu[aria-expanded=true] { color:var(--accent); }
@@ -11,7 +11,7 @@
 .welcome > header > nav { margin-inline-start:auto; }
 .language-choices {
   position:fixed; z-index:1100; width:min(266px,calc(100vw - 16px)); max-height:calc(100dvh - 16px);
-  overflow:auto; overscroll-behavior:contain; padding:8px; border-radius:2px; border:1px solid #91c4ef;
+  overflow:auto; overscroll-behavior:contain; padding:8px; border:1px solid #91c4ef;
   background:#003d85; color:#f8fbff; box-shadow:0 12px 36px #00234e55;
   font:400 14px/1.3 'IBM Plex Sans',system-ui,sans-serif;
 }
@@ -25,7 +25,7 @@
 .language-region, .language-title span { font:400 12px/1.2 'IBM Plex Mono',monospace; color:#c0dafa; }
 .language-choices button {
   min-height:46px; width:100%; padding:8px 12px; text-align:start;
-  border-bottom:1px solid #5482b6; border-radius:1px;
+  border-bottom:1px solid #5482b6;
 }
 .language-choices button:hover { background:#004f9f; }
 .language-choices button:is([aria-current=true],[aria-checked=true]) {
@@ -42,17 +42,6 @@ html:not(:lang(en)) .welcome .launch-text h1 { font-size:clamp(30px,4.55vw,72px)
 html:not(:lang(en)) .launch-actions { flex-wrap:wrap; }
 html:not(:lang(en)) .welcome footer { overflow-wrap:anywhere; }
 html:not(:lang(en)) .fs-page { overflow-wrap:anywhere; }
-/* Reserve the illuminated mark and arrow on the fixed-size setup buttons. */
-html:not(:lang(en)) .setup-bottom .mitre.launch {
-  white-space: normal;
-  text-wrap: balance;
-  line-height: 1.1;
-  font-size: 14px;
-  padding-inline: 40px 35px;
-}
-@media (max-width:760px), (pointer:coarse) and (max-height:540px) {
-  html:not(:lang(en)) .setup-bottom .mitre.launch { font-size:13px; padding-inline:37px 31px; }
-}
 @media (max-width:540px) {
   .language-menu { padding:6px; }
   .language-menu span, .language-menu svg:last-child { display:none; }

@@ -1,3 +1,4 @@
+import { useSelectionStrip } from './selectionStrip'
 import { PageTurn } from './PageTurn'
 import { t } from '../i18n'
 import { floorScene } from '../lib/floorMap'
@@ -19,16 +20,17 @@ export function Drawing({ session, scan, compact, focus, onFocus, excluded, stat
   const stock = stockById(site.tapeStockId, site.customStock)
   const meta = f.twin.properties.scans.find(m => m.id === scan?.meta.id && m.toKey)
   const three = orbit && scan && meta
+  const modeStrip = useSelectionStrip(!!three)
   const props = { lines: f.layout.properties.lines, stock, tapeWidth: site.measuredTapeWidth ?? site.tapeWidth, focus, onFocus, compact, excluded }
   const scene = floorScene(session) ?? { ...f.key.properties.scene, tags: f.tagMap.properties.tags }
   return <section className="drawing" aria-label={t('Layout preview')}>
     <div className="drawing-bar">
       <div className="drawing-modes">
         <button aria-pressed={!three} onClick={() => setOrbit(false)}>
-          <svg viewBox="0 0 18 18" aria-hidden><path d="M2 2h14v14H2zM8 2v7H2m10 7v-5h4"/></svg>{t('Floor plan')}
+          <svg viewBox="0 0 18 18" aria-hidden><path d="M2 2h14v14H2zM8 2v7H2m10 7v-5h4"/></svg>{t('Floor plan')}{!three && modeStrip}
         </button>
         {scan && meta && <button data-preload="preview" aria-pressed={!!three} onClick={() => setOrbit(true)}>
-          <svg viewBox="0 0 18 18" aria-hidden><path d="m9 1 7 4v8l-7 4-7-4V5ZM2 5l7 4 7-4M9 9v8"/></svg>{t('3D scan')}
+          <svg viewBox="0 0 18 18" aria-hidden><path d="m9 1 7 4v8l-7 4-7-4V5ZM2 5l7 4 7-4M9 9v8"/></svg>{t('3D scan')}{!!three && modeStrip}
         </button>}
       </div>
       <span>{three ? t('Floors aligned') : t('Top view')}</span>

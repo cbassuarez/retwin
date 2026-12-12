@@ -81,6 +81,18 @@ async function checkTape(page) {
   assert.equal(await slider.inputValue(), stopped)
 }
 
+async function downloadPlan(page) {
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('Send to phone').click()
+  await button('Show QR code').click()
+  const pending = page.waitForEvent('download')
+  await button('Download plan').click()
+  const plan = JSON.parse(await readFile(await (await pending).path(), 'utf8'))
+  await button('Close').click()
+  await button('Back').click()
+  return plan
+}
+
 async function openDownloadedRoom(page) {
   const pending = page.waitForEvent('download')
   await page.locator('a[download="Example room.obj"]').click()
@@ -117,9 +129,7 @@ async function openDownloadedRoom(page) {
   const receipt = page.locator('.source-scale')
   assert.match(await receipt.innerText(), /Scale adjusted from A–B. Preview only./)
   assert.match(await receipt.innerText(), /A–C 0\.079 in · B–C 0\.118 in/)
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', {name:'Send plan'}).click()
-  const adjusted = JSON.parse(await readFile(await (await download).path(), 'utf8')).features
+  const adjusted = (await downloadPlan(page)).features
   const corrected = adjusted.twin.properties.scans[0]
   assert.ok(Math.abs(corrected.sourceScale.factor - 1.02) < 1e-6)
   assert.equal(corrected.reviewNote, 'Scale adjusted from A–B. Preview only.')
@@ -148,9 +158,7 @@ async function openDownloadedRoom(page) {
   assert.equal(await adjust.count(), 0)
   await details.locator('summary').click()
   await page.getByText('Source measurements disagree. Preview only.').waitFor()
-  const sending = page.waitForEvent('download')
-  await page.getByRole('button', {name:'Send plan'}).click()
-  const plan = JSON.parse(await readFile(await (await sending).path(), 'utf8'))
+  const plan = await downloadPlan(page)
   const scan = plan.features.twin.properties.scans[0]
   assert.equal(scan.sourceScale, undefined)
   assert.equal(scan.toKey[5], 1)
@@ -209,6 +217,36 @@ async function inspectCorners(checks, mode, width) {
   }
 }
 
+async function checkRoomKey(page, js) {
+  await page.locator('a[href="#faq"]').click()
+  await page.waitForURL(about + '#faq')
+  const key = page.locator('#faq')
+  const answer = key.locator('.faq-answer:visible')
+  const current = async id => {
+    assert.ok(await key.locator('#faq-' + id).isChecked(), id)
+    assert.equal(await answer.count(), 1)
+    assert.equal(await answer.locator('p').getAttribute('id'), 'faq-' + id + '-answer')
+  }
+  await current('scale')
+  for (const id of ['example', 'files', 'scale', 'tape', 'phone', 'offline']) {
+    const pin = key.locator('label[for="faq-' + id + '"]')
+    const bounds = await pin.boundingBox()
+    assert.ok(bounds.height >= 44 && bounds.width >= 44)
+    await pin.click()
+    await current(id)
+    if (id === 'phone') assert.match(await answer.innerText(), /Send to phone.*Show QR code.*Import session/s)
+  }
+  await key.locator('#faq-offline').press('ArrowRight')
+  await current('example')
+  if (js) {
+    await key.getByRole('button', { name: 'Previous question' }).click()
+    await current('offline')
+    await key.getByRole('button', { name: 'Next · Example' }).click()
+    await current('example')
+  } else assert.equal(await key.locator('button:visible').count(), 0)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Room key width')
+}
+
 async function checkPage(page, js) {
   await page.evaluate(() => document.fonts.ready)
   const h1 = page.locator('main h1')
@@ -261,6 +299,7 @@ async function checkPage(page, js) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow at ' + page.viewportSize().width)
   }
   assert.equal(transforms.size, 3, 'Each layout changes the tape line')
+  await checkRoomKey(page, js)
 }
 
 try {
@@ -292,7 +331,7 @@ try {
   await checkPage(offline, true)
   await offline.getByRole('slider', { name: 'Tape laid in the example room' }).waitFor()
   assert.deepEqual(errors, [])
-  console.log('Passed About metadata, direct tape manipulation, reduced motion, corners, Pretext, no-JS, offline, source measurements, transfer and print warnings')
+  console.log('Passed About metadata, room key, direct tape manipulation, reduced motion, corners, Pretext, no-JS, offline, source measurements, transfer and print warnings')
 } finally {
   await browser.close()
 }

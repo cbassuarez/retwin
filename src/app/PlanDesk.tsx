@@ -8,6 +8,9 @@ import { stockById } from '../lib/tape'
 import { LaneSidePicker, rollColor } from './TapeStock'
 import { v3 } from '../lib/linalg'
 import { Drawing } from './Drawing'
+import { ArrowRight } from 'lucide-react'
+import { paperContact } from './Mitre'
+import { useSelectionStrip } from './selectionStrip'
 import { ChevronLeft, ChevronRight, Close, Printer } from './icons'
 import { formatTape, totalLength } from '../lib/units'
 import { fmtLen } from './ui'
@@ -18,7 +21,6 @@ import '../styles/spatial.css'
 import { EdgeTools } from './EdgeTools'
 import { TransferActions } from './PhoneTransfer'
 import { setStock } from '../lib/session'
-import { TapeControls, TapePreview } from './TapeStock'
 import { SourceRecord } from './SourceCheck'
 import { sourceNotice } from './sourceNotice'
 import { rememberRoll } from '../lib/label'
@@ -30,13 +32,14 @@ const RoomGuide = lazy(() => import('./RoomGuide').then(m=>({default:m.RoomGuide
 const RoomPlacement = lazy(() => import('./RoomPlacement').then(m=>({default:m.RoomPlacement})))
 const FieldSheet = lazy(() => import('./FieldSheet').then(m => ({ default: m.FieldSheet })))
 
-type Action = { text: string; place?:boolean; label?: string; step?: StepId; run?: () => void }
+type Action = { text: string; place?:boolean; send?:boolean; label?: string; step?: StepId; run?: () => void }
 
 export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
   spatial:boolean
   ctx: AppCtx; unsaved: boolean; next: Action | null; step: (id: StepId) => void; start: () => void
 }) {
   const { session, scans, units, patch } = ctx
+  const unitStrip = useSelectionStrip(units)
   const f = session.features
   const lines = f.layout.properties.lines
   const site = f.site.properties
@@ -45,7 +48,6 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
   const [station, setStation] = useState(0)
   const [room, place] = useState<'guide'|'tags'|null>(null)
   const [drawing,show]=useState(false)
-  const [roll,adjust]=useState(false)
   function setTape(st:TapeStock) {patch(d=>setStock(d,st));rememberRoll(st)}
   function edge(side:LaneSide){
     patch(s=>{
@@ -81,7 +83,7 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
   if(spatial&&!drawing)return <PageTurn scope="desk" scene="twin"><div className="sp-work">
     <div className="sp-view">
       <Suspense fallback={<div className="sp-fallback">{t('Opening your layout…')}</div>}>
-        <SpatialTwin session={session} scan={scan} replay={false} focus={focus} onFocus={i=>{adjust(false);select(i)}}
+        <SpatialTwin session={session} scan={scan} replay={false} focus={focus} onFocus={i=>select(i)}
           onEdge={floor&&!blocked?edge:undefined} onFallback={()=>show(true)}/>
       </Suspense>
     </div>
@@ -94,15 +96,11 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
       {f.twin.properties.scans.map(scan => <SourceRecord key={scan.id} scan={scan} units={units} lines={lines} />)}
       {!blocked&&<div className="sp-action">
         {(primaryPlacement||checks.count>0)&&<Suspense fallback={<span>{t('Preparing camera…')}</span>}>
-          <DirectCamera session={session} scan={scan} />
+          <DirectCamera session={session} scan={scan} onStock={setTape} />
         </Suspense>}
-        {!primaryPlacement&&!checks.count&&<TransferActions session={session} report={false}/>}
+        {!primaryPlacement&&!checks.count&&<TransferActions session={session} report={false} onStock={setTape}/>}
       </div>}
       {floor&&!blocked&&<EdgeTools side={line?.lane?.side} onClose={()=>select(-1)} onEdge={edge}/>}
-      {!blocked&&<button className="sp-roll" aria-expanded={roll} onClick={()=>adjust(!roll)}>
-        <TapePreview stock={stock} units={units}/><span><small>{roll?t('Done'):t('Change tape')}</small>{rollColor(stock)} · {t(stock.family)}</span><ChevronRight/>
-      </button>}
-      {roll&&!blocked&&<section><TapeControls scan stock={stock} units={units} onChange={setTape} custom={site.customStock}/></section>}
       <div className="sp-links"><button disabled={blocked} onClick={()=>place('guide')}>{t('Placement tools')}</button>
         <button onClick={()=>show(true)}>{t('Open drawing')}</button>
         <button onClick={()=>step('save')}>{t('Session files')}</button></div>
@@ -127,7 +125,7 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
           <h2>{line ? t('Line {number}', { number: String(focus + 1).padStart(2, '0') }) : t('Layout')}</h2>
           {line ? <button className="desk-close" onClick={() => select(-1)} aria-label={t('Show all lines')}><Close size={19} /></button> :
             <div className="desk-unit" role="group" aria-label={t('Drawing units')}>
-              {(['in','mm'] as const).map(u => <button aria-pressed={units === u} key={u} onClick={() => patch(s => { s.attributes.units = u })}>{u}</button>)}
+              {(['in','mm'] as const).map(u => <button aria-pressed={units === u} key={u} onClick={() => patch(s => { s.attributes.units = u })}>{u}{units === u && unitStrip}</button>)}
             </div>}
         </div>
         <div className="desk-stats">
@@ -186,8 +184,9 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial }: {
       <div className="desk-actions">
         {next && <p data-danger={danger || undefined}>{next.text}</p>}
         <div>
-          <button className="desk-paper" disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> {t('Field sheet')}</button>
-          {next?.label && <button className="desk-go" data-preload={primaryPlacement && scan ? 'room' : undefined} onClick={primaryPlacement ? ()=>place('guide') : next.run ?? (() => next.step && step(next.step))}>{next.label}<ChevronRight /></button>}
+          <button className="desk-paper crepe" {...paperContact} disabled={unsaved} data-preload="sheet" onClick={() => print(true)}><Printer size={17}/> {t('Field sheet')}</button>
+          {next?.send ? <TransferActions drawing session={session} onStock={setTape} report={false} disabled={unsaved}/> :
+            next?.label && <button className="desk-go crepe crepe-primary" {...paperContact} data-preload={primaryPlacement && scan ? 'room' : undefined} onClick={primaryPlacement ? ()=>place('guide') : next.run ?? (() => next.step && step(next.step))}>{next.label}<ArrowRight aria-hidden /></button>}
         </div>
         <div className="desk-room">
           {!blocked && canPlace && !primaryPlacement && <button className="desk-camera" data-preload={scan ? 'room' : undefined} onClick={()=>place('guide')}>{t('Placement tools')} <ChevronRight /></button>}

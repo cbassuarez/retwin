@@ -3,6 +3,8 @@ import { displayMeasure, t as tr } from '../i18n'
 // status, sentence case, mono only for measured values. See src/styles/index.css.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import * as m from 'framer-motion/m'
+import { paperContact } from './Mitre'
+import { useSelectionStrip } from './selectionStrip'
 import { timings, useReducedMotion } from './motion'
 import { CheckmarkFilled, ChevronDown, ChevronRight, CircleDash, ErrorFilled, Incomplete, WarningAltFilled } from './icons'
 
@@ -102,7 +104,7 @@ export function Button({
 }) {
   const cls = ['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block'].filter(Boolean).join(' ')
   return (
-    <button type="button" className={cls} data-preload={preload} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
+    <button type="button" className={cls} {...(variant !== 'ghost' && paperContact)} data-preload={preload} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
       {children}
     </button>
   )
@@ -121,11 +123,12 @@ export function Segmented<T extends string>({
   block?: boolean
   ariaLabel?: string
 }) {
+  const strip = useSelectionStrip(value)
   return (
     <div className={`seg${block ? ' seg-block' : ''}`} role="radiogroup" aria-label={ariaLabel}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)}>
-          {o.label}
+          {o.label}{value === o.value && strip}
         </button>
       ))}
     </div>

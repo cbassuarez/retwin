@@ -18,7 +18,7 @@ const letters = {
   },
   activated: {
     title: 'Your Field activation code',
-    body: 'Copy the full code into Retwin Field on each device you use. Activate before you leave for the site so you can work offline.',
+    body: 'On each device, open Retwin, go to About, find Field v1 and choose Enter code. Paste the full code below. Activate before leaving for the site so you can work offline.',
     action: '',
   },
 }
@@ -43,7 +43,8 @@ function render(message: Message, value: string, test: boolean) {
   const note = message.expires_at
     ? `This private link expires on ${new Date(message.expires_at * 1000).toUTCString()}. Keep it to yourself. If you weren’t expecting this message, you can ignore it.`
     : 'Keep this code private. Leave it out of plans, reports and shared files.'
-  const text = [`Retwin  /  ${label}`, title, body, action, value, note].filter(Boolean).join('\n\n')
+  const app = !test && message.kind === 'activated' ? 'https://retwin.app/about.html#files' : ''
+  const text = [`Retwin  /  ${label}`, title, body, action, value, app, note].filter(Boolean).join('\n\n')
   const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
     <body style="margin:0;background:#f8f7f1;color:#1a1c1e;font:16px/1.55 Arial,sans-serif">
     <div style="max-width:520px;margin:24px auto;background:#fff">
@@ -56,6 +57,7 @@ function render(message: Message, value: string, test: boolean) {
         ${action
           ? `<a href="${escapeHTML(value)}" style="display:inline-block;padding:12px 20px;background:#0059bd;color:#fff;text-decoration:none;font-weight:bold">${action}</a>`
           : `<code style="display:block;padding:16px;background:#f8f7f1;word-break:break-all;font:14px/1.5 monospace">${escapeHTML(value)}</code>`}
+        ${app ? `<p><a href="${app}">Open Retwin Field</a></p>` : ''}
         <p style="border-top:1px solid #cbcdd1;margin:24px 0 0;padding-top:16px;font-size:14px;color:#4a5058">${escapeHTML(note)}</p>
       </div>
     </div></body></html>`
@@ -97,7 +99,10 @@ async function send(env: Env, helpers: Helpers, job: Job, clock: () => number): 
       Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
       'Idempotency-Key': `retwin/${env.ENVIRONMENT}/${id}`,
     },
-    body: JSON.stringify({ from: env.FROM_EMAIL, to: [message.email], ...render(message, value, env.ENVIRONMENT === 'test') }),
+    body: JSON.stringify({
+      from: env.FROM_EMAIL, reply_to: 'support@retwin.app', to: [message.email],
+      ...render(message, value, env.ENVIRONMENT === 'test'),
+    }),
   })
   if (!response.ok) {
     await response.body?.cancel()

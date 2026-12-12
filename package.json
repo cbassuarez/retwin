@@ -33,6 +33,7 @@
     "framer-motion": "^12.39.0",
     "js-aruco2": "^2.0.0",
     "lucide-react": "1.17.0",
+    "qrcode-generator": "2.0.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "tesseract.js": "^6.0.1",

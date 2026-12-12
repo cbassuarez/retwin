@@ -13,24 +13,6 @@
 .welcome-home nav > .callout[data-tone="info"] { color: #0f2f5e; }
 .welcome-home nav > .import-action { white-space: nowrap; }
 .welcome-home .mitre .guide-book { width: 19px; height: 19px; }
-/* Reserve the lamp and icon when a translated legend needs two lines. */
-html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre {
-  white-space: normal;
-  text-wrap: balance;
-  line-height: 1.1;
-  font-size: 14px;
-  padding-inline: 40px 35px;
-}
-html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre.import-action {
-  padding-inline: 12px;
-  gap: 5px;
-}
-@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
-  html:not(:lang(en)) :is(.welcome-home, .page-0) .launch-actions .mitre {
-    font-size: 13px;
-    padding-inline: 37px 31px;
-  }
-}
 @media (max-width: 374px) {
   .welcome-home > header { gap: 6px; }
   .welcome-home .dimension { display: none; }

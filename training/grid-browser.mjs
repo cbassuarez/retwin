@@ -16,16 +16,26 @@ function render() {
   const gl=renderer.getContext()
   const errors=[],results=[]
   const check=(ok,text)=>{if(!ok)errors.push(text)}
-  check(grid.name==='Floor grid'&&grid.children.length===4,'Expected named group and four visual layers')
+  check(grid.name==='Floor grid'&&grid.children.length===3,'Expected fine lines, major lines and crosses')
   const mask=grid.children[0].material.alphaMap
   check(mask && grid.children.every(m=>m.material.alphaMap===mask),'Each grid layer needs the same alpha map')
+  // The camera leaves the cells transparent. A second pass on a test-only
+  // plane lets us probe the entire mask, including points between strokes.
+  const probe=new T.Mesh(new T.PlaneGeometry(16,16).rotateX(Math.PI/2),
+    new T.MeshBasicMaterial({side:T.DoubleSide,alphaMap:mask,transparent:true}))
+  const maskScene=new T.Scene()
+  maskScene.add(probe)
   const point=(x,z)=>({x,z}), pose=(x,z,yaw)=>({x,z,yaw})
   const basis=pose(.182,-.253,.521)
-  const bytes=new Uint8Array(size*size*4)
+  const bytes=new Uint8Array(size*size*4), ink=new Uint8Array(bytes.length)
   const draw=(base,floors,walls,time,hit)=>{
     grid.position.set(base.x,0,base.z);grid.rotation.y=base.yaw;grid.visible=true
     grid.update(base,floors,walls,time,hit)
     renderer.render(scene,camera)
+    gl.readPixels(0,0,size,size,gl.RGBA,gl.UNSIGNED_BYTE,ink)
+    probe.position.copy(grid.position)
+    probe.rotation.copy(grid.rotation)
+    renderer.render(maskScene,camera)
     gl.readPixels(0,0,size,size,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
     check(gl.getError()===gl.NO_ERROR,'GL errors on '+time)
   }
@@ -41,19 +51,35 @@ function render() {
       (x>-1.6&&x<1.2&&z>-1.4&&z<1.8&&(x<.35||z<.22))||(x>.8&&x<1.5&&z>.88&&z<1.2)
     )&&!(x<-.67&&z>-1.3&&z<.67)&&!(x>-.46&&x<.38&&z>-1.09&&z<-.48)
   function classify(name,expected,boundary){
-    let painted=0,empty=0,leaks=0,missed=0,bright=0
+    let painted=0,empty=0,leaks=0,missed=0,bright=0,wrongInk=0
+    const c=Math.cos(grid.rotation.y),s=Math.sin(grid.rotation.y)
+    const marks=[0,0,0,0]
+    const distance=(p,step)=>Math.abs(p-step*Math.round(p/step))
     for(let j=0;j<size;j+=3) for(let i=0;i<size;i+=3) {
       const x=(i+.5)*pixel-half,z=half-(j+.5)*pixel
       if(boundary(x,z))continue
-      const a=bytes[4*(j*size+i)+3]
+      const k=4*(j*size+i)+3,a=bytes[k]
       if(expected(x,z)){
         painted++
         if(a<20)missed++
-        if(a>120)bright++
-      } else {empty++;if(a>0)leaks++}
+        // Predict the actual visible strokes at the pixel center independently
+        // of the scene geometry. Skip only pixels grazing a stroke edge.
+        const dx=x-grid.position.x,dz=z-grid.position.z
+        const u=c*dx-s*dz,v=s*dx+c*dz
+        const fine=Math.min(distance(u,.25),distance(v,.25))-.0038
+        const major=Math.min(distance(u,1),distance(v,1))-.007
+        const du=distance(u,.5),dv=distance(v,.5)
+        const cross=Math.max(Math.min(du,dv)-.005,Math.max(du,dv)-.024)
+        if(Math.min(Math.abs(fine),Math.abs(major),Math.abs(cross))<.0001)continue
+        const kind=cross<0?3:major<0?2:fine<0?1:0
+        marks[kind]++
+        if(ink[k]>120)bright++
+        if(kind===0?ink[k]!==0:ink[k]<[0,75,160,235][kind])wrongInk++
+      } else {empty++;if(a>0||ink[k]>0)leaks++}
     }
-    results.push({name,painted,empty,leaks,missed,bright})
+    results.push({name,painted,empty,leaks,missed,bright,marks,wrongInk})
     check(painted>3000&&empty>50000&&bright>40&&leaks===0&&missed===0,'wrong mask '+name)
+    check(marks.every(n=>n>0)&&wrongInk===0,'wrong grid strokes '+name)
   }
   // Omit samples within 45 mm of an edge for anti-aliasing. Measure the
   // transition itself below against its 20.83 mm texture pitch.
@@ -100,6 +126,7 @@ function render() {
   draw(basis,[],[],0,undefined)
   check(alpha(basis.x+1.85,basis.z)>0&&alpha(basis.x-2.12,basis.z)===0,'stale fallback survived reset')
   grid.dispose()
+  probe.geometry.dispose();probe.material.dispose()
   for(const m of grid.children){m.geometry.dispose();m.material.dispose()}
   renderer.dispose()
   return {results,errors}

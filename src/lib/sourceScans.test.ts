@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { expect, it } from 'vitest'
 import { trianglesInFrame } from './loaders'
 import { compareCuts, cutCoverage, floorProbe } from './cutSensitivity'
+import { floorHeights } from './floorHeights'
 import { lineLength } from './layout'
 import { prepare, type Placement } from './preparation'
 import { compareSources, comparisonNeedsReview } from './sourceReview'
@@ -33,6 +34,12 @@ async function analyze(path: string, name: string) {
   if (floor == null) throw Error('Missing estimated floor for ' + name)
   const pos = trianglesInFrame(scene, rim.toKey)
   const cuts = compareCuts({ pos, floor, cut, delta, contours: rim.contours, omit: [] })
+  const grid = floorHeights({ pos, floor, contours: rim.contours })
+  expect(grid?.size).toBe(.3)
+  expect(grid?.squares.length).toBe(name.endsWith('-2') ? 7 : 12)
+  const [a,b] = grid!.pair.map(i => grid!.squares[i])
+  expect(Math.hypot(b.col - a.col,b.row - a.row)*grid!.size).toBeGreaterThanOrEqual(1)
+  expect(1000*(b.height-a.height)).toBeCloseTo(name.endsWith('-2') ? 26.19 : 37.45, 2)
   // Negative control on real topology. Fabricate three perfectly consistent
   // readings. The new physical cut must independently preserve the outline.
   const points = suggestTriangle(rim.contours)!

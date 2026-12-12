@@ -99,10 +99,6 @@
 .layout-list button:is(:hover,:focus-visible,:active) { background: #0059bd0d; outline-offset: -2px; }
 .layout-list small { font-size: 13px; font-weight: 400; }
 .layout-list + .layout-list { margin-top: 14px; }
-.installed-home .mitre { white-space: normal; text-align: center; line-height: 1.05; }
-.installed-home .mitre.launch { padding-inline: 36px 28px; }
-.installed-home .mitre.launch:lang(en) { white-space: nowrap; }
-.installed-home .mitre.import-action { padding: 0 12px; }
 .installed-home .home-art .projected-room { z-index: 1; }
 
 @media (max-width: 760px) {
@@ -110,8 +106,6 @@
   .layout-copy { width: 100%; }
   .layout-copy h1 { font-size: clamp(38px, 11vw, 60px); margin-bottom: 18px; }
   .layout-copy .lead { margin: 0 0 24px; }
-  .installed-home button.mitre.launch { font-size: 14px; }
-  .installed-home .mitre.import-action:not(:lang(en)) { font-size: 13px; gap: 5px; }
   .layout-date { margin-bottom: 10px; font-size: 14px; }
   .layout-intro .home-art, .project-art { position: relative; flex: 1; min-height: 188px; max-height: min(48dvh, 97vw); margin: 10px 0 32px; }
   .layout-intro .home-art svg { left: 50%; top: 50%; width: 100%; height: 100%; }

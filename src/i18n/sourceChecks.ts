@@ -2,6 +2,66 @@ import type { Catalog } from './core'
 
 // German, French, Japanese, Spanish and Brazilian Portuguese.
 export default {
+  "Inspect floor heights": ["Bodenhöhen prüfen", "Examiner les niveaux du sol", "床の高さを確認", "Revisar alturas del piso", "Verificar alturas do piso"],
+  "Height above or below the estimated floor": ["Höhe über oder unter dem geschätzten Bodenniveau", "Hauteur au-dessus ou au-dessous du niveau estimé du sol", "推定した床面からの高低差", "Altura por encima o por debajo del nivel estimado del piso", "Altura acima ou abaixo do nível estimado do piso"],
+  "Each square covers {size} per side. Blank areas lack reliable samples.": [
+    "Jedes Feld hat eine Seitenlänge von {size}. Für leere Bereiche fehlen verlässliche Messwerte.",
+    "Chaque case mesure {size} de côté. Les zones vides manquent de données fiables.",
+    "各マスの一辺は {size} です。空白の部分は信頼できる測定値が不足しています。",
+    "Cada cuadro mide {size} de lado. Faltan datos fiables en las zonas en blanco.",
+    "Cada quadrado mede {size} de lado. Faltam dados confiáveis nas áreas em branco."
+  ],
+  "Tap a square or use the arrow keys to move the selected point.": [
+    "Tippen Sie auf ein Feld oder verschieben Sie den ausgewählten Punkt mit den Pfeiltasten.",
+    "Touchez une case ou utilisez les flèches du clavier pour déplacer le point sélectionné.",
+    "マスをタップするか、矢印キーで選択した点を移動します。",
+    "Toca un cuadro o usa las teclas de flecha para mover el punto seleccionado.",
+    "Toque em um quadrado ou use as teclas de seta para mover o ponto selecionado."
+  ],
+  "Floor point {point}": ["Bodenpunkt {point}", "Point {point} au sol", "床の点 {point}", "Punto {point} del piso", "Ponto {point} do piso"],
+  "The scan puts B {distance} higher than A.": ["Im Scan liegt B um {distance} höher als A.", "Sur le scan, B se situe {distance} au-dessus de A.", "スキャンでは B は A より {distance} 高い位置にあります。", "En el escaneo, B está {distance} por encima de A.", "Na digitalização, B fica {distance} acima de A."],
+  "The scan puts B {distance} lower than A.": ["Im Scan liegt B um {distance} tiefer als A.", "Sur le scan, B se situe {distance} au-dessous de A.", "スキャンでは B は A より {distance} 低い位置にあります。", "En el escaneo, B está {distance} por debajo de A.", "Na digitalização, B fica {distance} abaixo de A."],
+  "The scan puts both points at the same height.": ["Im Scan liegen beide Punkte auf gleicher Höhe.", "Sur le scan, les deux points sont à la même hauteur.", "スキャンでは両方の点が同じ高さにあります。", "En el escaneo, ambos puntos están a la misma altura.", "Na digitalização, os dois pontos estão na mesma altura."],
+  "Measure down from one level line to the floor at A and B. Check for a step or an object first.": [
+    "Messen Sie bei A und B von derselben waagerechten Linie senkrecht zum Boden. Prüfen Sie zuerst, ob dort eine Stufe oder ein Gegenstand ist.",
+    "En A et en B, mesurez la distance verticale entre une même ligne horizontale et le sol. Vérifiez d’abord qu’il n’y a ni marche ni objet.",
+    "水平な基準線を 1 本引き、A と B でその線から床までの距離を垂直に測ります。先に段差や物がないか確認してください。",
+    "En A y B, mide verticalmente desde la misma línea horizontal hasta el piso. Primero comprueba si hay un escalón o algún objeto.",
+    "Em A e B, meça na vertical da mesma linha de nível até o piso. Antes, confira se há algum degrau ou objeto."
+  ],
+  "Drop to {point}": ["Höhe über {point}", "Hauteur jusqu’à {point}", "基準線から {point} まで", "Altura hasta {point}", "Altura até {point}"],
+  "The scan and your readings differ by {distance}. Rescan both areas and the wall base from another direction.": [
+    "Der Höhenunterschied weicht um {distance} ab. Scannen Sie beide Bereiche und den unteren Teil der Wand aus einer anderen Richtung erneut.",
+    "Le dénivelé mesuré diffère de {distance} de celui du scan. Scannez à nouveau les deux zones et le pied du mur depuis un autre angle.",
+    "スキャンと実測の高低差に {distance} のずれがあります。両方のエリアと壁の下端を別の方向から再スキャンしてください。",
+    "El desnivel medido difiere en {distance} del escaneo. Vuelve a escanear ambas zonas y la base de la pared desde otra dirección.",
+    "O desnível medido difere em {distance} do indicado na digitalização. Digitalize novamente as duas áreas e a base da parede de outro ângulo."
+  ],
+  "These two areas agree within {limit}. The rest of the floor still needs a check.": [
+    "Für diese beiden Bereiche weicht der Scan höchstens {limit} von der Messung ab. Prüfen Sie auch den übrigen Boden.",
+    "Pour ces deux zones, l’écart ne dépasse pas {limit}. Il faut encore vérifier le reste du sol.",
+    "この 2 か所では実測とのずれが {limit} 以内です。床のほかの部分も確認してください。",
+    "En estas dos zonas, la diferencia no supera {limit}. Aún falta comprobar el resto del piso.",
+    "Nessas duas áreas, a diferença não passa de {limit}. Ainda falta conferir o restante do piso."
+  ],
+  "There is too little clear floor here. Rescan the base of the walls from another direction.": [
+    "Hier ist zu wenig Boden frei sichtbar. Scannen Sie den unteren Teil der Wände aus einer anderen Richtung erneut.",
+    "On voit trop peu de sol dégagé ici. Scannez à nouveau le pied des murs depuis un autre angle.",
+    "ここでは床が十分に見えていません。壁の下端を別の方向から再スキャンしてください。",
+    "Aquí se ve muy poco piso despejado. Vuelve a escanear la base de las paredes desde otra dirección.",
+    "Há pouca área livre do piso visível aqui. Digitalize novamente a base das paredes de outro ângulo."
+  ],
+  "Keep the two points in different squares.": ["Setzen Sie die beiden Punkte in unterschiedliche Felder.", "Placez les deux points dans des cases différentes.", "2 つの点は別々のマスに置いてください。", "Coloca los dos puntos en cuadros distintos.", "Mantenha os dois pontos em quadrados diferentes."],
+  "The selected square has too few floor samples.": ["Für dieses Feld gibt es zu wenige Bodenmesswerte.", "La case sélectionnée contient trop peu de mesures du sol.", "選択したマスは床の測定値が不足しています。", "El cuadro seleccionado tiene muy pocas mediciones del piso.", "Não há medições suficientes do piso no quadrado selecionado."],
+  "From {point} to the outline": ["Von {point} zum Umriss", "De {point} au contour", "{point} から輪郭まで", "De {point} al contorno", "De {point} até o contorno"],
+  "Clear floor readings": ["Bodenmesswerte löschen", "Effacer les mesures du sol", "床の測定値を消去", "Borrar mediciones del piso", "Limpar medições do piso"],
+  "The readings stay here. They do not change the plan or verify placement.": [
+    "Die Messwerte bleiben hier. Sie ändern den Plan nicht und bestätigen die Platzierung nicht.",
+    "Ces mesures restent ici. Elles ne modifient pas le plan et ne valident pas le positionnement.",
+    "測定値はこの画面だけで使われます。プランは変更されず、配置も検証されません。",
+    "Las medidas se quedan aquí. No cambian el plano ni verifican la colocación.",
+    "As medidas ficam apenas aqui. Não alteram a planta nem verificam o posicionamento."
+  ],
   "Using a phone scan? Open {check} to compare three distances with the original room. A diagonal can reveal a stretch that one wall misses.": [
     "Sie verwenden einen Smartphone-Scan? Vergleichen Sie unter {check} drei Strecken mit den Maßen im ursprünglichen Raum. Eine Diagonale kann eine Verzerrung aufdecken, die an einer einzelnen Wand unbemerkt bleibt.",
     "Vous avez scanné la pièce avec un téléphone ? Ouvrez {check} pour comparer trois distances avec celles de la pièce d’origine. Une diagonale peut révéler un étirement invisible sur un seul mur.",

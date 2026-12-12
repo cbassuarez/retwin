@@ -68,8 +68,8 @@ export function InstalledLayouts({ready, recent, sessions, onResume, onOpen, onI
         {!recent && <p className="lead">{t('Start with a 3D file or import a session from another device.')}</p>}
         <div className="launch-actions">
           {recent
-            ? <Mitre onClick={onResume}>{report ? t('Review report') : t('Resume layout')} <ChevronRight className="advance" /></Mitre>
-            : <Mitre href="#start">{t('New layout')} <ChevronRight className="advance" /></Mitre>}
+            ? <Mitre onClick={onResume}>{report ? t('Review report') : t('Resume layout')}</Mitre>
+            : <Mitre href="#start">{t('New layout')}</Mitre>}
           <DesktopOpen secondary onImport={onImport} ready={ready} />
         </div>
         {recent && <a href="#start" className="new-layout"><GuideIcon name="layout" />{t('New layout')}</a>}

@@ -440,12 +440,13 @@ export default function TapeRoll3D({
       const target = new THREE.Vector3(R * 0.35, R * 0.88, 0)
       const dist = R * Math.max(6.96, (9 * height) / width)
       const projectedRadius = R * height / (2 * width * dist * Math.hypot(1, .42) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
-      let track = { gap: 0, radius: 1 }
+      const enter = interactive && !selection.current.still && cv.closest('.setup-roll, .tape-stage')
+      let track = enter ? trackSize(cv, 1, projectedRadius) : { gap: 0, radius: 1 }
       let angle = 0.78,
         down: number | undefined,
         direction = 1,
-        phase = 0,
-        last = 0
+        phase = enter ? 1 : 0,
+        last = performance.now()
       const draw = (now: number) => {
         raf = 0
         const { stock: next, still, units } = selection.current

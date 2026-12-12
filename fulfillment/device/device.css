@@ -1,0 +1,23 @@
+* { box-sizing: border-box }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
+  background: linear-gradient(#ffffff10 1px,transparent 1px),linear-gradient(90deg,#ffffff10 1px,transparent 1px),#0059bd;
+  background-size: 32px 32px; font: 16px/1.5 system-ui, sans-serif; color: #152e45;
+}
+main { width: min(100%, 520px); min-width: 0 }
+header { display: flex; align-items: center; gap: 16px; color: white; margin-bottom: 20px }
+img { width: 116px }
+i { flex: 1; height: 1px; background: #ffffff88 }
+section { background: #f8f7f1; padding: clamp(22px, 5vw, 38px) }
+span { background: #bef21a; font-size: 13px; font-weight: 650; padding: 4px 9px }
+h1 { margin: 16px 0 0; font-size: clamp(30px, 7vw, 40px); letter-spacing: -.045em; font-weight: 550; line-height: 1.1 }
+p { margin: 14px 0 }
+label { display: block; font-weight: 600; font-size: 14px; margin-top: 22px }
+textarea { width: 100%; resize: vertical; padding: 12px; margin: 6px 0; font: inherit; color: inherit; background: white; border: 1px solid #64798b; border-radius: 0 }
+button { font: inherit; font-weight: 550; min-height: 48px; border: none; padding: 10px 16px; background: #0059bd; color: white; cursor: pointer }
+button:disabled { opacity: .55 }
+#remove { background: transparent; color: #0059bd; text-decoration: underline }
+:focus-visible { outline: 2px solid #0059bd; outline-offset: 3px }
+[role=status]:not(:empty) { margin-top: 16px; border-left: 4px solid #0059bd; padding-left: 12px; font-weight: 600 }
+small { display: block; margin-top: 22px; border-top: 1px solid #c9ced0; padding-top: 14px; color: #43576b }
+@media(max-width:440px) { button { width: 100% } }

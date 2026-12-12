@@ -7,6 +7,7 @@
   line-height: 1.45;
 }
 .field-license strong { color: var(--text); font-weight: 600; }
+.field-legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .field-license .badge { margin-inline-start: 8px; }
 .field-license-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .field-license form { display: grid; gap: 8px; }

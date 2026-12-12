@@ -1,0 +1,233 @@
+/* Keep the camera plate transparent. System appearance applies to controls only. */
+.rc-camera {
+  --rc-ink:#101e2e;
+  --rc-panel:#fff;
+  --rc-dock:rgba(251,253,255,.96);
+  --rc-tool:rgba(249,251,253,.94);
+  --rc-control:#e6effa;
+  --rc-accent:var(--retwin-blueprint,#0059bd);
+  --rc-on:#fff;
+  --rc-blue:var(--retwin-blueprint,#0059bd);
+  --rc-track:#c1ccd8;
+  --rc-well:#f4f8fc;
+  --rc-border:#a6bdd7;
+  --rc-shadow:inset 0 0 0 1px #ffffff52,0 4px 19px #0e182528;
+  --rc-top:max(16px,env(safe-area-inset-top));
+  --rc-bottom:max(14px,env(safe-area-inset-bottom));
+  color-scheme:light dark;
+  display:none;
+  font:400 16px/1.32 -apple-system,BlinkMacSystemFont,'IBM Plex Sans',sans-serif;
+  color:var(--rc-ink);
+  letter-spacing:-.015em;
+  overscroll-behavior:contain;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  touch-action:none;
+  isolation:isolate;
+  container-type:size;
+}
+@media(prefers-color-scheme:dark) {
+  .rc-camera {
+    --rc-ink:#f1f5f9;
+    --rc-panel:#141c25;
+    --rc-dock:rgba(16,25,32,.96);
+    --rc-tool:rgba(17,25,32,.94);
+    --rc-control:#253544;
+    --rc-accent:var(--retwin-citron,#bef21a);
+    --rc-on:#0d1900;
+    --rc-blue:#7ab8ff;
+    --rc-track:#63717c;
+    --rc-well:#1b2834;
+    --rc-border:#506678;
+    --rc-shadow:inset 0 0 0 1px #ffffff25,0 4px 19px #0003;
+  }
+}
+.rc-camera.running {display:block;position:fixed;inset:0;overflow:hidden;z-index:110}
+.rc-camera.rc-sim {position:absolute;z-index:1}
+.rc-camera[hidden],.rc-camera [hidden] {display:none!important}
+.rc-camera:focus-visible {outline:3px solid var(--rc-blue);outline-offset:-3px}
+.rc-camera :is(button,input):focus-visible {outline:3px solid var(--rc-blue);outline-offset:2px}
+.rc-camera button:not(:where(.tape-gate *)) {
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:44px;min-height:44px;line-height:1.2;font-size:16px;font-weight:500;
+  border:0;color:inherit;pointer-events:auto;touch-action:manipulation;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.rc-camera button:disabled {cursor:default;opacity:.52}
+.rc-camera button:active:not(:disabled) {filter:brightness(.88)}
+.rc-camera button>* {pointer-events:none}
+.rc-camera svg:not(:where(.tape-gate *)) {display:block;flex:none;width:22px;height:22px;stroke-width:1.9}
+.rc-camera > canvas,.rc-camera .rc-controls,.rc-camera .rc-ring,.rc-camera .rc-lift,.rc-camera .rc-loupe {pointer-events:none}
+.rc-controls {position:absolute;inset:0;display:flex;flex-direction:column;z-index:4}
+.rc-top,.rc-notices,.rc-bottom,.rc-sheet {
+  width:min(100%,484px);margin-inline:auto;flex:none;
+  padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));
+}
+.rc-top {display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:var(--rc-top)}
+.rc-actions {display:flex;gap:8px}
+.rc-camera .rc-top button,.rc-badge,.rc-hint,.rc-notices p {
+  background:var(--rc-tool);border-radius:24px;box-shadow:var(--rc-shadow);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)
+}
+.rc-camera .rc-top button {width:46px;height:46px}
+.rc-badge,.rc-camera .rc-percent {
+  font:500 14px/1.3 'IBM Plex Mono',ui-monospace,monospace;
+  font-variant-numeric:tabular-nums;letter-spacing:0
+}
+.rc-badge {min-height:37px;padding:5px 13px;display:flex;align-items:center;gap:7px;text-align:center;overflow-wrap:anywhere}
+.rc-camera .rc-badge svg {stroke-width:2;width:18px;height:18px;color:var(--rc-accent)}
+.rc-camera .rc-scan-icon,.rc-camera .rc-alert-icon,
+.rc-camera:is([data-snap=wall],[data-blocked=true]) .rc-grid-icon {display:none}
+.rc-camera[data-snap=wall]:not([data-blocked=true]) .rc-scan-icon,
+.rc-camera[data-blocked=true] .rc-alert-icon {display:block}
+.rc-camera .rc-notices {display:grid;justify-items:center;gap:6px;margin-top:10px}
+.rc-camera .rc-notices p,.rc-camera .rc-hint {margin:0;padding:7px 14px;text-align:center;font-size:14px;font-weight:500;line-height:1.3}
+.rc-camera .rc-notices p {font-size:13px;padding:6px 12px;border-radius:12px}
+.rc-camera .rc-notices .rc-warning,.rc-camera[data-blocked=true] :is(.rc-badge,.rc-hint) {background:#ffeed9;color:#813606}
+.rc-camera .rc-badge .rc-alert-icon {color:inherit}
+.rc-camera .rc-hint {padding:9px 16px;font-size:15px;border-radius:20px}
+.rc-hint:empty {display:none}
+.rc-bottom {margin-top:auto;padding-bottom:var(--rc-bottom);display:flex;flex-direction:column;align-items:center;gap:13px}
+.rc-dock,.rc-sheet {
+  background:var(--rc-dock);box-shadow:var(--rc-shadow);border-radius:20px;
+  -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);
+}
+.rc-camera .rc-dock {width:100%;padding:8px 14px 13px}
+.rc-slider,.rc-row {display:flex;align-items:center;gap:10px}
+.rc-slider {margin:0 -4px 5px;gap:7px}
+.rc-camera .rc-eye,.rc-camera .rc-appearance {width:44px;height:44px;flex:none;border-radius:9px}
+.rc-eye[aria-pressed=false] svg:first-child,.rc-eye:not([aria-pressed=false]) svg:last-child {display:none}
+.rc-camera input.rc-visibility {
+  pointer-events:auto;touch-action:none;appearance:none;-webkit-appearance:none;
+  min-width:45px;width:100%;height:44px;flex:1;border:none;margin:0;padding:0;
+  background:transparent;cursor:pointer;
+}
+.rc-visibility::-webkit-slider-runnable-track {
+  height:4px;border-radius:12px;
+  background:linear-gradient(to right,var(--rc-accent) var(--f,100%),var(--rc-track) var(--f,100%))
+}
+.rc-visibility::-webkit-slider-thumb {
+  appearance:none;-webkit-appearance:none;background:#fff;width:22px;height:22px;border-radius:50%;
+  margin-top:-9px;box-shadow:0 0 0 1px #001c3930,0 2px 5px #061f4533
+}
+.rc-visibility::-moz-range-track {height:4px;border-radius:12px;background:var(--rc-track)}
+.rc-visibility::-moz-range-progress {height:4px;background:var(--rc-accent)}
+.rc-visibility::-moz-range-thumb {border:none;border-radius:50%;background:white;width:22px;height:22px;box-shadow:0 0 0 1px #001c3930,0 2px 5px #061f4533}
+.rc-percent {width:46px;text-align:right}
+.rc-camera .rc-row button {background:var(--rc-control);width:52px;min-height:55px;border-radius:9px}
+.rc-camera .rc-row .rc-tray {
+  touch-action:none;position:relative;flex:none;width:62px;height:55px;background:var(--rc-well);
+  box-shadow:inset 0 0 0 1px var(--rc-border);cursor:grab
+}
+.rc-camera .rc-row .rc-tray:active {cursor:grabbing}
+.rc-thumbnail {width:94%;height:94%;object-fit:contain}
+.rc-tray i,.rc-camera .rc-styles button>svg {
+  position:absolute;right:-2px;bottom:-2px;
+  display:grid;place-items:center;width:22px;height:22px;background:var(--rc-accent);
+  color:var(--rc-on);border:2px solid var(--rc-panel);border-radius:50%
+}
+.rc-camera .rc-tray svg {width:13px;height:13px;stroke-width:2.5}
+.rc-camera .rc-row .rc-accept {
+  flex:1;width:auto;min-width:0;border-radius:7px;min-height:55px;padding:6px 8px;
+  background:var(--rc-accent);color:var(--rc-on);font-size:17px;font-weight:600;overflow-wrap:anywhere
+}
+.rc-camera[data-tray=true] .rc-dock,.rc-camera:not([data-step=place]) .rc-dock {padding:12px}
+.rc-camera[data-tray=true] .rc-tray {width:80px;height:62px}
+.rc-camera[data-tray=true] :is(.rc-slider,.rc-turn),
+.rc-camera:not([data-step=place]) :is(.rc-slider,.rc-turn,.rc-tray),
+.rc-camera .rc-slider:has(>.rc-eye[hidden]) {display:none}
+.rc-camera[data-step=check]::after {
+  content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+  border-radius:50%;width:24px;height:24px;border:2px solid #fff;box-shadow:0 0 3px #122637,inset 0 0 3px #122637
+}
+.rc-ring,.rc-lift,.rc-loupe {position:absolute;z-index:2}
+.rc-ring {
+  border:2.5px solid white;border-radius:50%;width:55px;height:55px;
+  transform:translate(-50%,-50%) rotateX(57deg);box-shadow:0 0 0 2.4px #0059bd,inset 0 0 0 2.4px #0059bd,0 0 5px #00257788
+}
+.rc-ring::before,.rc-ring::after {content:'';position:absolute;left:50%;top:50%;height:3px;width:78px;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 0 1.25px #0059bd}
+.rc-ring::after {transform:translate(-50%,-50%) rotate(90deg)}
+.rc-ring i {z-index:2;position:absolute;inset:16px;background:#0965ce;border:3px solid white;border-radius:50%}
+.rc-lift {width:110px;transform:translate(-50%,-65%);background:var(--rc-dock);padding:8px;border-radius:16px;box-shadow:0 9px 24px #04182744}
+.rc-loupe {z-index:3;transform:translate(-50%,-50%);width:100px;height:100px;border:3px solid var(--rc-panel);border-radius:50%;box-shadow:0 0 0 1.75px #0059bd,0 6px 14px #07142e66}
+.rc-magnifier {width:100%;height:100%;border-radius:50%;background:var(--rc-well)}
+.rc-loupe i {position:absolute;inset:30px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #0059bd,inset 0 0 0 1px #0059bd}
+.rc-loupe i::after {content:'';position:absolute;inset:11px;background:white;box-shadow:0 0 0 2px #0059bd;border-radius:50%}
+.rc-camera[data-blocked=true] .rc-ring {filter:hue-rotate(165deg)}
+.rc-shade {position:absolute;z-index:6;inset:0;background:#10203836;padding:12px 12px var(--rc-bottom);display:flex;align-items:end}
+.rc-sheet {padding:8px 14px 17px;max-height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.rc-sheet-head {display:flex;align-items:center;justify-content:space-between;margin:0 -5px 7px 3px}
+.rc-sheet-head strong {font-size:17px;font-weight:600}
+.rc-camera .rc-sheet-head button {width:44px;border-radius:50%}
+.rc-camera .rc-styles {display:flex;gap:6px}
+.rc-camera .rc-styles button {
+  flex:1;min-width:0;position:relative;display:flex;flex-direction:column;align-self:stretch;
+  justify-content:flex-start;gap:5px;background:var(--rc-well);border:1px solid var(--rc-border);
+  padding:6px 2px 10px;font-size:14px;border-radius:10px;overflow-wrap:anywhere
+}
+.rc-styles canvas {width:86%;max-width:122px;aspect-ratio:160/136}
+.rc-camera .rc-styles button > svg {display:none;top:3px;right:3px;width:18px;height:18px;padding:3px;border:none;stroke-width:2.75;background:var(--rc-blue);color:var(--rc-panel)}
+.rc-camera .rc-styles button[aria-pressed=true] {color:var(--rc-blue);border-color:var(--rc-blue);box-shadow:inset 0 0 0 1px var(--rc-blue);background:var(--rc-control)}
+.rc-camera .rc-styles button[aria-pressed=true] > svg {display:block}
+.rc-camera .rc-instructions p {margin:0;padding:4px 3px 8px;font-size:16px;line-height:1.36}
+.rc-camera .rc-controls[inert] .rc-bottom {visibility:hidden}
+@media(prefers-reduced-motion:no-preference) {
+  .rc-camera .rc-sheet {animation:rc-rise 185ms cubic-bezier(.2,0,0,1)}
+  .rc-camera .rc-lift,.rc-camera .rc-loupe {animation:rc-reveal 115ms ease-out}
+  .rc-camera .rc-tray {transition:transform 110ms ease-out,opacity 110ms ease-out}
+  .rc-camera .rc-tray:active {opacity:.65;transform:scale(.96)}
+  @keyframes rc-rise {from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes rc-reveal {from{opacity:0}to{opacity:1}}
+}
+@container (width < 376px) {
+  .rc-camera .rc-top,.rc-camera .rc-bottom {padding-inline:9px}
+  .rc-camera .rc-badge {font-size:12px;padding:5px 9px}
+  .rc-camera .rc-top,.rc-camera .rc-actions,.rc-camera .rc-row {gap:6px}
+  .rc-camera .rc-dock {padding-inline:10px}
+  .rc-camera .rc-row .rc-accept {font-size:15px}
+  .rc-camera .rc-row .rc-tray {width:54px}
+  .rc-camera .rc-slider {gap:4px}
+  .rc-camera .rc-styles button {font-size:13px}
+}
+@container (height < 680px) {
+  .rc-camera .rc-top {padding-top:max(8px,env(safe-area-inset-top))}
+  .rc-camera .rc-bottom {padding-bottom:max(8px,env(safe-area-inset-bottom));gap:7px}
+  .rc-camera .rc-hint,.rc-camera .rc-notices p {padding:5px 10px;font-size:13px}
+  .rc-camera .rc-dock {padding-block:5px 8px}
+  .rc-camera .rc-row button,.rc-camera .rc-row .rc-accept,.rc-camera .rc-row .rc-tray {min-height:45px;height:auto}
+  .rc-camera .rc-thumbnail {height:43px}
+}
+@container (height < 480px) and (width >= 600px) {
+  .rc-camera .rc-controls {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
+  .rc-camera .rc-top,.rc-camera .rc-notices {grid-column:1;align-self:start;margin:0;padding-left:max(12px,env(safe-area-inset-left))}
+  .rc-camera .rc-notices {margin-top:8px}
+  .rc-camera .rc-bottom {grid-column:2;grid-row:1/3;align-self:end;padding-left:0}
+}
+
+
+.rc-camera .rc-sim-label {display:flex;align-items:center;justify-content:center;gap:8px}
+.rc-camera .rc-sim-label .rc-open-ar {flex:none;border-radius:7px;padding:0 12px;font-size:15px;color:var(--rc-on);background:var(--rc-accent)}
+
+/* A point-only scan can be inspected without implying that tape was derived. */
+.rc-camera[data-source=empty] :is(.rc-model-only,.rc-layers-tip,.rc-slider,.rc-tray),
+.rc-camera:not([data-source=empty]) .rc-tape-tip,
+.rc-camera:has(.rc-appearance[hidden]) .rc-layers-tip,
+.rc-camera:has(.rc-accept[hidden]) .rc-lock-tip {display:none}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-dock {
+  display:flex;align-items:center;gap:10px;padding:10px 12px;width:fit-content;max-width:100%
+}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-row {display:contents}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-tray {order:-1}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-slider {min-width:0;flex:auto;margin:0}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-turn {flex:none;width:45px}
+.rc-camera[data-step=place]:has(.rc-accept[hidden]) .rc-visibility {width:140px;min-width:34px}
+
+.rc-camera:not([data-step=place]) .rc-roll { display:none }
+.rc-camera .rc-top .rc-roll svg { width:26px;height:26px;stroke-width:1.6 }
+.rc-camera .tape-gate { pointer-events:auto;touch-action:pan-y;letter-spacing:normal }
+.rc-camera .tape-gate footer p { color:#8b3600;font-size:14px;flex:1 1 200px }
+@container (width < 360px) {
+  .rc-camera .rc-badge {padding-inline:6px;gap:3px;line-height:1.15}
+  .rc-camera .rc-badge svg { display:none }
+}

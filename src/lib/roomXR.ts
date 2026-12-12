@@ -121,6 +121,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     session.addEventListener('visibilitychange',clear)
     accept.onclick = () => {
       if(accept.disabled)return
+      if(walk?.tray){walk.pick();return}
       if(fixed&&walk)walk.advance()
       else capturedAt = performance.now()
     }
@@ -261,7 +262,9 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       watchdog = setTimeout(stop, frameLimit)
       try {
         update(time,frame)
+        walk?.tick()
         display.render(scene,camera)
+        walk?.magnify(display.domElement)
       } catch { stop() }
     })
     await done

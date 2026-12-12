@@ -1,7 +1,9 @@
 import { t, locale, formatNumber, displayMeasure } from '../i18n'
-import { downloadFile, phonePlan } from '../lib/transfer'
+import { PhoneCode } from './PhoneCode'
+import { ScanWarning } from './ScanWarning'
 import { exampleRoomFile } from '../lib/exampleRoom'
 import { CutSensitivity } from './CutSensitivity'
+import { FloorCheck } from './FloorCheck'
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { referenceAudit } from '../lib/reference'
 import type { Placement, RimFrame } from '../lib/preparation'
@@ -21,7 +23,8 @@ import {
 } from '../lib/session'
 import type { LaneSide, TapeStock } from '../lib/tape'
 import { modelOptions, nominalStock } from '../lib/tapeCatalogue'
-import { ChevronLeft, ChevronRight, FolderOpen, Printer, SettingsAdjust } from './icons'
+import { ArrowLeft, ArrowRight, FolderOpen } from 'lucide-react'
+import { Printer, SettingsAdjust } from './icons'
 import { useBrowserLayoutEffect } from './motion'
 import { PageTurn, setupMounted } from './PageTurn'
 import { Mitre } from './Mitre'
@@ -31,7 +34,7 @@ import { scaleByFace } from '../lib/footprint'
 import { floorVariation, recutSource } from '../lib/cutSensitivity'
 import { scaleSection } from '../lib/scaleSection'
 import { scaleNotice } from '../lib/sourceScale'
-import { TapeControls, TapeDisplay, TapePreview, rollColor } from './TapeStock'
+import { TapeControls, TapeDisplay } from './TapeStock'
 import { TagSheet } from './TagSheet'
 import type { LiveScan } from './ctx'
 import type { StepId } from './StepDialog'
@@ -44,6 +47,8 @@ import { EdgeTools } from './EdgeTools'
 import '../styles/setup.css'
 import '../styles/spatial.css'
 const DirectCamera=lazy(()=>import('./RoomGuide').then(m=>({default:m.DirectCamera})))
+const StudioPreview=lazy(()=>import('./CameraPreview').then(m=>({default:m.StudioPreview})))
+const CloudPreview = lazy(() => import('./CameraPreview').then(m => ({ default: m.CloudPreview })))
 const SpatialTwin=lazy(()=>import('./SpatialTwin'))
 
 type Slice = { cut: number; sourceHeight?: number }
@@ -95,6 +100,8 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     return ()=>device.removeEventListener('change',resized)
   },[])
   const [draft, setDraft] = useState<Draft>()
+  const [simulate,setSimulate]=useState(false)
+  const [cloud, setCloud] = useState<LiveScan>()
   const [which, choose] = useState(0)
   const [stock, pick] = useState(lastRoll)
   const [custom, setCustom] = useState<TapeStock | undefined>(() => stock.family === 'Measured' ? stock : undefined)
@@ -247,6 +254,24 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     document.title = 'retwin · ' + t(labels[page])
   }, [page, language])
 
+  async function tryExhibit() {
+    if (busy) return
+    setBusy('Preparing camera…')
+    setError('')
+    try {
+      const exhibit = await (await import('../lib/exampleExhibit')).exampleExhibit()
+      if (!mounted.current) return
+      resetReview()
+      choose(0)
+      inspect(false)
+      setDraft(exhibit)
+      go(phone ? 1 : 2)
+      setSimulate(!phone)
+    } catch {
+      setError('Preview unavailable on this device.')
+    } finally { if (mounted.current) setBusy('') }
+  }
+
   async function openReference() {
     setBusy('Opening reference room…')
     try {
@@ -267,12 +292,12 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     setError('')
     try {
       // Opening the form needs neither Three nor a file parser.
-      const { unpackScan, loadScanFiles, meshSamples, trianglesInFrame } = await import('../lib/loaders')
+      const { unpackScan, loadScanFiles, meshSamples, trianglesInFrame, oneScan } = await import('../lib/loaders')
       if (!mounted.current) return
       const files = await normalizeSourceFiles(await unpackScan(selected))
       const obj=files.find(f=>/\.obj$/i.test(f.name))
       const header=await obj?.slice(0,8192).text()
-      if (files.filter((f) => /\.(glb|gltf|obj)$/i.test(f.name)).length !== 1)
+      if (!oneScan(files))
         throw new Error('Open one scan at a time. Include its materials and textures.')
       const loaded = await loadScanFiles(files)
       if (!mounted.current) return
@@ -284,6 +309,13 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         blobs: files.map((f) => ({ id: uid('blob-'), name: f.name, size: f.size, type: f.type })),
       }
       const scan = { meta, object: loaded.object }
+      // Point-only captures have no floor section. Keep the original data
+      // in memory for a visual preview, outside the saved tape workflow.
+      if (!loaded.triangles && loaded.points) {
+        if (compare) throw Error('A floor comparison requires a mesh. Open this point scan separately to preview it.')
+        setCloud(scan)
+        return
+      }
       const triangles = (toKey?: number[]) => trianglesInFrame(loaded.object, toKey)
       if(!compare)setDraft({ files, scan, triangles, choices: [], reference, example })
       setBusy('Finding the floor and checking the walls…')
@@ -366,7 +398,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     for (const blob of s.features.twin.properties.scans[0].blobs) blob.id=uid('blob-')
     return s
   },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence])
-  const [downloaded,setDownloaded]=useState('')
+  const [sending,setSending]=useState<SessionThing>()
   const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
   function keep(s: SessionThing, files: File[]) {
     const previous=saving.current.get(s)
@@ -394,10 +426,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
       await keep(s,draft.files)
       if (!mounted.current) return
       if (send) {
-        try {
-          downloadFile(phonePlan(s))
-          setDownloaded(s.thingId)
-        } catch {setError('The export failed. Check the download settings and try again.')}
+        setSending(s)
         return
       }
       await onLayout(s,manual?'twin':null,{...draft.scan,meta:s.features.twin.properties.scans[0]})
@@ -419,6 +448,8 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   function nextConcern(){
     const candidates=uncertain.length?uncertain:review?.secondary??[]
     setFocus(candidates[(candidates.indexOf(focus)+1)%candidates.length]??-1)
+    const scene = title.current?.closest('.setup-body')?.querySelector('.sp-scene')
+    if (scene && scene.getBoundingClientRect().top < 0) scene.scrollIntoView({block:'nearest'})
   }
   const manual = (
     <details className="setup-advanced">
@@ -465,7 +496,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   )
 
   // Only built-in files have localized display names. Leave imported names and project identifiers intact.
-  const scanName = draft?.example ? t('Example room') : draft?.reference ? t('Reference room') : draft?.scan.meta.name ?? ''
+  const scanName = draft?.example && draft.scan.meta.name === 'Example exhibit' ? t('Example exhibit') : draft?.example ? t('Example room') : draft?.reference ? t('Reference room') : draft?.scan.meta.name ?? ''
   const showDrawing = page === 2 && !!job && !!choice
   // Leave every contour visible initially. A short return may be intentional.
   const short = choice?.contours.flatMap((p, i) => lineLength(p) < .3048 && !omit.includes(i) ? [i] : []) ?? []
@@ -500,21 +531,21 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                 type="file"
                 ref={input}
                 multiple
-                accept=".obj,.glb,.gltf,.zip,.mtl,.bin,.png,.jpg,.jpeg"
+                accept=".obj,.glb,.gltf,.zip,.mtl,.bin,.png,.jpg,.jpeg,.ply,.splat"
                 onChange={(e) => {
                   void read(Array.from(e.currentTarget.files ?? []))
                   e.currentTarget.value = ''
                 }}
               />
               <div className="launch-actions">
-                <Mitre disabled={!!busy} onClick={() => input.current?.click()}>
-                  {draft ? t('Change scan') : t('Open scan')} <FolderOpen />
+                <Mitre endIcon={<FolderOpen aria-hidden />} disabled={!!busy} onClick={() => input.current?.click()}>
+                  {draft ? t('Change scan') : t('Open scan')}
                 </Mitre>
-                <Mitre secondary disabled={!!busy} onClick={() => (choice ? go(2) : void read([exampleRoomFile()],false,false,true))}>
-                  {choice ? t('Show twin') : t('Try an example')} <ChevronRight />
+                <Mitre secondary disabled={!!busy} onClick={() => (choice ? go(2) : void tryExhibit())}>
+                  {choice ? t('Show twin') : t('Try an example')} <ArrowRight aria-hidden />
                 </Mitre>
               </div>
-              <p className="setup-meta">{t('GLB, glTF, OBJ or a ZIP with one GLB')}</p>
+              <p className="setup-meta">{t('GLB, glTF, OBJ or a ZIP with one GLB')}<br />{t('Preview point clouds and splats in PLY or SPLAT files.')}</p>
               {draft && (
                 <p className="setup-name">
                   {scanName}
@@ -525,6 +556,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
           {page === 1 && (
             <>
               <p className="lead">{t('Choose the model on your roll, then match its width and color.')}</p>
+              {!valid && <p role="alert">{t('Check sizes')}</p>}
               <TapeControls scan stock={stock} custom={custom} units={units} onChange={select} />
               {modelOptions(stock).some(c => c.colorName === 'Transparent' && c.width === nominalStock(stock)?.width) ? (
                 <p className="callout" data-tone={stock.colorName === 'Transparent' ? undefined : 'info'}>
@@ -550,27 +582,27 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                   })}
                 </div>}
                 {scaleUnknown&&<p className="sp-notice" role="alert">{t('This OBJ has no scale. Use a model with units or confirm meters in Advanced settings.')}</p>}
-                {(warn||paired)&&<div className="sp-notice" role="status">
-                  {missingFloor?t('The source floor is missing. Include the wall and floor in another scan.'):
-                   paired&&!paired.aligned?t('No common reference found. Try another view of this same space.'):
-                   paired&&(paired.floorDifference??0)>limit?t('These scans disagree on the floor. Capture the base from another angle.'):
-                   paired?.different.length?t('The two scans differ. Check the highlighted edges against the original room.'):
-                   uncertain.length?t('Check the amber edges. Their position changes with the source floor.'):
-                   paired?.other.length?t('The other scan includes different edges. Check the original twin.'):
-                   warn?t('The original floor or edges need a separate check. Preview only.'):t('The visible edges agree across the scans. This does not verify scale.')}
-                  {spread > limit && <p>
-                    {t('Floor heights vary by {spread} across the middle 80% of nearby surfaces. Check the cut on the model.', {spread: length(spread)})}
-                  </p>}
+                {(warn||paired)&&<ScanWarning warning={warn} edges={uncertain} focus={focus}
+                  inspect={uncertain.length===1 && focus===uncertain[0] ? ()=>setFocus(-1) : nextConcern}
+                  spread={spread > limit ? length(spread) : undefined}
+                  message={missingFloor?t('The source floor is missing. Include the wall and floor in another scan.'):
+                    paired&&!paired.aligned?t('No common reference found. Try another view of this same space.'):
+                    paired&&(paired.floorDifference??0)>limit?t('These scans disagree on the floor. Capture the base from another angle.'):
+                    paired?.different.length?t('The two scans differ. Check the highlighted edges against the original room.'):
+                    uncertain.length===1?t('The amber line moves as the floor height changes.'):
+                    uncertain.length?t('The amber lines move as the floor height changes.'):
+                    paired?.other.length?t('The other scan includes different edges. Check the original twin.'):
+                    warn?t('The original floor or edges need a separate check. Preview only.'):t('The visible edges agree across the scans. This does not verify scale.')}>
                   {paired?.aligned && <ComparisonGaps comparison={paired} units={units} />}
-                  {!!uncertain.length&&<button onClick={nextConcern}>{t('Inspect edge')}</button>}
-                </div>}
+                </ScanWarning>}
+                {draft && !scaleUnknown && !unresolved && !missingFloor && !pending && !contact &&
+                  (spread > limit || original?.source?.floorUncertain) &&
+                  <FloorCheck choice={choice} triangles={draft.triangles} section={applied} units={units} />}
                 {focus>=0&&<EdgeTools side={adjustments[focus]} excluded={omit.includes(focus)}
                   onClose={()=>setFocus(-1)} onEdge={side=>setSides({...adjustments,[focus]:side})}
                   toggle={()=>setOmit(omit.includes(focus)?omit.filter(i=>i!==focus):[...omit,focus])}/>}
-                <button className="sp-roll" onClick={()=>go(1)} disabled={!!busy}>
-                  <TapePreview stock={stock} units={units}/><span><small>{t('Tape')}</small>{rollColor(stock)} · {t(stock.family)}</span><ChevronRight/>
-                </button>
                 <div className="sp-links">
+                  {!phone&&ready&&draft&&<button type="button" onClick={()=>setSimulate(true)} disabled={!!busy}>{t('Preview placement')}</button>}
                   {!corrected && !!review?.contactRuns.length&&<button aria-pressed={contact} onClick={changeContact} disabled={!!busy}>{contact?t('Restore section'):t('Trace the base')}</button>}
                   {!!review?.secondary.length&&!uncertain.length&&<button onClick={nextConcern}>{t('Inspect loose objects')}</button>}
                   {!!omit.length&&<button onClick={()=>setOmit([])}>{t('Restore hidden tape')}</button>}
@@ -662,7 +694,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                 </div>
                 </>}
                 {pending && <div className="section-apply">
-                  <button disabled={!!busy} onClick={recut}>{t('Update outline')}</button>
+                  <button className="crepe crepe-primary" disabled={!!busy} onClick={recut}>{t('Update outline')}</button>
                   <button onClick={() => restore(edit)}>{t('Keep current')}</button>
                 </div>}
                 {pending && !!omit.length && <p className="setup-meta">{t('Updating the outline starts with all new lines included.')}</p>}
@@ -808,11 +840,10 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
       </div>
       {page > 0 && (
         <div className="setup-bottom">
-          {page===1?<Mitre secondary disabled={!!busy} onClick={()=>go(2)}><ChevronLeft /> {t('Back')}</Mitre>:
+          {page===1?<Mitre secondary disabled={!!busy} onClick={()=>go(2)}><ArrowLeft aria-hidden /> {t('Back')}</Mitre>:
             <button className="sp-workspace" disabled={!ready||!!busy} onClick={()=>void finish()}>{t('Open workspace')}</button>}
-          {page===2 && ready?.features.twin.properties.scans[0]?.reviewNote?.endsWith('Preview only.') &&
+          {ready?.features.twin.properties.scans[0]?.reviewNote?.endsWith('Preview only.') &&
             <span role="status" className="setup-preview-only">{t('Preview only')}</span>}
-          {page===2&&!phone&&downloaded===ready?.thingId&&<span role="status" className="text-sm">{t('Check Downloads for the file.')}</span>}
           {page === 2 && (pending || !valid || omit.length === choice?.contours.length || scaleUnknown || unresolved) ? (
             <Mitre disabled={!!busy} onClick={() => {
               const target = pending ? '.cut-options' : !valid ? '.setup-measure' :
@@ -822,17 +853,24 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
               area?.scrollIntoView({ block: 'center' })
               area?.querySelector<HTMLElement>('input,select,button')?.focus({ preventScroll: true })
             }}>
-              {pending ? t('Check cut') : !valid ? t('Check sizes') : omit.length === choice?.contours.length ? t('Restore tape') : scaleUnknown?t('Check scale'):t('Choose edge')} <ChevronRight className="advance" />
+              {pending ? t('Check cut') : !valid ? t('Check sizes') : omit.length === choice?.contours.length ? t('Restore tape') : scaleUnknown?t('Check scale'):t('Choose edge')}
             </Mitre>
           ) : (
-            page===1 ? <Mitre disabled={!!busy} onClick={()=>go(2)}>{t('Use this roll')} <ChevronRight className="advance" /></Mitre> :
+            page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>go(1)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
             phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
-              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} />
+              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} tapeReady onStock={select}/>
             </Suspense> :
-            <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{t('Send plan')} <ChevronRight className="advance" /></Mitre>
+            <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Show QR code')}</Mitre>
           )}
         </div>
       )}
+      {sending && <PhoneCode session={sending} onClose={()=>setSending(undefined)} />}
+      {cloud && <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
+        <CloudPreview scan={cloud} onClose={() => setCloud(undefined)} />
+      </Suspense>}
+      {simulate && draft && ready && <Suspense fallback={<p role="status">{t('Preparing camera…')}</p>}>
+        <StudioPreview session={ready} scan={draft.scan} onStock={select} onClose={()=>setSimulate(false)} />
+      </Suspense>}
       {sheet && job && <TagSheet units={units} tags={job.features.tagMap.properties.tags} onClose={() => setSheet(false)} />}
     </div>
     </PageTurn>

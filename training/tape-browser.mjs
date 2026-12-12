@@ -19,7 +19,8 @@ const selected = picker.locator('.width-picks [aria-pressed=true]')
 
 async function example() {
   await button('Try an example').click()
-  await page.locator('.sp-roll').click()
+  await page.locator('dialog.rc-preview .rc-sim[data-source="gaussian"] .rc-exit').click()
+  await button('Send to phone').click()
   await picker.waitFor()
 }
 
@@ -64,12 +65,20 @@ try {
   await picker.locator('input[type=number]').fill('0.93')
   await button('Use measured width').click()
   assert.match(await selected.innerText(), /0\.93 in/)
-  await button('Use this roll').click()
+  await page.setViewportSize({width:1280, height:844})
+  await button('Show QR code').click()
+  await page.locator('.phone-symbol svg').waitFor()
+  await button('Download plan').waitFor()
+  await button('Close').click()
+  await button('Back').click()
   await button('Open workspace').click()
   await page.waitForSelector('.sp-work')
-  await page.locator('.sp-work .sp-roll').click()
+  await button('Send to phone').click()
+  await page.locator('dialog.tape-gate[open]').waitFor()
   await checkLayout()
+  assert.match(await selected.innerText(), /0\.93 in/)
 
+  await page.locator('.tape-gate > header button').click()
   await page.goto(new URL('./?lang=en-US#start', url).href)
   await example()
   assert.match(await selected.innerText(), /0\.93 in/)
@@ -77,7 +86,7 @@ try {
   await picker.locator('.width-saved').click()
   assert.match(await selected.innerText(), /0\.93 in/)
   assert.deepEqual(errors, [])
-  console.log('Passed tape layout, units, plan sidebar and measured-width restoration.')
+  console.log('Passed tape layout, units, workspace handoff and measured-width restoration.')
 } finally {
   await browser.close()
 }

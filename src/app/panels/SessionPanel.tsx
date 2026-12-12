@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { profilesFor } from '../../lib/profiles'
 import { PhoneTransfer } from '../PhoneTransfer'
 import { downloadFile, sessionFileName } from '../../lib/transfer'
-import { needsExport, serializeSession, storageEstimate, type SessionThing } from '../../lib/session'
+import { setStock, needsExport, serializeSession, storageEstimate, type SessionThing } from '../../lib/session'
 import type { AppCtx } from '../ctx'
 import { Badge, Button, Field, Lamp, Section } from '../ui'
 
@@ -54,7 +54,7 @@ export function SessionPanel({
   return (
     <>
       {saveError && <div className="callout m-4" role="alert" data-tone="bad">{t(saveError)}</div>}
-      <PhoneTransfer unsaved={!!saveError} key={session.thingId} session={session} />
+      <PhoneTransfer onStock={stock=>patch(d=>setStock(d,stock))} unsaved={!!saveError} key={session.thingId} session={session} />
       <Section title={t('Local session')} aside={saveError ? <Badge tone="bad">{t('Save failed')}</Badge> : persistent ? <Badge tone="ok">{t('Stored on device')}</Badge> : <Badge tone="warn">{t('Temporary storage')}</Badge>}>
         <div className="space-y-3">
           {remind && !saveError && (

@@ -197,8 +197,8 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
             ? <>{msg('Tags {tags} · Step about {distance} sideways and hold still. Keep all of them in view.',{tags:views[0].marks.map(m=>m.id).join(', '),distance:displayMeasure(measure(.3,units,0))})}</>
             : <>{msg("Start on one side. Fit all the tags in the frame and hold still. Only measurements are kept.")}</>}</p>
           <div className="room-buttons">
-            <button onClick={startOver}>{msg("Start over")}</button>
-            <button className="room-primary" onClick={snap}>{msg('Take view {index} of 3',{index:views.length+1})}</button>
+            <button className="crepe" onClick={startOver}>{msg("Start over")}</button>
+            <button className="room-primary crepe crepe-primary" onClick={snap}>{msg('Take view {index} of 3',{index:views.length+1})}</button>
           </div>
           {views.length>0&&<button className="room-alt" onClick={()=>{record(views.slice(0,-1));warn('')}}>{msg('Retake view {index}',{index:views.length})}</button>}
         </> : <>
@@ -208,8 +208,8 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
           </label>
           {!validSize&&<p role="alert">{msg('Measure a print between {min} and {max}.',{min:displayMeasure(measure(.05,units)),max:displayMeasure(measure(.3,units))})}</p>}
           <p>{msg("Measure the black edge, excluding the white border. You’ll need a tape measure to check one span after three views.")}</p>
-          <div className="room-buttons"><button onClick={print}><Printer size={16}/> {msg("Print tags")}</button>
-            <button className="room-primary" disabled={!validSize} onClick={()=>{record([]);warn('');camera(true)}}>{msg("Scan floor")}</button>
+          <div className="room-buttons"><button className="crepe" onClick={print}><Printer size={16}/> {msg("Print tags")}</button>
+            <button className="room-primary crepe crepe-primary" disabled={!validSize} onClick={()=>{record([]);warn('');camera(true)}}>{msg("Scan floor")}</button>
           </div>
           <button className="room-alt" disabled={!validSize} onClick={measured}>{msg("Enter measured positions")}</button>
         </>}
@@ -250,8 +250,8 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
         {!issue && <label className="room-accept"><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> {msg("I checked the origin, direction and a separate mark at the far end.")}</label>}
         {f.checks.properties.entries.length>0&&<p>{msg("Confirming starts a new check record. Earlier measurements stay in history.")}</p>}
         {error&&<p role="alert">{placementError(error)}</p>}
-        <div className="room-buttons"><button onClick={startOver}>{msg("Start over")}</button>
-          <button className="room-primary" disabled={saving||!!issue||!checked} onClick={()=>apply(map)}>{saving?msg("Saving…"):msg("Confirm placement")}</button>
+        <div className="room-buttons"><button className="crepe" onClick={startOver}>{msg("Start over")}</button>
+          <button className="room-primary crepe crepe-primary" disabled={saving||!!issue||!checked} onClick={()=>apply(map)}>{saving?msg("Saving…"):msg("Confirm placement")}</button>
         </div>
       </>}
       {old&&<button className="room-alt" disabled={saving} onClick={()=>apply()}>{msg("Use wall reference instead")}</button>}

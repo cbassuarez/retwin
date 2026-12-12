@@ -4,6 +4,8 @@ import { PerspectiveCamera, Vector3, type Scene, type Group } from 'three'
 import { roomGuide } from './roomGuide'
 import { placeXR, type XRControls } from './roomXR'
 import { newSession } from './session'
+import { changeCameraTape } from './cameraStock'
+import { measuredStock } from './tape'
 
 // Drive the real session loop with simulated tracking events. Only the GPU
 // renderer and browser XR objects are replaced. No camera accuracy implied.
@@ -248,4 +250,160 @@ it.each(['plane','hit only'])('takes the spatial path from stable floor to tape,
   expect(gpu.mesh!.visible).toBe(false)
   expect(controls.accept.disabled).toBe(true)
   controller.abort();await run
+})
+
+it.each(['tape plan','visual only'])('routes camera tray, cloud hits and tracking interruption through the XR loop (%s)', async mode=>{
+  const { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Points, WebGLRenderer } = await import('three')
+  const { cameraNodes } = await import('../app/CameraControls')
+  const plan = newSession('wall')
+  plan.features.layout.properties.lines = [{id:'a',label:'a',plane:'floor',source:'manual',pts:[[-.5,0,0],[.5,0,0]]}]
+  const geometry = new BufferGeometry()
+    .setAttribute('position',new Float32BufferAttribute([-.25,.6,0, .25,.6,0],3))
+    .setAttribute('color',new Float32BufferAttribute([1,0,0, 0,1,0],3))
+  const scan = {
+    object:new Group().add(new Points(geometry)),
+    meta:{id:'cloud',name:'Cloud',triangles:0,visible:true,blobs:[],toKey:new Matrix4().toArray()},
+  }
+  // The real camera controller binds to the same controls as CameraControls.
+  // Supply only DOM and renderer shape. Keep projection, picking, snapping,
+  // release, tracking checks and the decision to commit in production code.
+  const el = (style='')=>{
+    const target = new EventTarget()
+    return Object.assign(target,{
+      dataset:{style},style:{setProperty:vi.fn()},setAttribute:vi.fn(),setPointerCapture:vi.fn(),
+      getContext:()=>null,querySelector:()=>({getContext:()=>null}),contains:(n:unknown)=>n===target,
+    })
+  }
+  const root = Object.assign(new EventTarget(),{
+    classList:{add:vi.fn(),remove:vi.fn()},dataset:{},setPointerCapture:vi.fn(),
+    getBoundingClientRect:()=>({left:0,top:0,width:440,height:800}),
+    querySelector:()=>el(),querySelectorAll:()=>['splat','surface','wireframe'].map(el),
+  }) as unknown as HTMLDivElement
+  const nodes = cameraNodes(root), tools = nodes.spatial
+  const visualBounds = mode==='visual only' ? [{x:-.5,z:0},{x:.5,z:0},{x:.5,z:.3},{x:-.5,z:.3}] : undefined
+  const controls:XRControls = {...nodes,spatial:{...tools,tools,scan,floorY:0,visualBounds}}
+  const session = Object.assign(new EventTarget(),{
+    domOverlayState:{type:'screen'},visibilityState:'visible',
+    requestReferenceSpace:async()=>({}),requestHitTestSource:async()=>({cancel:vi.fn()}),
+    end:async()=>session.dispatchEvent(new Event('end')),
+  })
+  vi.stubGlobal('window',new EventTarget())
+  vi.stubGlobal('matchMedia',()=>({matches:true}))
+  vi.stubGlobal('ResizeObserver',class { observe(){} disconnect(){} })
+  vi.stubGlobal('navigator',{xr:{requestSession:async()=>session}})
+  const proto = WebGLRenderer.prototype
+  const original = Object.getPrototypeOf(proto)
+  Object.setPrototypeOf(proto,{setSize:vi.fn(),forceContextLoss:vi.fn()})
+  const controller = new AbortController()
+  const run = placeXR(roomGuide(plan)!,controls,controller.signal)
+  try {
+    await vi.waitFor(()=>expect(gpu.loop).toBeTruthy())
+    const view = new PerspectiveCamera(62,.55,.02,30)
+    view.position.set(0,1.6,0)
+    view.lookAt(0,0,-1)
+    view.updateMatrixWorld()
+    const transform = {position:view.position,matrix:view.matrixWorld.elements}
+    const viewer = {transform,views:[{transform,projectionMatrix:view.projectionMatrix.elements}]}
+    const floor = {transform:{position:{x:0,y:0,z:-1},matrix:new Matrix4().makeTranslation(0,0,-1).elements}}
+    let lost=false,time=0,hasFloor=true
+    const frame = {session,getViewerPose:()=>lost?null:viewer,getHitTestResults:()=>hasFloor?[{getPose:()=>floor}]:[]} as unknown as XRFrame
+    const tick = (n=1)=>{for(let i=0;i<n;i++)gpu.loop!(time+=33,frame)}
+    const tap = ()=>controls.accept.onclick!({} as PointerEvent)
+    const pointer = (type:string,x:number,y:number,target:EventTarget=root)=>{
+      const event = Object.assign(new Event(type),{isPrimary:true,button:0,pointerId:1,clientX:x,clientY:y})
+      // A tray pointerdown bubbles to the root, which captures later events.
+      Object.defineProperty(event,'target',{value:target})
+      root.dispatchEvent(event)
+    }
+    tick(16)
+    expect(root.dataset.source).toBe('cloud')
+    expect(root.dataset.tray).toBe('true')
+    expect(gpu.mesh!.visible).toBe(false)
+    expect(tools.appearance.hidden).toBe(true)
+    expect(tools.tray.disabled).toBe(false)
+    hasFloor=false
+    tick(16)
+    expect(tools.tray.disabled).toBe(true)
+    expect(controls.accept.disabled).toBe(true)
+    expect(gpu.mesh!.parent!.getObjectByName('Floor grid')!.visible).toBe(false)
+    tap()
+    hasFloor=true
+    tick(2)
+    expect(tools.tray.disabled).toBe(true)
+    tick(14)
+    expect(tools.tray.disabled).toBe(false)
+    expect(root.dataset.tray).toBe('true')
+    pointer('pointerdown',60,745,tools.tray)
+    pointer('pointermove',70,725)
+    expect(tools.lift.hidden).toBe(false)
+    pointer('pointermove',220,20)
+    tick()
+    expect(root.dataset.blocked).toBe('true')
+    expect(controls.accept.disabled).toBe(true)
+    tap()
+    pointer('pointerup',220,20)
+    tick(8)
+    expect(root.dataset.tray).toBe('true')
+    expect(root.dataset.fixed).toBe('false')
+    expect(gpu.mesh!.visible).toBe(false)
+
+    pointer('pointerdown',60,745,tools.tray)
+    pointer('pointermove',220,466) // Offset ray through the viewport center.
+    tick(8)
+    expect(root.dataset.grab).toBe('offset')
+    expect(tools.loupe.hidden).toBe(false)
+    expect(controls.accept.disabled).toBe(true)
+    pointer('pointerup',220,466)
+    tick(8)
+    expect(gpu.mesh!.position.toArray()).toEqual([0,0,-1])
+    expect(controls.accept.disabled).toBe(!!visualBounds)
+    expect(tools.ring.hidden).toBe(false)
+    const poseBefore=gpu.mesh!.position.toArray()
+    const replacement=measuredStock(32)
+    expect(changeCameraTape(root,replacement)).toBe(!visualBounds)
+    expect(gpu.mesh!.position.toArray()).toEqual(poseBefore)
+    expect(controls.accept.disabled).toBe(true)
+    tick(9)
+    const p = new Vector3(-.25,.6,-1).project(view)
+    const x=(1+p.x)*220, y=(1-p.y)*400
+    pointer('pointerdown',x,y)
+    expect(root.dataset.grab).toBe('direct')
+    expect(changeCameraTape(root,replacement)).toBe(false)
+    pointer('pointermove',x+85,y)
+    tick(6)
+    expect(gpu.mesh!.position.x).toBeCloseTo(.25)
+    expect(tools.loupe.hidden).toBe(true)
+    pointer('pointercancel',x+85,y)
+    tick(8)
+    expect(gpu.mesh!.position.toArray()).toEqual([0,0,-1])
+    tools.isolate.dispatchEvent(new Event('click'))
+    tick()
+    expect(tools.visibility.value).toBe('0')
+    expect(tools.ring.hidden).toBe(false)
+    pointer('pointerdown',x,y)
+    expect(root.dataset.grab).toBe('offset')
+    lost=true
+    tick()
+    pointer('pointerup',x,y)
+    tap()
+    expect(controls.accept.disabled).toBe(true)
+    expect(root.dataset.grab).toBeUndefined()
+    expect(gpu.mesh!.visible).toBe(false)
+    lost=false
+    tick(16)
+    expect(root.dataset.tray).toBe('true')
+    tap()
+    tick(8)
+    expect(root.dataset.fixed).toBe('false')
+    expect(controls.accept.disabled).toBe(!!visualBounds)
+    tap()
+    tick(2)
+    expect(root.dataset.step).toBe(visualBounds?'place':'tape')
+    expect(root.dataset.fixed).toBe(String(!visualBounds))
+    expect(changeCameraTape(root,replacement)).toBe(false)
+  } finally {
+    controller.abort()
+    Object.setPrototypeOf(proto,original)
+    await run
+  }
 })

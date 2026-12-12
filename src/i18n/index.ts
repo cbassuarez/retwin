@@ -1,5 +1,7 @@
 import { matchLocale, resolveLocale, translate, type Catalog, type Values } from './core'
 import site from './public'
+import faq from './faq'
+import handoff from './handoff'
 import planning from './planning'
 import field from './field'
 import workspace from './workspace'
@@ -7,8 +9,10 @@ import operator from './messages'
 import session from './session'
 import install from './install'
 import sourceChecks from './sourceChecks'
+import camera from './camera'
+import { pointImport } from './pointImport'
 
-export const catalogs: Catalog[] = [operator, site, planning, field, workspace, session, install, sourceChecks]
+export const catalogs: Catalog[] = [operator, site, faq, handoff, planning, field, workspace, session, install, sourceChecks, camera, pointImport]
 const messages: Catalog = Object.assign(Object.create(null), ...catalogs)
 const key = 'retwin.language'
 const subscribers = new Set<() => void>()

@@ -239,9 +239,8 @@ try {
     }
   }
   console.log('Passed all 19 choices, Back, keyboard, six languages at 320, 390 and 1320 px, reload and device default')
-  await page.goto(url + '#start')
+  await page.goto(new URL('?example=room#start', url).href)
   const button = name => page.getByRole('button',{name,exact:true}).first()
-  await button('Try an example').click()
   await page.locator('.sp-model').waitFor()
   await button('Open workspace').click()
   await button('Open drawing').click()

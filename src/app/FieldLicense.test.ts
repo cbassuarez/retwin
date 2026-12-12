@@ -18,6 +18,14 @@ const api = 'https://retwin-licenses-sandbox.example.workers.dev'
 const checkout = 'https://buy.stripe.com/test_example'
 const config = fieldConfiguration('test', key, checkout, api)!
 const live = fieldConfiguration('live', key, 'https://buy.stripe.com/example', 'https://licenses.retwin.app')!
+
+it('shows the one-time license, merchant, refund window and both policies before checkout', () => {
+  const markup = renderToStaticMarkup(createElement(FieldLicense, { config: live }))
+  for (const phrase of ['US$99 once', 'No subscription', 'permanently', '30 days', 'Sebastian Suarez-Solis',
+    'sold through Link', './terms.html', './privacy.html', 'mailto:support@retwin.app']) expect(markup).toContain(phrase)
+  expect(markup).not.toContain('Sandbox')
+})
+
 function signed(licenseId = 'license-1') {
   const bytes = Buffer.from(JSON.stringify({
     scope: 'retwin.field.v1', environment: 'test', operatorId: 'operator-1', licenseId,

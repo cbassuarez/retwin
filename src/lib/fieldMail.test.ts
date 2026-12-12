@@ -43,6 +43,7 @@ it.each(['assign', 'confirm', 'recover', 'activated'])('sends the %s message in 
   const mail = JSON.parse(String(init?.body))
   expect(mail.subject).toMatch(/^\[Test\] Retwin/)
   expect(mail.to).toEqual([sink])
+  expect(mail.reply_to).toBe('support@retwin.app')
   expect(mail.text + mail.html).not.toContain(other)
   if (kind === 'activated') {
     expect(mail.text).toContain(code)
@@ -62,6 +63,17 @@ it('keeps non-sink sandbox mail queued even with a different allowlist', async (
   await drain(now, { TEST_RECIPIENT: other })
   expect(job()).toMatchObject({ status: 'queued', attempts: 0 })
   expect(post).not.toHaveBeenCalled()
+})
+
+it('directs a live operator to Field without putting the private code in a URL', async () => {
+  const { drain, post } = fixture('activated', other)
+  await drain(now, { ENVIRONMENT: 'live', MAIL_MODE: 'live', TEST_RECIPIENT: undefined,
+    ORIGIN: 'https://licenses.retwin.app', FROM_EMAIL: 'Retwin <licenses@retwin.app>' })
+  const mail = JSON.parse(String(post.mock.calls[0][1]?.body))
+  expect(mail.to).toEqual([other])
+  expect(mail.text).toContain('Enter code')
+  expect(mail.html.match(/href="[^"]*"/g)).toEqual(['href="https://retwin.app/about.html#files"'])
+  expect(mail.reply_to).toBe('support@retwin.app')
 })
 
 it('requires matching modes, a safe origin, the explicit test sink and credentials', async () => {

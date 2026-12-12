@@ -49,7 +49,7 @@ export class XRGrid extends Group {
   constructor(){
     super()
     this.name='Floor grid'
-    this.add(...surveyGrid(span,span).children)
+    this.add(...surveyGrid(span,span,false,true).children)
     if(typeof document==='undefined')return
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=resolution

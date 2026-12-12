@@ -12,6 +12,17 @@ The dimension check is optional. When the file has units and the outline is clea
 
 **Compare another scan** checks a second pass at the original file scales. A compatible reference and sufficient overlap are required. The comparison looks both ways, including returns that only appear on the second scan. The largest sampled gap is capped at a search radius of 100 mm. A value at the cap is a lower bound. A missing wall and incomplete coverage can produce the same result.
 
+## Inspect floor heights
+
+On a scan with an uncertain floor, confirm any missing units and select the reference. Open **Inspect floor heights** under the source warning. The camera action stays available without opening the inspector.
+
+1. Blue squares sit below the estimated source floor. Orange squares sit above it. A and B start on a separated pair with a large height difference. Blank areas lack consistent support. Check that both points represent exposed floor and the same physical surfaces you intend to measure.
+2. Select A or B and tap a different square or use the arrow keys. The short blue lines show distances from the selected center to nearby edges of the section. Match those edges to real features first. A cut can include objects and gaps. Moving a point clears its old reading.
+3. Measure down to both locations from one horizontal line. A shorter drop means a higher floor. Retwin compares the measured rise, drop A minus drop B, with the scan’s rise from A to B. Changing the height of the common line cancels in the subtraction.
+4. If the rises differ by more than 6.35 mm, check the locations and any real step, then scan both areas and the wall base again from another direction. Agreement covers just the height difference between those two locations. These temporary readings stay in the inspector. They cannot adjust the plan, erase its preview warning or count as a field check.
+
+The [grid](../src/lib/floorHeights.ts) tests 25 sample positions in each square against near-horizontal surfaces within 100 mm of the source level. Repeated hits at one location count once. A square needs its center and at least 13 supported samples. The central 80% must span at most 12.7 mm and the center must be within 6.35 mm of the local median. If the half-meter grid cannot find two separated areas on a narrow scan, Retwin tries smaller squares down to 250 mm, keeping the same height checks. The initial pair must be at least two squares and one meter apart. If neither grid has a pair, Retwin asks for a clearer capture. These rules screen out gaps and conflicting heights. A flat object can still resemble floor.
+
 ## Adjust the model scale
 
 First confirm the file units, reference and floor. Finish any pending section edit. Use the actual section and clear any second-scan comparison. Retwin cannot combine this correction with **Trace the base**, a known face diameter or a previous scale adjustment.
@@ -55,6 +66,8 @@ The estimator now searches continuous height windows for horizontal surface area
 
 The fitted rim diameters differ by 1.16 mm. The full meshes yield 16 and 22 runs at the default cut, with a missed sample in every run. Both alternate faces remain available. One divides a run, and the other omits an entire 202 mm return. The gallery and unnumbered scans yield no automatic layout. See [section sensitivity](automatic-sources.md) for how much of the outline survives a change of floor. A better floor estimate alone has not made this pair reliable for taping.
 
+The 500 mm grid could not identify a separated pair on either narrow rim section. At 300 mm the second pass found seven supported centers in Cave 2 and twelve in Cave 3. The suggested pairs span different locations in each file. Their readings cannot be compared as repeated measurements until the same physical points have been located and checked in both.
+
 As a [negative control](../src/lib/sourceScans.test.ts), we simulated three readings that agreed exactly on a 2% increase, then a 2% decrease, on each cave scan. All four sets passed the numerical check. All four new sections failed the geometry check at 50.8 mm. Retwin kept the file scale in every case. The simulated readings test the rejection behavior only. They provide no evidence that either scan has a 2% scale error.
 
 ## Independent acceptance
@@ -66,5 +79,7 @@ Repeat with a second operator, a different path and previously unseen rooms. Rec
 The comparison design draws on [Treccani, Adami and Fregonese’s cross-app study](https://isprs-archives.copernicus.org/articles/XLVIII-2-W8-2024/431/2024/isprs-archives-XLVIII-2-W8-2024-431-2024.html), which evaluates captures against an independent laser survey. [Apple’s RoomPlan](https://developer.apple.com/documentation/roomplan) is a reference for guiding capture while the person is still in the room. Retwin currently inspects imported geometry. It cannot recover unobserved surfaces from the mesh.
 
 ## Reproduction
+
+Run `npm test -- floorHeights preparation` for local sampling, overlapping surfaces, signed drops and the stepped-floor warning. Run `node training/floor-browser.mjs` against the production preview with the same Playwright settings as the browser suite. It compares flat and stepped OBJ imports with identical wall cuts through to phone export.
 
 Run `npm test -- sourceDimensions scaleSection sourceScale sourceNotice sourceReview floorStability cutSensitivity previewFrame` for geometry, scale and transfer tests. The optional `phoneCapture.scan` suite reads the three numbered sample caches in the ignored `local-twins/` directory. Set `RETWIN_SOURCE_SCANS` to the private directory with all four matching GLB and sample pairs, then run `npm test -- sourceScans phoneCapture.scan`. With the production preview running, `npm run test:about` checks the downloaded example through import, adjustment, save, reopen, undo and transfer. The simulated camera run in `npm run test:browser` follows the corrected plan into a field report.

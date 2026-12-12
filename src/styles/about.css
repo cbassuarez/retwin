@@ -1,3 +1,4 @@
+@import './faq.css';
 /* Keep the site masthead, then alternate blueprint and drawing paper. */
 .welcome-about { overflow: clip; }
 .about-grid {
@@ -59,15 +60,6 @@
 .about-links { display: flex; align-items: center; gap: 12px clamp(16px, 2.2vw, 34px); flex-wrap: wrap; }
 .about-link { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; font-weight: 500; }
 .about-link:hover { color: var(--retwin-citron); text-decoration: underline; text-underline-offset: 4px; }
-.about-links .mitre.launch { font-size: 15px; }
-.about-links .mitre.launch:not(:lang(en)) {
-  padding: 0 31px 1px 38px;
-  font-size: 14px;
-  white-space: normal;
-  line-height: 1.12;
-  text-align: center;
-  text-wrap: balance;
-}
 .about-copy :focus-visible { outline-offset: 4px; }
 .about-drawing { width: 100%; overflow: visible; display: block; }
 .about-band {
@@ -126,7 +118,8 @@
 .layout-comparison label ~ label { border-left: none; }
 .layout-comparison label:hover { background: #0059bd0d; }
 #drawn:checked ~ [for=drawn], #shifted:checked ~ [for=shifted], #stretched:checked ~ [for=stretched] {
-  color: var(--retwin-paper); background: var(--retwin-blueprint);
+  color: var(--tool-ink); background: var(--tool-selected);
+  box-shadow: inset 0 -3px var(--retwin-citron);
 }
 #drawn:focus-visible ~ [for=drawn], #shifted:focus-visible ~ [for=shifted], #stretched:focus-visible ~ [for=stretched] {
   outline: 2px solid var(--retwin-blueprint); outline-offset: 3px;
@@ -204,7 +197,6 @@
   .about-hero .lead { font-size: 17px; margin: 18px 0 20px; }
   .about-drawing { max-width: 455px; margin: auto; }
   .about-links { gap: 4px 18px; }
-  .about-links .mitre.launch { font-size: 14px; }
   .layout-comparison { width: 100%; max-width: 520px; margin: auto; }
   .layout-comparison label { font-size: 14px; }
   .layout-comparison figcaption { min-height: 5.7em; }

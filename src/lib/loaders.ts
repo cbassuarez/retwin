@@ -1,17 +1,49 @@
-// Load scans from local files only (OBJ + MTL + textures, or GLB). Nothing is uploaded.
+// Load scans from local files only (OBJ, glTF, PLY or SPLAT). Nothing is uploaded.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
+import { decodePoints, invalidCloud, type PointBuffers } from './pointImport'
 import type { MeshSamples } from './twinfit'
 
 export interface LoadedScan {
   name: string
   object: THREE.Group
   triangles: number
+  points: number
+}
+
+export function oneScan(files: File[]) {
+  return files.filter(f => /\.(obj|glb|gltf|ply|splat)$/i.test(f.name)).length === 1
+}
+
+async function pointScan(file: File): Promise<LoadedScan> {
+  // Transfer typed arrays rather than cloning potentially millions of points.
+  // The original File stays local and the same decoder handles offline tests.
+  const data = typeof Worker === 'undefined' ? await decodePoints(file) : await new Promise<PointBuffers>((resolve,reject) => {
+    const worker = new Worker(new URL('../worker/pointImport.worker.ts', import.meta.url), {type:'module'})
+    worker.onmessage = ({data}) => {
+      worker.terminate()
+      if (data.error) reject(new Error(data.error))
+      else resolve(data.result)
+    }
+    worker.onerror = () => { worker.terminate(); reject(new Error(invalidCloud)) }
+    worker.postMessage(file)
+  })
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, buffer] of Object.entries(data)) {
+    const size = name === 'splatRotation' ? 4 : name === 'splatOpacity' ? 1 : 3
+    geometry.setAttribute(name, new THREE.BufferAttribute(buffer, size))
+  }
+  const material = new THREE.PointsMaterial({ vertexColors: !!data.color, size: .01 })
+  const object = new THREE.Group().add(new THREE.Points(geometry,material))
+  return { name:file.name.replace(/\.(ply|splat)$/i,''), object, triangles:0, points:data.position.length/3 }
 }
 
 export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
+  if (!oneScan(files)) throw Error('Open one scan at a time. Include its materials and textures.')
+  const cloud = files.find(f => /\.(ply|splat)$/i.test(f.name))
+  if (cloud) return pointScan(cloud)
   const urls = new Map<string, string>()
   for (const f of files) urls.set(f.name.toLowerCase(), URL.createObjectURL(f))
   const manager = new THREE.LoadingManager()
@@ -46,8 +78,17 @@ export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
     }
     // Wait for textures to decode so sampling works.
     const textures: Promise<void>[] = []
-    let triangles = 0
+    let triangles = 0, points = 0
     object.traverse((o) => {
+      if (o instanceof THREE.Points) {
+        const {position} = o.geometry.attributes
+        if (!position || position.itemSize !== 3) throw Error(invalidCloud)
+        for (let i=0; i<position.count; i++) {
+          if (!Number.isFinite(position.getX(i) + position.getY(i) + position.getZ(i))) throw Error(invalidCloud)
+        }
+        points += o.geometry.index?.count ?? position.count
+        return
+      }
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       const g = m.geometry as THREE.BufferGeometry
@@ -60,7 +101,7 @@ export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
       }
     })
     await Promise.all(textures)
-    return { name, object, triangles }
+    return { name, object, triangles, points }
   } finally {
     // Object URLs for textures must stay alive while three.js uses them; revoke the mesh files only.
     for (const [n, u] of urls) if (/\.(obj|mtl|glb|gltf)$/.test(n)) URL.revokeObjectURL(u)

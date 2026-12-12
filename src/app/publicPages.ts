@@ -73,6 +73,7 @@ export function route(): PublicPage | 'start' | 'work' {
     case '#scan':
     case '#field':
     case '#checks':
+    case '#faq':
     case '#files': return 'about'
     case '#home': return 'home'
     default: return documentPage()

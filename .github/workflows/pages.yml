@@ -28,6 +28,27 @@ jobs:
       # Accuracy checks gate the deploy. Scan-based tests skip in CI: scans never leave the laptop.
       - run: npx vitest run
       - run: npm run build
+        env:
+          # One repository variable switches the checkout and matching public key together.
+          # Stripe, Resend, and signing secrets belong exclusively in the Worker.
+          VITE_FIELD_ENV: ${{ vars.RETWIN_FIELD_LIVE && 'live' || '' }}
+          VITE_FIELD_API: ${{ vars.RETWIN_FIELD_LIVE && 'https://licenses.retwin.app' || '' }}
+          VITE_FIELD_CHECKOUT: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).checkout || '' }}
+          VITE_FIELD_PUBLIC_KEY: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).publicKey || '' }}
+      - name: Verify public policy pages and checkout mode
+        env:
+          LIVE: ${{ vars.RETWIN_FIELD_LIVE && 'yes' || 'no' }}
+        run: |
+          test -s dist/privacy.html && test -s dist/terms.html && test -s dist/legal.css || exit 1
+          grep -Fq './terms.html' dist/about.html
+          grep -Fq './privacy.html' dist/about.html
+          if [ "$LIVE" = yes ]; then
+            grep -Fq 'Recover code' dist/about.html
+            grep -Fq 'sold through Link' dist/about.html
+            if grep -Eq 'Sandbox|Proposed Field terms|Free preview\.' dist/about.html; then exit 1; fi
+          else
+            grep -Fq 'Free preview.' dist/about.html
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

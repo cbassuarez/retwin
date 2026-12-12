@@ -5,26 +5,32 @@ import type { Env } from '../../fulfillment/hosted/types'
 import { testDb } from './test/fieldDb'
 
 const now = 1828000000
-function fixture() {
+function fixture(mode: 'test' | 'live' = 'test') {
   vi.spyOn(Date, 'now').mockReturnValue(now * 1000)
   const { db, sqlite } = testDb()
   onTestFinished(() => { sqlite.close(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+  const livemode = mode === 'live'
+  const amount = livemode ? 10725 : 9900
   const env: Env = {
-    DB: db, ENVIRONMENT: 'test', ORIGIN: 'https://example.test', APP_ORIGIN: 'https://app.example.test',
+    DB: db, ENVIRONMENT: mode, ORIGIN: 'https://example.test', APP_ORIGIN: 'https://app.example.test',
     MAIL_MODE: 'off', FROM_EMAIL: '', PRODUCT_ID: 'prod_retwin', PRICE_ID: 'price_field', LINK_ID: 'plink_field',
-    STRIPE_SECRET_KEY: 'rk_test_fixture', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+    STRIPE_SECRET_KEY: 'rk_' + mode + '_fixture', STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
     TOKEN_SECRET: '', SIGNING_KEY: '', VERIFY_KEY: '',
   }
   const pi = 'pi_own'
   const session = {
-    object: 'checkout.session', id: 'cs_test_field', livemode: false, mode: 'payment', status: 'complete',
-    payment_status: 'paid', payment_link: { id: env.LINK_ID }, amount_total: 9900, currency: 'usd',
-    payment_intent: pi, customer_details: { email: ' Delivered@Resend.dev ' },
+    object: 'checkout.session', id: 'cs_' + mode + '_field', livemode, mode: 'payment', status: 'complete',
+    payment_status: 'paid', payment_link: { id: env.LINK_ID }, amount_total: amount, currency: 'usd',
+    ...(livemode && {
+      amount_subtotal: 9900, total_details: { amount_discount: 0, amount_shipping: 0, amount_tax: 825 },
+      presentment_details: { presentment_currency: 'cad', presentment_amount: 15190 },
+    }),
+    payment_intent: pi, customer_details: { email: livemode ? 'buyer@example.test' : ' Delivered@Resend.dev ' },
     line_items: { has_more: false, data: [{ quantity: 1, price: { id: env.PRICE_ID, product: { id: env.PRODUCT_ID } } }] },
   }
-  const charge = { object: 'charge', id: 'ch_own', livemode: false, payment_intent: pi, paid: true,
-    currency: 'usd', amount_captured: 9900, amount_refunded: 0, disputed: false }
-  const intent = { object: 'payment_intent', id: pi, livemode: false, amount_received: 9900,
+  const charge = { object: 'charge', id: 'ch_own', livemode, payment_intent: pi, paid: true,
+    currency: 'usd', amount_captured: amount, amount_refunded: 0, disputed: false }
+  const intent = { object: 'payment_intent', id: pi, livemode, amount_received: amount,
     status: 'succeeded', currency: 'usd', latest_charge: charge }
   const refund = (amount: number, status: string, id = 're_fixture') => ({
     object: 'refund', id, amount, currency: 'usd', status, payment_intent: pi, charge: charge.id,
@@ -32,14 +38,14 @@ function fixture() {
   const refunds = { data: [] as ReturnType<typeof refund>[], has_more: false }
   const api = vi.fn(async (url: string, _init: RequestInit) => {
     const path = url.replace('https://api.stripe.com/v1/', '')
-    if (path === 'checkout/sessions/cs_test_field?expand[]=line_items') return Response.json(session)
+    if (path === 'checkout/sessions/' + session.id + '?expand[]=line_items') return Response.json(session)
     if (path === 'payment_intents/pi_own?expand[]=latest_charge') return Response.json(intent)
     if (path === 'refunds?payment_intent=pi_own&limit=100') return Response.json(refunds)
     throw new Error('Unexpected request')
   })
   vi.stubGlobal('fetch', api)
   const snapshot = { ...session, customer_details: { email: 'snapshot@example.test' } }
-  const purchase = { object: 'event', type: 'checkout.session.completed', livemode: false, id: 'evt_first', data: { object: snapshot } }
+  const purchase = { object: 'event', type: 'checkout.session.completed', livemode, id: 'evt_first', data: { object: snapshot } }
   const notice = (type: string, object: unknown, id = 'evt_update') => ({ id, type, data: { object } })
   function send(patch = {}, tamper = '', timestamp = now) {
     const body = JSON.stringify({ ...purchase, ...patch }, null, 2)
@@ -118,6 +124,64 @@ it('does not insert buyers for another product, price, link or environment', asy
   expect(rows('orders')).toEqual([])
   expect(rows('outbox')).toEqual([])
   expect(api).toHaveBeenCalledTimes(changes.length)
+})
+
+it('retries a paid mismatch on our own link without creating an order or queuing mail', async () => {
+  const { session, send, run, rows } = fixture('live')
+  session.amount_total = 9900
+  await send()
+  await run()
+  expect(rows('webhook_events')[0]).toMatchObject({ status: 'queued', last_error: 'Paid checkout mismatch' })
+  expect(rows('orders')).toEqual([])
+  expect(rows('outbox')).toEqual([])
+  session.amount_total = 10725
+  await run(60)
+  expect(rows('orders')[0]).toMatchObject({ id: 'retwin:live:cs_live_field', status: 'paid', buyer_email: 'buyer@example.test' })
+  expect(rows('outbox')).toHaveLength(1)
+})
+
+it.each([
+  { received: 9900, captured: 9900, currency: 'usd' },
+  { received: 10725, captured: 9900, currency: 'usd' },
+  { received: 10725, captured: 10725, currency: 'cad' },
+  { received: 15190, captured: 15190, currency: 'usd' },
+])('holds a mismatched taxed payment $received / $captured / $currency', async ({ received, captured, currency }) => {
+  const { intent, charge, send, run, rows, status } = fixture('live')
+  intent.amount_received = received
+  charge.amount_captured = captured
+  charge.currency = currency
+  await send()
+  await run()
+  expect(status()).toBe('hold')
+  expect(rows('webhook_events')[0]).toMatchObject({ status: 'queued', last_error: 'Unconfirmed payment' })
+  expect(rows('tokens')).toEqual([])
+  expect(rows('outbox')).toEqual([])
+})
+
+it('revalidates the original taxed session and payment for refunds including the tax', async () => {
+  const { session, refund, refunds, charge, send, notice, run, rows, status } = fixture('live')
+  await send()
+  await run()
+  expect(status()).toBe('paid')
+  charge.amount_refunded = 9900
+  refunds.data = [refund(9900, 'succeeded')]
+  await send(notice('refund.created', refunds.data[0]))
+  await run()
+  expect(status()).toBe('hold')
+  expect(rows('webhook_events')[1].status).toBe('done')
+
+  charge.amount_refunded = 10725
+  refunds.data.push(refund(825, 'succeeded', 're_tax'))
+  await send(notice('charge.refunded', charge, 'evt_full'))
+  session.payment_intent = 'pi_other'
+  await run()
+  expect(status()).toBe('hold')
+  expect(rows('webhook_events')[2]).toMatchObject({ status: 'queued', last_error: 'Paid checkout mismatch' })
+  session.payment_intent = charge.payment_intent
+  await run(60)
+  expect(status()).toBe('refunded')
+  expect(rows('tokens')[0].used_at).toBe(now + 60)
+  expect(rows('outbox')[0].status).toBe('canceled')
 })
 
 it('recovers a crashed lease and retries without partially committing paid access or tokens', async () => {

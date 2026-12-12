@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import { t as tr, languagePreference, subscribeLanguage, displayMeasure } from '../i18n'
 import { route } from './publicPages'
 import { followPages } from './navigation'
+import { ReceivePlan, useIncomingPlan } from './ReceivePlan'
 import { PageTurn } from './PageTurn'
 import { sourceNotice } from './sourceNotice'
 import { canCapture, captureCheck, checkResult, type PendingCheck } from '../lib/checks'
@@ -56,6 +57,7 @@ export default function App() {
   // Rerender in place. Remounting would discard unsaved drafts and active camera state.
   const language = useSyncExternalStore(subscribeLanguage, languagePreference, languagePreference)
   const [page, setPage] = useState(route)
+  const incoming = useIncomingPlan()
   useEffect(() => {
     const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     if (theme) theme.content = page === 'work' || page === 'start' ? '#ffffff' : '#0059bd'
@@ -217,9 +219,17 @@ export default function App() {
           const blob = await store.getBlob(b.id)
           if (blob) files.push(new File([blob], b.name, { type: b.type }))
         }
-        if (!files.length) continue
+        if (!files.length) {
+          if (!meta.blobs.length && meta.name === 'Example exhibit' && s.attributes.handoff?.kind === 'field') {
+            const exhibit = (await import('../lib/exampleExhibit')).phoneExhibit(s)
+            if (ticket !== generation.current) return
+            if (exhibit) setScansState([exhibit])
+          }
+          continue
+        }
         const { loadScanFiles } = await import('../lib/loaders')
         const loaded = await loadScanFiles(files)
+        if (loaded.name === 'Example exhibit') await (await import('../lib/exampleExhibit')).restoreExhibit(files, loaded.object)
         if (ticket !== generation.current) return
         setScansState((all) => (all.some((x) => x.meta.id === meta.id) ? all : [...all, { meta, object: loaded.object }]))
       } catch (e) {
@@ -400,7 +410,9 @@ export default function App() {
       }}
       onImport={importSession}
       onLayout={openSession}
-      onNew={(id) => void createSession(id)} /></PageTurn>
+      onNew={(id) => void createSession(id)} />
+      {incoming.hash && <ReceivePlan key={incoming.hash} hash={incoming.hash} ready={ready} onImport={importSession} onClose={incoming.close} />}
+    </PageTurn>
   }
   if (!ready || !session || !scene || !checks) {
     return <PageTurn scene="loading"><div className="grid min-h-[100dvh] place-items-center text-[13px] text-[var(--text-3)]">{tr("Wait for the session.")}</div></PageTurn>
@@ -462,7 +474,7 @@ export default function App() {
     (scene.floorOnly || (!!cam.principal?.calibrated && cam.principal.angle === screenAngle() &&
       tags.every(t => t.status === 'surveyed')))
   // What to do now, in one sentence, and the step that does it.
-  const nextStep = (): { text: string; place?:boolean; step?: StepId; label?: string; run?: () => void } | null => {
+  const nextStep = (): { text: string; place?:boolean; send?:boolean; step?: StepId; label?: string; run?: () => void } | null => {
     if (saveError) return { text: tr("Saving stopped. Preserve your work before continuing."), step: 'save', label: tr("Open session") }
     if (checks.issue) return {text: fieldIssueText(checks.issue, tr), step:'key',label:tr("Review setup")}
     if (checks.fail) return { text: tr("Stop. Check the measurements and correct the setup before taping."), step:'check', label:tr("Review checks") }
@@ -476,7 +488,7 @@ export default function App() {
       if (scene.floorOnly) return {text:tr("Check your placement and keep four measured floor tags in view."),label:tr("Start camera"),run:()=>changeView('field')}
       if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:'Placement tools'}
       if (phone || practice) return { text: tr("Check the center height and place the printed tags."), label: tr("Start camera"), run: () => changeView('field') }
-      return { text: tr("Open the layout on your phone to place the tape in the room."), step: 'save', label: tr("Send plan") }
+      return { text: tr("Open the layout on your phone to place the tape in the room."), send:true, label: tr("Send to phone") }
     }
     if (source === 'photo') return { text: photo ? tr("Photo preview. Use the camera for tape checks.") : tr("Choose a photo of the key."), label: tr("Choose photo"), run: () => photoRef.current?.click() }
     if (camFailed) return { text: tr("Check camera permission or select Photo."), label: tr("Retry camera"), run: () => setCameraAttempt((i) => i + 1) }

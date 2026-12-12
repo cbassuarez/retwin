@@ -19,8 +19,7 @@
 .room-scroll details .room-row {margin:9px 0}
 .room-scroll .room-accept {display:flex;align-items:flex-start;gap:10px;font-weight:400}
 .room-accept input {width:18px;height:18px;flex:none;margin-top:2px;accent-color:var(--accent)}
-.room-buttons button {border:1px solid #b4bfca;justify-content:center;padding:8px 10px;min-height:46px;font-weight:500;flex:auto}
-.room-buttons .room-primary {background:var(--accent);border-color:var(--accent);color:white}
+.room-buttons button {justify-content:center;padding:8px 10px;min-height:46px;font-weight:500;flex:auto}
 .room-scroll button:disabled {opacity:.44}
 .room-alt {color:var(--accent-strong);min-height:35px;font-weight:500}
 .room-plot,.room-dialog video {width:100%;height:auto;background:var(--surface);max-height:35dvh}

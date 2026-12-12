@@ -1,9 +1,9 @@
 import { displayMeasure, formatNumber, locale, t } from '../../i18n'
 import { Cut, FolderOpen, ReflectHorizontal, Search, Touch1, TrashCan } from '../icons'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { belongsTo, canPrepare, floorContours, sourceLevel, wallDatum } from '../../lib/footprint'
-import { loadScanFiles, unpackScan, meshSamples, trianglesInFrame } from '../../lib/loaders'
+import { loadScanFiles, unpackScan, meshSamples, trianglesInFrame, oneScan } from '../../lib/loaders'
 import { v3, type Vec3 } from '../../lib/linalg'
 import { storageErrorMessage, uid, type ScanMeta } from '../../lib/session'
 import { datumFromCircle, floorFromTriangles, massSideOf, type CircleFit } from '../../lib/twinfit'
@@ -13,6 +13,8 @@ import { fromM, toM, type AppCtx, type LiveScan, type Proposal } from '../ctx'
 import { ScanPicker } from '../ScanPicker'
 import { Badge, Button, Field, fmtLen, Lamp, NumberInput, Section } from '../ui'
 import { alignmentFloorNote } from './alignmentFloor'
+
+const CloudPreview = lazy(() => import('../CameraPreview').then(m => ({ default: m.CloudPreview })))
 
 /** Row-major 4x4 from a datum (key = R * native + t). */
 export function datumMatrix(R: number[], t: Vec3): number[] {
@@ -66,6 +68,7 @@ function proposalNote(feature: Proposal) {
 export function TwinPanel({ ctx }: { ctx: AppCtx }) {
   const { session, units, patch, scans, setScans, profile } = ctx
   const fileRef = useRef<HTMLInputElement>(null)
+  const [cloud, setCloud] = useState<LiveScan>()
   const [loading, setLoading] = useState<string | null>(null)
   const [sectionH, setSectionH] = useState(session.features.twin.properties.scans[0]?.section?.cut ?? 0.0508) // metres above the floor (2 in)
   const [result, setResult] = useState('')
@@ -87,7 +90,7 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
     let files: File[]
     try { files=await unpackScan(Array.from(list)) }
     catch(e){setLoading(e instanceof Error?e.message:t('Cannot open this archive.'));return}
-    if (files.filter((f) => /\.(obj|glb|gltf)$/i.test(f.name)).length !== 1) {
+    if (!oneScan(files)) {
       setLoading(t('Choose one scan with all of its files. To add another scan, select Load a scan again.'))
       return
     }
@@ -100,15 +103,20 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
     try {
       loaded = await loadScanFiles(files)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
+      const msg = e instanceof Error ? t(e.message) : String(e)
       const problem = t('The app cannot load the scan: {error}', { error: msg }) + '.'
-      setLoading(big ? problem + ' ' + t('The scan is too large for a phone. Reduce it to less than 300k triangles. Export it as a .glb. Then load it again.') : problem)
+      setLoading(big && !files.some(f => /\.(ply|splat)$/i.test(f.name)) ? problem + ' ' + t('The scan is too large for a phone. Reduce it to less than 300k triangles. Export it as a .glb. Then load it again.') : problem)
       return
     }
     try {
       const id = uid('scan-')
       const blobs = files.map(f => ({id:uid('blob-'), name:f.name, size:f.size, type:f.type}))
       const meta: ScanMeta = { id, name: loaded.name, blobs, triangles: Math.round(loaded.triangles), visible: true }
+      if (!loaded.triangles && loaded.points) {
+        setLoading(null)
+        setCloud({ meta, object: loaded.object })
+        return
+      }
       await ctx.commit(d => {
         if (d.thingId !== session.thingId) throw Error(t('Open the original project to add this scan.'))
         d.features.twin.properties.scans.push(meta)
@@ -287,16 +295,19 @@ export function TwinPanel({ ctx }: { ctx: AppCtx }) {
   return (
     <>
       <Section title={t('Twin scans')} aside={t('Kept only in this browser')}>
-        <input ref={fileRef} type="file" multiple accept=".zip,.obj,.mtl,.glb,.gltf,.bin,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { void onFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
+        <input ref={fileRef} type="file" multiple accept=".zip,.obj,.mtl,.glb,.gltf,.bin,.jpg,.jpeg,.png,.ply,.splat" className="hidden" onChange={(e) => { void onFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
         <Button variant="primary" block onClick={() => fileRef.current?.click()}>
           <FolderOpen /> {t('Load a scan')}
         </Button>
         <p className="hint mt-2">
-          {t('Select a GLB or all files for one OBJ or glTF scan. Use meters with Y up. The scan stays on this device.')}
+          {t('Select a GLB or all files for one OBJ or glTF scan. Use meters with Y up. The scan stays on this device.')} {t('Preview point clouds and splats in PLY or SPLAT files.')}
         </p>
         {loading && <p className="mt-2 text-[12px] text-[var(--text-2)]">{loading}</p>}
       </Section>
 
+      {cloud && <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
+        <CloudPreview scan={cloud} onClose={() => setCloud(undefined)} />
+      </Suspense>}
       {result && <p role="status" className="callout mx-4 mt-3" data-tone="info">{result}</p>}
       {metas.some((m) => !m.blobs.length) && <p className="callout mx-4 mt-3" data-tone="info">{t('This session has no scan files for some twins. You can tape the saved lines. To use the 3D view, load the original scan and align it again.')}</p>}
       {scans.map((scan) => {

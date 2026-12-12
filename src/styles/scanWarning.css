@@ -1,0 +1,21 @@
+.sp-review .scan-warning {
+  border:1px solid #cdd3dc; background:white; color:#16243a; padding:16px;
+  display:grid; gap:12px; font-size:14px; line-height:1.45;
+}
+.scan-summary { display:grid;grid-template-columns:56px minmax(0,1fr);align-items:start;gap:12px }
+.scan-summary svg { width:100%;margin-top:2px }
+.scan-summary h3 { font-size:16px;font-weight:600;line-height:1.23;letter-spacing:-.02em;text-wrap:balance }
+.scan-warning p { margin:4px 0 0;color:#455266;text-wrap:pretty }
+.sp-review .scan-warning details { border:0;border-top:1px solid #dfe4ea;margin:0;padding:0 }
+.sp-review .scan-warning summary { display:flex;gap:8px;align-items:center;color:#38465a;cursor:pointer;padding:11px 0 0;font-size:14px;line-height:1.4 }
+.scan-warning summary::-webkit-details-marker { display:none }
+.scan-warning summary b { margin-inline-start:auto;font-size:14px;color:#914000;font-weight:600;white-space:nowrap }
+.scan-warning summary::after { content:'';width:7px;height:7px;margin:0 3px 4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) }
+.scan-warning details[open] summary::after { transform:rotate(225deg);margin-bottom:-2px }
+.sp-review .scan-warning > button { color:var(--accent-strong);display:flex;align-items:center;gap:8px;justify-content:center;min-height:42px;border:1px solid #b8c6e0;font-weight:550;background:white }
+.sp-review .scan-warning > button:hover { border-color:currentColor;background:#f5f8ff }
+.scan-warning button span { font-size:12px }
+@media(max-width:420px) {
+  .sp-review .scan-warning {padding:13px}
+  .scan-summary {grid-template-columns:44px minmax(0,1fr);gap:9px}
+}

@@ -1,0 +1,97 @@
+/* Static companion to the field guides. No JavaScript or remote font requests. */
+:root {
+  --blue: #0059bd;
+  --citron: #bef21a;
+  --paper: #f8f7f1;
+  --ink: #152e45;
+  --rule: #0059bd42;
+  color: var(--ink);
+  background: var(--paper);
+  font: 100%/1.6 "IBM Plex Sans", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+* { box-sizing: border-box; }
+body, h1, h2, p, ol { margin: 0; }
+a { color: var(--blue); text-underline-offset: .19em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.skip { position: absolute; top: -10rem; left: 1rem; padding: .5rem 1rem; background: var(--paper); }
+.skip:focus { top: 1rem; }
+.wrap { width: min(72rem, 90%); margin-inline: auto; }
+header, footer { color: var(--paper); background: var(--blue); }
+header {
+  background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+header a, footer a { color: inherit; }
+header a:is(:focus-visible, :hover), footer a:is(:focus-visible, :hover) { color: var(--citron); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1rem, 3vw, 2.4rem); padding-block: 1.15rem; }
+header .bar { border-bottom: 1px solid #ffffff60; }
+.bar a { display: flex; align-items: center; gap: .45rem; min-height: 44px; text-decoration: none; font-weight: 500; }
+.bar a:hover, .index a:hover { text-decoration: underline; }
+.bar a:first-child { margin-right: auto; }
+.brand img { display: block; max-width: 100%; height: auto; }
+.mast {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  align-items: end;
+  gap: 1.25rem 6%;
+  padding-block: clamp(2rem, 5vw, 5rem);
+}
+.date, .index p { text-transform: uppercase; font-size: .8rem; font-weight: 600; letter-spacing: .09em; }
+.date { color: var(--citron); }
+h1, h2 { font-weight: 500; line-height: 1.1; text-wrap: balance; }
+h1 { margin-top: .9rem; font-size: clamp(2.5rem, 5vw, 4.15rem); letter-spacing: -.052em; }
+.mast > p { max-width: 48ch; font-size: clamp(1.125rem, 1.55vw, 1.375rem); line-height: 1.48; }
+main {
+  display: grid;
+  grid-template-columns: minmax(13.5rem, 17rem) minmax(0, 42rem);
+  gap: 2.5rem clamp(2rem, 7vw, 7rem);
+  align-items: start;
+  padding-block: clamp(2rem, 5vw, 5rem);
+}
+.index { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow: auto; }
+.index p { color: var(--blue); margin-bottom: .85rem; }
+.index ol { list-style: none; padding: 0; }
+.index li { border-block-start: 1px solid var(--rule); }
+.index a { display: flex; align-items: baseline; gap: .85rem; min-height: 44px; padding-block: .8rem; color: var(--ink); line-height: 1.35; text-decoration: none; }
+.index a:focus-visible { outline-offset: -3px; }
+.index a::before, h2::before {
+  content: counter(item, decimal-leading-zero);
+  font: 400 .81rem/1 "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--blue);
+}
+.index ol, article { counter-reset: item; }
+.index li, section { counter-increment: item; }
+article { font-size: clamp(1.0625rem, 1.35vw, 1.19rem); }
+article:focus { outline: none; }
+section, article { scroll-margin-top: 1.5rem; }
+section + section { margin-top: 2.5rem; border-top: 1px solid var(--rule); padding-top: 2.25rem; }
+h2 { display: flex; align-items: baseline; gap: .9rem; font-size: clamp(1.7rem, 2.45vw, 2.3rem); letter-spacing: -.038em; margin-bottom: 1.25rem; }
+p { text-wrap: pretty; }
+p + p { margin-top: 1rem; }
+strong { font-weight: 600; }
+@media (max-width: 50rem) {
+  main, .mast { grid-template-columns: 1fr; }
+  .index { position: static; max-height: none; overflow: visible; }
+  .index ol { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.25rem; }
+  .bar { padding-block: .6rem; font-size: .92rem; }
+}
+@media (max-width: 32rem) {
+  .wrap { width: calc(100% - 2.5rem); }
+  .index ol { grid-template-columns: 1fr; }
+  .index a { padding-block: .7rem; }
+  .bar .brand { flex-basis: 100%; }
+  .bar a:first-child { margin-right: 0; }
+}
+@media print {
+  :root, header, .date, a { background: white; color: black; }
+  .wrap { width: 100%; }
+  .skip, .bar, .index, footer { display: none; }
+  main, .mast { display: block; padding: 0; }
+  article, .mast > p { max-width: none; font-size: 11pt; }
+  h1 { margin-block: 8pt; font-size: 24pt; }
+  h2 { margin: 16pt 0 6pt; font-size: 16pt; break-after: avoid; }
+  section + section { margin: 0; padding: 0; border: 0; }
+  p { orphans: 3; widows: 3; }
+}

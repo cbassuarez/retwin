@@ -8,13 +8,15 @@
 .rg-scroll > div > p, .rg-preview { margin-top:16px; }
 .rg button, .rg a { min-height:44px; min-width:44px; justify-content:center; font-weight:500; gap:8px; }
 .rg button:disabled { opacity:.35; }
-.rg button:hover:not(:disabled), .rg a:hover { background:#eff4fb; }
+.rg button:not(.crepe):hover:not(:disabled), .rg a:hover { background:#eff4fb; }
 .rg p { color:#435563; }
 .rg strong, .rg b { color:#142433; font-weight:600; }
 .rg-preview { padding-bottom:14px; border-bottom:1px solid var(--border); }
 .rg-preview p { margin-top:9px; }
-.rg .rg-launch, .rg .rg-launch:hover:not(:disabled) { background:var(--accent); color:white; width:100%; }
-.rg .rg-launch:hover:not(:disabled) { background:var(--accent-strong); }
+.rg .rg-launch { width: 100%; }
+.rg a.rg-launch, .sp-direct a.rg-launch { background: var(--accent); color: white; }
+.rg-preview > button.rg-launch { padding: 10px 16px; }
+.rg .rg-verify-open.crepe { padding-inline: 14px; }
 .rg-launch img { display:block; height:46px; max-width:100%; }
 .rg-export, .rg-nav button { border:1px solid #aebeca; color:var(--accent-strong); }
 .rg-unit, .rg-again { color:var(--accent-strong); font-size:13px; }
@@ -32,7 +34,7 @@
 .rg summary { padding:14px 0; font-weight:500; cursor:pointer; }
 .rg details p { margin-bottom:10px; }
 .rg details[open] { padding-bottom:12px; }
-.rg details > button { color:var(--accent-strong); width:100%; justify-content:space-between; }
+.rg details > button:not(.crepe) { color:var(--accent-strong); width:100%; justify-content:space-between; }
 .rg-xr { display:none; }
 .rg-xr.running { position:fixed; inset:0; z-index:1; padding: max(env(safe-area-inset-top),16px) 16px max(env(safe-area-inset-bottom),16px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; }
 .rg-xr[data-fixed=false]::before { content:""; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:26px; height:26px; border:3px solid white; border-radius:50%; box-shadow:0 0 3px #122637,inset 0 0 3px #122637; }
@@ -56,7 +58,7 @@
 .rg-jump input { width:6em; font:400 16px 'IBM Plex Mono',monospace; padding:8px; border:1px solid #aebeca; }
 .rg .rg-mode { display:flex; align-items:center; gap:9px; min-height:44px; margin-top:-9px; cursor:pointer; }
 .rg-mode input { width:18px; height:18px; accent-color:var(--accent); }
-.rg .rg-verify-open, .rg-back { color:var(--accent-strong); }
+.rg-back { color:var(--accent-strong); }
 .rg .rg-verify-open { width:100%; justify-content:space-between; margin-bottom:-10px; }
 .rg-verify { padding-bottom:16px; }
 .rg-verify h3 { margin:2px 0 6px; font-size:19px; }
@@ -68,7 +70,7 @@
 .rg-select, .rg-pair { display:flex; margin-block:8px 12px; }
 .rg-select button { flex:1; border:1px solid #aebeca; color:#394c5d; font-size:14px; }
 .rg-select button + button { margin-left:-1px; }
-.rg-select button[aria-pressed=true] { background:#e9f2ff; box-shadow:inset 0 -3px var(--accent); color:var(--accent-strong); }
+
 .rg-pair { gap:10px; }
 .rg-pair label { min-width:0; flex:1; }
 .rg-pair input { margin-top:4px; }
@@ -103,9 +105,21 @@
 .sp-direct .rg-preview>p{font-size:13px;margin:0;color:var(--text-2)}
 .sp-direct .rg-preview>p[role=alert]{color:#963e05}
 .sp-direct .rg-launch,.sp-direct .rg-export,.sp-direct .rg-xr button:not([hidden]){min-height:46px;display:flex;justify-content:center;align-items:center;font-size:16px;font-weight:500;gap:5px}
-.sp-direct .rg-launch,.sp-direct .rg-xr button.rg-launch{background:var(--accent);color:white}
+.sp-direct button.rg-launch { min-height: var(--paper-height); }
+.sp-direct button.rg-launch.crepe-primary { font-weight: 600; }
+.sp-direct > .mitre, .sp-direct .rg-preview > .mitre { width: 100%; min-width: 0; }
+.rg-preview > button.rg-field {
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 0;
+  font-size: 14px;
+  color: var(--tool-ink);
+}
+.rg-preview > button.rg-field:is(:focus-visible,:hover) { text-decoration: underline; text-underline-offset: 4px; }
+.sp-direct .rg-field + p { margin-top: -5px; }
 .sp-direct .rg-export{font-size:14px;padding:0 5px}
-.sp-direct .rg-xr button{padding:6px 12px;color:var(--text);border:1px solid var(--border)}
+.sp-direct .rg-xr button:not(.crepe){padding:6px 12px;color:var(--text);border:1px solid var(--border)}
 .sp-direct .rg-xr.running{z-index:100;isolation:isolate}
 .sp-direct .rg-launch img{height:46px;width:100%;object-fit:cover;object-position:center}
 .sp-direct .rg-preview>.sp-isolate,.rg .rg-preview>.sp-isolate{color:var(--accent-strong);font-size:14px;min-height:34px;justify-self:center}

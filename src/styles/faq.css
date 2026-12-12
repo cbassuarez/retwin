@@ -1,0 +1,154 @@
+/* One fixed projection with a pin for each question. The articles share
+   a grid cell so changing the selected pin never moves the pager. */
+.room-key {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  padding-block: calc(var(--space) * .66) var(--space);
+  border-bottom: 1px solid var(--border-strong);
+}
+.room-key::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  pointer-events: none;
+  z-index: -1;
+  background: repeating-linear-gradient(16.35deg, #cce9ff33 0 .7px, transparent 1px 27px),
+              repeating-linear-gradient(-32.3deg, #cce9ff33 0 .7px, transparent 1px 32px);
+  mask-image: radial-gradient(ellipse 73% 98% at 22% 79%, #000 6%, transparent 96%);
+  opacity: .82;
+}
+.faq-mast { display: flex; gap: clamp(10px, 1.8cqw, 20px); align-items: center; margin-bottom: 5cqw; }
+.faq-mast img { height: auto; width: clamp(86px, 11.5cqw, 106px); flex: none; }
+.room-key .faq-mast .dimension { display: flex; min-width: 12px; margin: 0; }
+.room-key .faq-mast h2 { font-size: clamp(16px, 2.2cqw, 20px); line-height: 1.1; letter-spacing: -.02em; text-align: right; }
+
+.faq-spread {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 39fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  grid-template-areas: 'map .' 'map answer' 'map pager' 'map .';
+  column-gap: 6%;
+}
+.faq-map, .faq-spot {
+  grid-area: map;
+  place-self: center;
+  width: min(100%, 640px);
+  aspect-ratio: 1.13;
+  position: relative;
+  pointer-events: none;
+}
+.faq-room { position: absolute; top: 10%; left: 6%; width: 86%; height: 81%; overflow: visible; }
+.faq-room text { font-size: 23px; }
+.faq-leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #e4f4ff;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+.faq-leader circle { fill: var(--retwin-blueprint); stroke-width: 2; }
+.faq-select { grid-area: map; }
+.faq-select:checked + .faq-spot .faq-leader { color: var(--retwin-citron); stroke-width: 2.4; }
+.faq-select:checked + .faq-spot circle { stroke-width: 3; }
+.faq-spot label {
+  position: absolute;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: clamp(14px, 1.75cqw, 17px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.01em;
+}
+.faq-spot label > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  background: var(--retwin-blueprint);
+  border: 1px solid #aecdef;
+  color: white;
+}
+.faq-spot .num { font-size: 11px; letter-spacing: .06em; }
+.faq-spot label:hover > span { border-color: var(--retwin-citron); }
+.faq-select:checked + .faq-spot label > span {
+  color: #002e63;
+  background: var(--retwin-citron);
+  border-color: var(--retwin-citron);
+}
+.faq-select:focus-visible + .faq-spot label > span { outline: 2px solid white; outline-offset: 3px; }
+
+.faq-answer { grid-area: answer; visibility: hidden; padding-block: 2cqw; min-height: clamp(290px, 38cqw, 350px); }
+.faq-select:checked + .faq-spot + .faq-answer { visibility: visible; }
+.room-key .faq-answer .about-label { color: var(--retwin-citron); gap: 10px; font-size: 12px; letter-spacing: .06em; margin: 0; }
+.room-key .faq-answer h3 {
+  font-size: clamp(29px, 4.45cqw, 44px);
+  line-height: 1.045;
+  letter-spacing: -.045em;
+  margin-block: 2.05cqw;
+  text-wrap: pretty;
+}
+.room-key .faq-answer p { max-width: 36ch; font-size: clamp(16px, 2cqw, 19px); line-height: 1.45; text-wrap: pretty; }
+.room-key .faq-answer strong { color: var(--retwin-citron); font-weight: 500; }
+.faq-pager {
+  grid-area: pager;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid #a3c4e9;
+  padding-top: 6px;
+}
+.faq-pager button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: white;
+}
+.faq-pager button:hover { color: var(--retwin-citron); }
+
+@container (max-width: 810px) {
+  .faq-spot label > span { gap: 5px; padding: 7px; }
+  .faq-spot:not(:lang(en)) .num { display: none; }
+  .faq-spread { column-gap: 4%; grid-template-columns: minmax(0, 54fr) minmax(0, 42fr); }
+}
+@container (max-width: 660px) {
+  .faq-spread { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'map' 'answer' 'pager'; row-gap: 20px; }
+  .faq-map, .faq-spot { max-width: 395px; margin-top: 10px; }
+  .room-key .faq-mast h2 { font-size: 15px; }
+  .faq-answer { min-height: 0; padding: 5px 0 0; }
+  .room-key .faq-answer h3 { font-size: clamp(27px, 8cqw, 36px); margin: 13px 0; }
+  .room-key .faq-answer p { max-width: 48ch; }
+}
+@container (max-width: 345px) {
+  .faq-spot .num, .faq-room text { display: none; }
+  .faq-mast img { width: 72px; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .faq-spot label > span { transition: background-color .21s, color .18s; }
+  .faq-select:checked + .faq-spot path { stroke-dasharray: 1; animation: faq-trace .38s ease-out; }
+  .faq-select:checked + .faq-spot + .faq-answer { animation: faq-ink .46s cubic-bezier(.45, 0, .14, 1); }
+  @keyframes faq-trace { from { stroke-dashoffset: 1; } }
+  @keyframes faq-ink {
+    0%, 100% { mask-image: linear-gradient(18deg, black 44%, transparent 56%); mask-size: 320% 320%; }
+    from { mask-position: 100% 0; }
+    to { mask-position: 0 100%; }
+  }
+}
+@media (forced-colors: active) {
+  .faq-select:checked + .faq-spot label > span { border: 3px solid Highlight; }
+}

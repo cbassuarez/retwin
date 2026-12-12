@@ -119,8 +119,8 @@ async function gallery(browser, url) {
     await start.waitFor()
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({path: 'public/install/' + name + '.png'})
-    await start.click()
-    await page.getByRole('button', {name:'Try an example', exact:true}).click()
+    // This image illustrates the five-wall drawing linked from About.
+    await page.goto(new URL('?example=room#start', url).href)
     await page.locator('.sp-model canvas:visible').first().waitFor()
     await page.mouse.move(0, 0)
     await page.evaluate(() => document.fonts.ready)

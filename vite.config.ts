@@ -96,6 +96,7 @@ function publicPages(): Plugin {
  *   modulepreload for the entry's static imports; three.js, the scan loaders and the Twin step are
  *   lazy chunks, precached but not preloaded.
  */
+const legalPages = ['privacy.html', 'terms.html']
 function shell(): Plugin {
   const FONT = /ibm-plex-(sans|mono)-latin-(\d+)-normal-[^/]*\.woff2$/
   const FIRST = new Set(['sans-400', 'sans-500', 'sans-600', 'mono-400', 'mono-500'])
@@ -116,7 +117,7 @@ function shell(): Plugin {
       order: 'post',
       handler(_opts, bundle) {
         const files = Object.keys(bundle).filter((f) => f.startsWith('roll-reader/') || /\.(js|css|webp)$/.test(f) || /-latin-\d+-normal-[^/]*\.woff2$/.test(f))
-        const pub = readdirSync('public').filter(f => /\.(svg|png|webmanifest|glb)$/.test(f))
+        const pub = [...legalPages, 'legal.css', ...readdirSync('public').filter(f => /\.(svg|png|webmanifest|glb)$/.test(f))]
         const documents = Object.values(publicFiles)
         const list = [...documents, ...pub, ...files.sort()].map(f => `./${f}`)
         // HTML and public files do not have content hashes in their names.
@@ -138,7 +139,7 @@ function swSource(version: string, list: string[]) {
   return `// Generated at build (vite.config.ts). App shell precache: the app opens with no network.
 const CACHE = 'retwin-${version}'
 const SHELL = ${JSON.stringify(list)}
-const DOCUMENTS = ${JSON.stringify(Object.values(publicFiles))}
+const DOCUMENTS = ${JSON.stringify([...Object.values(publicFiles), ...legalPages])}
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
 })

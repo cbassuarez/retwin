@@ -20,7 +20,7 @@ function surface(root: Group, vertices:number[], color:number, opacity:number) {
 
 // The four subdivisions of the home drawing become real quarter meters.
 // All vertices are in meters. Never scale a plan or parent it to the grid.
-export function surveyGrid(width:number,depth:number,paper=false){
+export function surveyGrid(width:number,depth:number,paper=false,camera=false){
   const root=new Group()
   root.name='Floor grid'
   const x=Math.min(24,Math.max(1,Math.ceil(width*2)/4))
@@ -31,23 +31,25 @@ export function surveyGrid(width:number,depth:number,paper=false){
   const wash:number[]=[],fine:number[]=[],major:number[]=[],crosses:number[]=[]
   rect(wash,-x,-z,x,z,0)
   for(let i=-x*4;i<=x*4;i++){
-    const t=i/4,r=i%4?.0014:.0027
+    const t=i/4,r=camera?(i%4?.0038:.007):(i%4?.0014:.0027)
     rect(i%4?fine:major,t-r,-z,t+r,z,.0002)
   }
   for(let i=-z*4;i<=z*4;i++){
-    const t=i/4,r=i%4?.0014:.0027
+    const t=i/4,r=camera?(i%4?.0038:.007):(i%4?.0014:.0027)
     rect(i%4?fine:major,-x,t-r,x,t+r,.0002)
   }
   if(!paper){
-    for(let a=-Math.floor(x);a<=x;a++)for(let b=-Math.floor(z);b<=z;b++){
-      rect(crosses,a-.024,b-.002,a+.024,b+.002,.0004)
-      rect(crosses,a-.002,b-.024,a+.002,b+.024,.0004)
+    const step=camera?.5:1
+    for(let a=-Math.floor(x);a<=x;a+=step)for(let b=-Math.floor(z);b<=z;b+=step){
+      const r=camera?.005:.002
+      rect(crosses,a-.024,b-r,a+.024,b+r,.0004)
+      rect(crosses,a-r,b-.024,a+r,b+.024,.0004)
     }
-    surface(root,wash,0x0059bd,.115)
+    if(!camera)surface(root,wash,0x0059bd,.115)
   }
   surface(root,fine,paper?0x0059bd:0xf8f7f1,paper?.105:.32)
   surface(root,major,paper?0x0059bd:0xf8f7f1,paper?.2:.66)
-  surface(root,crosses,0xbef21a,.9)
+  surface(root,crosses,camera?0xffffff:0xbef21a,.94)
   return root
 }
 

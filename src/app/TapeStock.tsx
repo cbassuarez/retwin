@@ -1,6 +1,7 @@
 import { t, displayMeasure, formatNumber, locale } from '../i18n'
 import { Ruler } from 'lucide-react'
 import { RollLabel } from './RollLabel'
+import { useSelectionStrip } from './selectionStrip'
 import { TapeSample } from './TapeSample'
 // Tape stock picker, lane side picker, key advice and edge verdict, and a 3D product shot of the
 // chosen roll. Neutral structure; colour appears only for status and for the tape itself.
@@ -86,6 +87,7 @@ export function TapeControls({ stock, custom, units, onChange, scan }: Choice & 
   const model = modelFor(stock)
   const [editing, edit] = useState(false)
   const measured = stock.family === 'Measured'
+  const strip = useSelectionStrip(measured ? 'measured' : stock.width)
   const remembered = measured ? stock : custom?.modelId === stock.modelId ? custom : undefined
   const choose = (s: TapeStock) => { edit(false); onChange(s) }
   const alternate = units === 'mm' ? 'in' : 'mm'
@@ -111,12 +113,14 @@ export function TapeControls({ stock, custom, units, onChange, scan }: Choice & 
       {model?.widths.map(mm => {
         const option = selectModel(model, stock, mm / 1000)
         const other = displayMeasure(formatTape(option.width, alternate))
+        const selected = !measured && stock.width === option.width
         return <button type="button" className="width-sample num" key={mm}
           aria-label={displayMeasure(formatTape(option.width, units)) + ', ' + other}
-          aria-pressed={!measured && stock.width === option.width} onClick={() => choose(option)}>
+          aria-pressed={selected} onClick={() => choose(option)}>
           <TapeSample stock={option} fraction={mm / scaleMm} />
           <strong>{formatNumber(unitValue(option.width, units))}</strong>
           <small>{other}</small>
+          {selected && strip}
         </button>
       })}
       {remembered && <button type="button" className="width-saved" aria-pressed={measured}
@@ -124,6 +128,7 @@ export function TapeControls({ stock, custom, units, onChange, scan }: Choice & 
         <span>{t('Measured')}</span>
         <span className="num">{displayMeasure(formatTape(remembered.width, units))}</span>
         {measured && <Checkmark size={18} />}
+        {measured && strip}
       </button>}
     </div>
     {editing && <MeasuredTapeInput key={stock.width + units} base={stock} units={units} onUse={choose} />}

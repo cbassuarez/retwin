@@ -107,8 +107,15 @@ export function FieldLicense({ config }: { config: FieldConfig }) {
           policy?.firstJobId ? 'Reopen your first job for free. Start other jobs with Field.' :
             'Start your first job free after alignment. Repeat visits to that plan are included.'}</p>
         <p>Field adds live tape bands at actual width. Planning, alignment, checks and exports stay free.</p>
-        <p><strong>US$99 once per named operator.</strong> After checkout, choose the operator by email. Activate on each device before working offline.</p>
+        <p><strong>US$99 once per named operator.</strong> Applicable taxes appear at checkout. Keep Field v1 permanently for unlimited personal and commercial jobs. No subscription.</p>
+        <p>Choose the operator by email after payment. Activate on each device before working offline. Request a full refund within 30 days of purchase.</p>
       </>}
+      <p className="field-legal">
+        Licensed by Sebastian Suarez-Solis{!sandbox && ', sold through Link'}.{' '}
+        <a href="./terms.html" target="_blank" rel="noopener noreferrer">Terms of service</a>{' · '}
+        <a href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy</a>{' · '}
+        <a href="mailto:support@retwin.app">Support and refunds</a>
+      </p>
       {(error || problem) && <p role="alert">{error || problem}</p>}
       <div className="field-license-actions">
         {supported && !active && <a className="btn btn-primary" target="_blank" rel="noopener noreferrer"

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Check this device · Retwin Field</title>
+  <link rel="stylesheet" href="./device.css">
+  <link rel="icon" href="../../public/icon.svg">
+  <script type="module" src="./device.ts"></script>
+</head>
+<body>
+  <main>
+    <header><img src="../../public/retwin.svg" alt="retwin"><i></i>Field v1</header>
+    <section>
+      <span>Sandbox</span>
+      <h1>Check this device</h1>
+      <p>Try your Field test code in this browser. This check is separate from the free planner.</p>
+      <form autocomplete="off">
+        <label for="code">Test activation code</label>
+        <textarea id="code" rows="3" required maxlength="2048" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the full code from your email"></textarea>
+        <button id="activate" disabled>Activate test code</button>
+      </form>
+      <div role="status" aria-live="polite"></div>
+      <div id="stored" hidden>
+        <p>Leave this page open, turn on airplane mode and check the saved code again.</p>
+        <button id="check">Check saved code</button>
+        <button id="remove">Remove test code</button>
+      </div>
+      <noscript>Turn on JavaScript to check the code.</noscript>
+      <small>The code stays in this browser. When you activate online, only the license ID is sent to Retwin for a refund check.</small>
+    </section>
+  </main>
+</body>
+</html>

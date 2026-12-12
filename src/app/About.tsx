@@ -1,21 +1,15 @@
 import { t } from '../i18n'
 import { ArrowDown, ArrowRight, Download } from 'lucide-react'
 import { exampleRoomObj } from '../lib/exampleRoom'
+import { commands } from './aboutCommands'
+import { RoomKey } from './RoomKey'
 import { AboutDrawing } from './AboutDrawing'
 import { FieldAccess } from './FieldAccess'
 import { Mitre } from './Mitre'
-import { ChevronRight } from './icons'
 import { RoomComparison } from './RoomComparison'
 import { StepSketch } from './StepSketch'
 
 const obj = 'data:text/plain;charset=utf-8,' + encodeURIComponent(exampleRoomObj())
-
-// Keep button names in sync with the planner and let each language
-// order the steps naturally. Only known labels become React elements.
-function commands(message: string, labels: Record<string, string>) {
-  return t(message).split(/\{(\w+)\}/g).map((part, index) =>
-    index % 2 ? <strong key={index}>{t(labels[part])}</strong> : part)
-}
 
 function Checks() {
   return (
@@ -56,8 +50,8 @@ function Steps() {
         </section>
         <section id="field">
           <h2>{t('Place it as you scan')}</h2>
-          <p>{commands('On a supported phone, choose {camera}. Point it at a clear, level floor. As you drag or turn the model, it snaps to the floor grid or a detected wall.', { camera: 'Open camera' })}</p>
-          <p>{t('Follow the highlighted lines with your tape. Check the corners against your own marks. You can also measure by hand or use printed tags.')}</p>
+          <p>{commands('On a supported phone, pick your tape and choose {camera}. Point the camera at a clear, level floor. Drag or turn the model to snap it to the grid or a wall.', { camera: 'Open camera' })}</p>
+          <p>{t('You can change the tape in the camera view.')} {t('Follow the highlighted lines with your tape. Check the corners against your own marks. You can also measure by hand or use printed tags.')}</p>
         </section>
       </div>
       <StepSketch />
@@ -74,8 +68,9 @@ export function About({ home, start }: { home: string; start: string }) {
           <h1>{t('Walk the room')} <span>{t('at full scale.')}</span></h1>
           <p className="lead">{t('Retwin turns a 3D file into a plan you can tape on the floor. Pull out a chair. Take a cart around the corner. See how much room you really have.')}</p>
           <div className="about-links">
-            <Mitre href="#checks">{t('What to check')}<ArrowDown aria-hidden /></Mitre>
+            <Mitre href="#checks" endIcon={<ArrowDown aria-hidden />}>{t('What to check')}</Mitre>
             <a className="about-link" href="#scan">{t('From file to floor')} <ArrowDown size={17} aria-hidden /></a>
+            <a className="about-link" href="#faq">{t('FAQ')} <ArrowDown size={17} aria-hidden /></a>
           </div>
         </div>
         <AboutDrawing />
@@ -90,21 +85,22 @@ export function About({ home, start }: { home: string; start: string }) {
         </div>
         <div className="file-tips">
           <h3>{t('Take a plan to your phone')}</h3>
-          <p>{commands('Choose {send}. Move the file to your phone and choose {open}. The QR code opens the site. The file carries the layout and notes. The original 3D scan stays behind.', { send: 'Send plan', open: 'Import session' })}</p>
+          <p>{commands('Choose {send}, pick your tape and select {show}. Scan the code with your phone. If the plan is too large, transfer the plan file and choose {open} on your phone. The original scan stays on this device.', { send: 'Send to phone', show: 'Show QR code', open: 'Import session' })}</p>
           <h3>{t('Work offline')}</h3>
           <p>{commands('Open the site and your plan online first. Test them offline before you leave. For a paper copy, choose {drawing}, then {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.', { drawing: 'Open drawing', sheet: 'Field sheet', report: 'Return field report' })}</p>
           <h3>{t('Keep a copy')}</h3>
           <p>{t('If you clear browser storage, you can lose your work. Export a backup after each job. Keep the original 3D files separately. Share plans and reports only with the people who need them.')}</p>
         </div>
       </section>
+      <RoomKey />
       <div className="about-close">
         <div>
-          <h2>{t('Try the same room.')}</h2>
+          <h2>{t('Try a sample layout.')}</h2>
           <noscript>{t('Enable JavaScript to use the planner. You can download the example file above.')}</noscript>
-          <p>{commands('Open the planner and choose {example}. Look for the 4 m back wall and the short return on the right.', { example: 'Try an example' })}</p>
+          <p>{commands('Choose {example} to place a sample splat on the grid and tape its outline. For the five-wall room in the drawing, download the OBJ above.', { example: 'Try an example' })}</p>
         </div>
         <div className="about-links">
-          <Mitre href={start}>{t('Open planner')}<ChevronRight /></Mitre>
+          <Mitre href={start}>{t('Open planner')}</Mitre>
           <a className="about-link" href={home}>{t('Back to retwin')} <ArrowRight size={17} aria-hidden /></a>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { payload } from './body.ts'
 import Stripe from 'stripe'
-import { fieldPurchase, type Session } from '../checkout.ts'
+import { fieldPurchase, fieldTotal, type Session } from '../checkout.ts'
 import type { Env, Order, Statement } from './types.ts'
 
 type Job = { id: string; type: string; ref: string; attempts: number }
@@ -99,36 +99,60 @@ async function read<T>(env: Env, path: string): Promise<T> {
   return await response.json() as T
 }
 
+const offer = (env: Env) => ({
+  live: env.ENVIRONMENT === 'live', link: env.LINK_ID, price: env.PRICE_ID, product: env.PRODUCT_ID,
+})
+
+async function readCheckout(env: Env, ref: string) {
+  if (!valid(ref, 'cs_' + env.ENVIRONMENT + '_')) throw new Retry('Invalid session')
+  const session = await read<Session & { object: string; payment_intent: Ref }>(
+    env, 'checkout/sessions/' + ref + '?expand[]=line_items')
+  if (session.object !== 'checkout.session' || session.id !== ref || !session.line_items)
+    throw new Retry('Incomplete checkout')
+  return session
+}
+
 // A newly verified buyer starts on hold. An interruption cannot expose a paid
 // entitlement before the payment and its refunds have been checked.
 async function checkout(env: Env, job: Job, now: number) {
-  const live = env.ENVIRONMENT === 'live'
-  if (!valid(job.ref, 'cs_' + env.ENVIRONMENT + '_')) throw new Retry('Invalid session')
-  const session = await read<Session & { object: string; payment_intent: Ref }>(
-    env, 'checkout/sessions/' + job.ref + '?expand[]=line_items')
-  if (session.object !== 'checkout.session' || session.id !== job.ref || !session.line_items)
-    throw new Retry('Incomplete checkout')
-  const order = fieldPurchase({ type: job.type, livemode: live, data: { object: { id: job.ref } } }, session,
-    { live, link: env.LINK_ID, price: env.PRICE_ID, product: env.PRODUCT_ID })
-  if (!order) return null
+  const config = offer(env)
+  const session = await readCheckout(env, job.ref)
+  const order = fieldPurchase({ type: job.type, livemode: config.live, data: { object: { id: job.ref } } }, session, config)
+  if (!order || session.amount_total === null) {
+    if (session.payment_status === 'paid' && id(session.payment_link) === config.link)
+      throw new Retry('Paid checkout mismatch')
+    return null
+  }
   // Discard non-simulator sandbox checkouts before retaining the buyer address.
-  if (!live && order.email.toLowerCase() !== 'delivered@resend.dev') return null
+  if (!config.live && order.email.toLowerCase() !== 'delivered@resend.dev') return null
   const pi = id(session.payment_intent)
   if (!valid(pi, 'pi_') || !/^[^\s@,;<>\x00-\x1f]+@[^\s@,;<>\x00-\x1f]+$/.test(order.email))
     throw new Retry('Incomplete order')
   await env.DB.prepare(`INSERT INTO orders (id,payment_intent,buyer_email,status,license_id,operator_id,created_at,updated_at)
     VALUES (?,?,?,'hold',?,?,?,?) ON CONFLICT(id) DO NOTHING`)
     .bind(order.id, pi, order.email.toLowerCase(), crypto.randomUUID(), crypto.randomUUID(), now, now).run()
-  return pi
+  return { pi, orderId: order.id, total: session.amount_total }
 }
 
-async function paymentStatus(env: Env, order: Order, job: Job): Promise<Order['status']> {
+// Refund and dispute events identify a payment, not the original taxed total.
+// Recover that total from the exact session recorded in our order ID.
+async function originalTotal(env: Env, order: Order) {
+  const prefix = 'retwin:' + env.ENVIRONMENT + ':'
+  if (!order.id.startsWith(prefix)) throw new Retry('Invalid order')
+  const session = await readCheckout(env, order.id.slice(prefix.length))
+  const total = fieldTotal(session, offer(env))
+  if (total === null || id(session.payment_intent) !== order.payment_intent)
+    throw new Retry('Paid checkout mismatch')
+  return total
+}
+
+async function paymentStatus(env: Env, order: Order, job: Job, total: number): Promise<Order['status']> {
   const pi = order.payment_intent
   if (!valid(pi, 'pi_')) throw new Retry('Invalid payment')
   const intent = await read<Stripe.PaymentIntent>(env, 'payment_intents/' + pi + '?expand[]=latest_charge')
   const charge = intent.latest_charge
   if (intent.object !== 'payment_intent' || intent.id !== pi || intent.livemode !== (env.ENVIRONMENT === 'live') ||
-      intent.status !== 'succeeded' || intent.currency !== 'usd' || intent.amount_received !== 9900 ||
+      intent.status !== 'succeeded' || intent.currency !== 'usd' || intent.amount_received !== total ||
       !charge || typeof charge === 'string' || charge.object !== 'charge' || charge.livemode !== intent.livemode ||
       id(charge.payment_intent) !== pi || charge.paid !== true || charge.amount_captured !== intent.amount_received ||
       charge.currency !== intent.currency || typeof charge.disputed !== 'boolean') throw new Retry('Unconfirmed payment')
@@ -155,15 +179,18 @@ async function paymentStatus(env: Env, order: Order, job: Job): Promise<Order['s
 }
 
 async function reconcile(env: Env, job: Job, now: number) {
-  const pi = job.type.startsWith('checkout.') ? await checkout(env, job, now) : job.ref
-  if (!pi) return
+  const isCheckout = job.type.startsWith('checkout.')
+  const purchase = isCheckout ? await checkout(env, job, now) : null
+  if (isCheckout && !purchase) return
+  const pi = purchase?.pi ?? job.ref
   const db = env.DB
   const order = await db.prepare('SELECT * FROM orders WHERE payment_intent=?').bind(pi).first<Order>()
+  if (purchase && order?.id !== purchase.orderId) throw new Retry('Payment order mismatch')
   if (!order || order.status === 'refunded') return
-  const status = await paymentStatus(env, order, job)
+  const status = await paymentStatus(env, order, job, purchase?.total ?? await originalTotal(env, order))
   // A second checkout event may overtake an earlier failed refund lookup.
   // Only reconciliation of that payment can lift its hold.
-  if (status === 'paid' && job.type.startsWith('checkout.') && order.status === 'hold' &&
+  if (status === 'paid' && isCheckout && order.status === 'hold' &&
       await db.prepare("SELECT 1 FROM webhook_events WHERE ref=? AND status!='done' LIMIT 1").bind(pi).first()) return
   // Fence both a newer lease and new refund/dispute notifications that arrived
   // while Stripe requests were in flight. A stale read must never restore access.

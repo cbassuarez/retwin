@@ -360,8 +360,8 @@
 .section-options[open] { padding-bottom: 16px; }
 .section-options .setup-meta { margin: 0; }
 .section-apply, .section-revert { display: flex; gap: 14px; align-items: center; margin: 12px 0; font-size: 14px; }
-.section-apply button, .section-revert button { font-weight: 500; color: var(--accent-strong); }
-.section-apply button:first-child { padding: 10px 14px; background: var(--accent); color: #fff; }
+.section-apply button:not(.crepe), .section-revert button { font-weight: 500; color: var(--accent-strong); }
+.section-apply button:first-child { padding: 10px 14px; }
 .setup [role=alert] { color: #a63126; font-size: 14px; margin: 10px 0; }
 @media (max-width: 760px) {
   .setup-body.page-2 { display: grid; grid-template-columns: 100%; gap: 0; padding-top: 14px; }
@@ -408,3 +408,29 @@
 .model-check { display: grid; gap: 4px; border-block: var(--rule); color: var(--text-2); font-size: 14px; line-height: 1.4; margin: 12px 0; padding: 12px 0; }
 .model-check strong { color: var(--text); font-weight: 500; }
 .setup-warning p + p { margin-top: 6px; }
+
+/* Keep Back within reach of its paired action. The separate workspace
+   link in review stays at the opposite edge of the action bar. */
+.setup-bottom:has(.mitre.import-action) { justify-content: flex-end; align-items: stretch; gap: 12px; }
+.setup-bottom > .mitre.import-action { margin-right: 0; }
+.setup-preview-only { grid-column: 1 / -1; }
+.setup-bottom:has(.sp-direct) { align-items: flex-start; }
+.setup-bottom .sp-direct .mitre { min-width: 0; width: 100%; }
+@media (min-width: 761px) and (max-width: 980px) {
+  .page-0 .launch-actions { flex-direction: column; max-width: 265px; }
+}
+@media (max-width: 760px) {
+  .page-0 .launch-actions:has(> .mitre:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(375px, 100%); }
+  .setup-bottom:has(.mitre.import-action) {
+    display: grid;
+    grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr);
+    gap: 9px;
+  }
+  .setup-bottom .mitre { min-width: 0; }
+  /* Keep the first camera action paired with Back. Additional options,
+     instructions and errors get the whole width of the next row. */
+  .setup-bottom:has(.sp-direct .rg-preview) { align-items: stretch; row-gap: 5px; }
+  .setup-bottom > .sp-direct, .setup-bottom > .sp-direct > .rg-preview { display: contents; }
+  .setup-bottom .rg-preview > :not(:first-child) { grid-column: 1 / -1; }
+  .setup-bottom .rg-preview:has(.rg-unlocked[open]) .rg-unlocked { max-height: 44dvh; overflow: auto; }
+}

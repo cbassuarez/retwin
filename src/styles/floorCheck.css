@@ -1,0 +1,27 @@
+.floor-check { font-size: 14px; line-height: 1.45; min-width: 0; }
+.floor-check > summary { color: var(--accent-strong); padding: 10px 0; cursor: pointer; font-weight: 500; }
+.floor-inspector { display: grid; gap: 10px; padding-bottom: 14px; }
+.floor-caption { font-size: 13px; color: var(--text-2); }
+.floor-inspector svg {
+  display: block; cursor: crosshair; width: 100%; max-width: 440px;
+  background: #f6f9fc; border: 1px solid var(--border); touch-action: pan-y;
+}
+.floor-levels, .floor-drops { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.floor-levels button { min-height: 44px; font-size: 14px; padding: 6px; border: 1px solid var(--border); }
+.floor-levels button[aria-pressed=true] { position: relative; border-color: #657269; background: var(--tool-selected); }
+.floor-levels strong { margin-right: 8px; }
+.floor-levels span { color: #005697; white-space: nowrap; }
+.floor-levels span[data-high=true] { color: #963b00; }
+.floor-offsets { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; font-size: 13px; }
+.floor-offsets .num { white-space: nowrap; color: var(--accent-strong); }
+.floor-check input { scroll-margin-block: 20vh 36vh; }
+@media (max-width:760px), (max-height:760px) {
+  .setup .page-2:has(.floor-check[open]) + .setup-bottom { position: static; }
+}
+.floor-drops label { display: grid; gap: 4px; align-content: space-between; }
+.floor-drops input { width: 100%; min-width: 0; height: 42px; font-size: 16px; }
+.floor-drops input[aria-invalid=true] { border-color: #963b00; }
+.floor-inspector .sp-link { text-align: left; min-height: 36px; }
+@media (min-width:761px) {
+  .page-2:has(.floor-check[open]) { align-items: start; }
+}

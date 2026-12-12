@@ -8,11 +8,11 @@ Before using a layout on site, read the [never events and stop rules](docs/never
 
 ## From scan to tape
 
-On a phone, open a GLB, glTF, OBJ or ZIP containing one GLB. Include companion files. **Try an example** runs a small room through the same importer. The app [estimates the floor and traces the tape](docs/automatic-sources.md) in the background. You only have to choose a reference when the options change the outline. Retwin asks about scale if a file lacks units.
+On a phone, open a GLB, glTF, OBJ or ZIP containing one GLB. Include companion files. **Try an example** opens a small exhibit you can place on the grid. On a phone, match your tape first. On a computer the example opens in a simulated room. The app [estimates the floor and traces the tape](docs/automatic-sources.md) in the background. You only have to choose a reference when the options change the outline. Retwin asks about scale if a file lacks units.
 
-**Open camera** starts placement in a supported browser. Otherwise choose **Use Retwin Field** and open the file in the [iOS](native/ios/README.md) or [Android](native/android/README.md) development app. Look around and pause over clear floor. Drag to suggest a position and turn with two fingers. At 1:1 scale the twin snaps to the 25 cm floor grid or an observed wall. Check the fit, confirm the position and follow a run. Look back at the real tape from another angle. [Verify critical positions against independent marks](docs/registration.md).
+**Choose tape** lets you match the roll, width and color. **Open camera** starts placement in a supported browser. Tap the roll in the camera view to change it before locking the position. Otherwise choose **Use Retwin Field** and open the file in the [iOS](native/ios/README.md) or [Android](native/android/README.md) development app. Look around and pause over clear floor. Drag to suggest a position and turn with two fingers. At 1:1 scale the twin snaps to the 25 cm floor grid or an observed wall. Check the fit, confirm the position and follow a run. Look back at the real tape from another angle. [Verify critical positions against independent marks](docs/registration.md).
 
-On a computer use **Send plan**, then open the file on your phone. The layout includes paths, tape colors, widths and sides. The source mesh stays on the original device. An amber edge in the source view means the trace needs attention. Apple Quick Look is available under **Advanced · Unlocked preview** for visual review only. It allows free motion and cannot check walls.
+On a computer choose **Send to phone**, match your tape and select **Show QR code**. Scan the code and compare the reference on both screens before opening the layout. Anyone with the code or link can open a copy. If the plan is too large, use **Download plan** and **Import session** on the phone. The layout includes paths, tape colors, widths and sides. The source mesh stays on the original device. An amber edge in the source view means the trace needs attention. Apple Quick Look is available under **Advanced · Unlocked preview** for visual review only. It allows free motion and cannot check walls.
 
 ### Optional tools
 
@@ -76,7 +76,7 @@ Run `npm run train -- --verify` for the rankers and `npm run train:registration 
 
 ## Sessions and Eclipse Ditto
 
-Sessions are stored as [Eclipse Ditto](https://eclipse.dev/ditto/)-shaped Things (`thingId`, `policyId`, `attributes`, `features`). They can sync to a Ditto server later without conversion. Today they live in IndexedDB. Export in Save writes the full Thing as JSON. **Send plan** writes a separate file with fresh camera settings, start tags and no prior checks or local blob IDs. **Return field report** carries the field observations and revision history. All three contain spatial information. Mesh files stay on the original device.
+Sessions are stored as [Eclipse Ditto](https://eclipse.dev/ditto/)-shaped Things (`thingId`, `policyId`, `attributes`, `features`). They can sync to a Ditto server later without conversion. Today they live in IndexedDB. Export in Save writes the full Thing as JSON. **Send to phone** prepares a separate copy with fresh camera settings, start tags and no prior checks or local blob IDs. **Return field report** carries the field observations and revision history. All three contain spatial information. Mesh files stay on the original device.
 
 ## Develop
 

@@ -118,20 +118,29 @@ def survey_ends(band, axis, station, extent):
     return ends
 
 
-def phone_ends(lines, axis, station):
+def phone_ends(lines, axis, station, segments):
     cross = 1 - axis
     hits = []
-    for line in lines:
+    for run, line in enumerate(lines):
         a, b = line[:-1], line[1:]
         mask = (a[:, cross] <= station) != (b[:, cross] <= station)
         p, q = a[mask], b[mask]
         t = (station - p[:, cross]) / (q[:, cross] - p[:, cross])
-        hits.extend(p[:, axis] + (q[:, axis] - p[:, axis])*t)
-    if len(hits) >= 2 and max(hits) > min(hits):
-        return [float(min(hits)), float(max(hits))]
+        positions = p[:, axis] + (q[:, axis] - p[:, axis])*t
+        hits.extend((float(value), run, edge) for value, edge in zip(positions, np.flatnonzero(mask)))
+    if len(hits) < 2 or min(hits)[0] == max(hits)[0]:
+        return None, None
+    ends = [min(hits)[0], max(hits)[0]]
+    # Same order as phoneM, low then high. At exactly coincident hits, count
+    # any highlighted incident segment selected by the crossing rule.
+    flags = {
+        name: [any(edge in runs[run] for value, run, edge in hits if value == end) for end in ends]
+        for name, runs in segments.items()
+    }
+    return ends, flags
 
 
-def compare(lines, band, limit):
+def compare(lines, band, limit, segments):
     rows = []
     for axis in (0, 1):
         extent = np.quantile(band[:, axis], [.01, .99])
@@ -140,8 +149,9 @@ def compare(lines, band, limit):
         for index in range(-count, count + 1):
             station = index / 5
             survey = survey_ends(band, axis, station, extent)
-            phone = phone_ends(lines, axis, station)
-            row = dict(axis=('X', '-Z')[axis], stationM=station, surveyM=survey, phoneM=phone)
+            phone, flags = phone_ends(lines, axis, station, segments)
+            row = dict(axis=('X', '-Z')[axis], stationM=station, surveyM=survey,
+                       phoneM=phone, endpointFlags=flags)
             rows.append(row)
             if survey and phone:
                 row['surveyLengthM'] = survey[1] - survey[0]
@@ -153,9 +163,81 @@ def compare(lines, band, limit):
     gap = np.abs([row['differenceMm'] for row in valid])
     low = max((row['surveyLengthM'] - limit)/row['phoneLengthM'] for row in valid)
     high = min((row['surveyLengthM'] + limit)/row['phoneLengthM'] for row in valid)
-    return dict(attempts=len(rows), scored=len(valid), within=int((gap <= limit*1000).sum()),
+    # A flag at either endpoint prompts inspection. Score only supported
+    # spans, once each, and distinguish misses from in-tolerance spans.
+    within = gap <= limit*1000
+    sensitivity = {}
+    for name in segments:
+        flagged = np.array([any(row['endpointFlags'][name]) for row in valid])
+        sensitivity[name] = dict(flaggedOutside=int((flagged & ~within).sum()),
+                                 flaggedWithin=int((flagged & within).sum()))
+    return dict(attempts=len(rows), scored=len(valid), within=int(within.sum()),
+                outside=int((~within).sum()), sensitivity=sensitivity,
                 medianMm=np.median(gap), p95Mm=np.quantile(gap, .95), maxMm=gap.max(),
                 commonScalePossible=low <= high, rows=rows)
+
+
+def middle_spread(values):
+    return np.ptp(np.quantile(values, [.1, .9]))
+
+
+def check_floor(job, tree, heights, yaw, offset):
+    """Sample survey heights directly under the phone-selected centers."""
+    grid = job['grid']
+    if grid is None:
+        return None
+    inverse = np.linalg.inv(np.reshape(job['toKey'], (4, 4)))
+    cells = []
+    for square in grid['squares']:
+        col, row = square['col'], square['row']
+        x = grid['x'] + (col + .5)*grid['size']
+        z = grid['z'] + (row + .5)*grid['size']
+        raw = inverse @ [x, job['floor'] + square['height'], z, 1.]
+        center = horizontal(raw) @ rotation(yaw) + offset
+        local = heights[tree.query_ball_point(center[:2], .05)]
+        spread = middle_spread(local) if len(local) else None
+        supported = len(local) >= 10 and spread <= 2*job['limit']
+        cells.append(dict(col=col, row=row, xM=x, zM=z, phoneMm=1000*square['height'],
+                          samples=len(local), spreadMm=1000*spread if len(local) else None,
+                          surveyMm=1000*np.median(local) if supported else None))
+
+    # Each instrument has its own floor origin. Compare signed B minus A
+    # to cancel both origins without aligning or fitting the two floors.
+    i, j = grid['pair']
+    a, b = cells[i], cells[j]
+    phone = b['phoneMm'] - a['phoneMm']
+    survey = None
+    if a['surveyMm'] is not None and b['surveyMm'] is not None:
+        survey = b['surveyMm'] - a['surveyMm']
+    pair = dict(indices=[i, j], phoneRiseMm=phone, surveyRiseMm=survey,
+                phoneMinusSurveyMm=phone - survey if survey is not None else None)
+    valid = [cell for cell in cells if cell['surveyMm'] is not None]
+    return dict(columns=grid['columns'], rows=grid['rows'], sizeM=grid['size'],
+                selected=len(cells), comparable=len(valid), pair=pair, cells=cells,
+                phoneSpreadMm=middle_spread([v['phoneMm'] for v in valid]) if len(valid) >= 2 else None,
+                surveySpreadMm=middle_spread([v['surveyMm'] for v in valid]) if len(valid) >= 2 else None)
+
+
+def leveling_trial(job, primary):
+    # Keep the original footprint frame, station grid and survey registration
+    # fixed. Only the phone mesh used to generate the new section has changed.
+    trial = job['leveled']
+    lines = list(paths(dict(toKey=job['toKey'], contours=trial['contours'])))
+    differences, changes = [], []
+    for row in primary['rows']:
+        if 'differenceMm' not in row:
+            continue
+        ends, _ = phone_ends(lines, 0 if row['axis'] == 'X' else 1, row['stationM'], {})
+        if ends is None:
+            continue
+        miss = 1000 * abs(ends[1] - ends[0] - row['surveyLengthM'])
+        differences.append(miss)
+        changes.append(miss - abs(row['differenceMm']))
+    return dict(faces=trial['faces'], tiltDeg=trial['tiltDeg'], runs=len(lines),
+                scored=len(differences), lost=primary['scored'] - len(differences),
+                worse=sum(change > .01 for change in changes),
+                within=sum(miss <= job['limit']*1000 for miss in differences),
+                medianMm=np.median(differences) if differences else None)
 
 
 def main():
@@ -165,18 +247,24 @@ def main():
     survey = laser(sys.argv[1])
     z = survey[:, 2]
     floor = np.median(z[(z > -.05) & (z < .1)])
-    results = []
+    near = abs(z - floor) <= .1
+    floor_tree = cKDTree(survey[near, :2])
+    heights = z[near] - floor
+    results, floor_checks = [], []
     for seed in (7281, 7282, 7283):
         yaw, offset = fit(upper_sample(obj, seed), survey[z > .7])
+        floor_checks.append(dict(seed=seed, grid=check_floor(job, floor_tree, heights, yaw, offset)))
         floor_gap = (job['scan']['floorM'] + offset[2] - floor)*1000
         for width in ((5, 3, 10) if seed == 7281 else (5,)):
             mask = abs(z - floor - job['cut']) <= width / 1000
             band = ((survey[mask] - offset) @ rotation(-yaw))[:, :2]
             results.append(dict(seed=seed, halfBandMm=width, points=len(band),
                                 phoneFloorMinusSurveyMm=floor_gap, yawRad=yaw,
-                                offsetM=offset.tolist(), **compare(lines, band, job['limit'])))
+                                offsetM=offset.tolist(), **compare(lines, band, job['limit'], job['segments'])))
     print(json.dumps(dict(scan=job['scan'], surveyFloorM=floor, cutM=job['cut'],
-                          limitM=job['limit'], results=results), allow_nan=False, indent=2))
+                          limitM=job['limit'], results=results, floorChecks=floor_checks,
+                          levelingTrial=leveling_trial(job, results[0])),
+                     allow_nan=False, indent=2))
 
 
 if __name__ == '__main__':

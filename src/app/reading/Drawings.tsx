@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSelectionStrip } from '../selectionStrip'
 import { t } from '../../i18n'
 import { exampleHeight, examplePath } from '../../lib/exampleRoom'
 import { say, topic, type Post } from './content'
@@ -127,6 +128,7 @@ function Model({ mode }: {mode:number}) {
 
 export function Demo({ post, preview = false }: {post:Post; preview?:boolean}) {
   const [mode, choose] = useState(0)
+  const strip = useSelectionStrip(mode)
   const drawing = post === 'walkthrough' ? <Walk mode={mode} /> :
     post === 'model' ? <Model mode={mode} /> : <ScanDiagram mode={mode} />
   if (preview) return drawing
@@ -135,7 +137,7 @@ export function Demo({ post, preview = false }: {post:Post; preview?:boolean}) {
     {post === 'scan' && <div className="reading-key"><span>{t('Measured')}</span><span>{t('Scan')}</span></div>}
     <div className="reading-options needs-script" role="group" aria-label={say(topic[post])}>
       {options[post].map(({label}, i) => <button key={i} type="button" aria-pressed={i === mode}
-        onClick={() => choose(i)}>{typeof label === 'string' ? label : say(label)}</button>)}
+        onClick={() => choose(i)}>{typeof label === 'string' ? label : say(label)}{i === mode && strip}</button>)}
     </div>
     <figcaption aria-live="polite">{say(options[post][mode].hint)}</figcaption>
   </figure>

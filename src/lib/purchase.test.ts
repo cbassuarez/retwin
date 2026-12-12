@@ -29,3 +29,28 @@ it('ignores other products, modes, links, prices, unpaid, incomplete, mismatched
   expect(fieldPurchase({ ...event, type: 'checkout.session.expired' }, session, config)).toBeNull()
   expect(() => fieldPurchase(event, { ...session, customer_details: null }, config)).toThrow(/delivery address/)
 })
+
+it('requires an exact live USD subtotal plus only the tax from the retrieved Checkout Session', () => {
+  const live = { ...config, live: true }
+  const id = 'cs_live_example'
+  const notification = { ...event, livemode: true, data: { object: { id } } }
+  const details = { amount_discount: 0, amount_shipping: 0, amount_tax: 825 }
+  const paid = {
+    ...session, id, livemode: true, amount_subtotal: 9900, total_details: details, amount_total: 10725,
+    presentment_details: { presentment_amount: 15190, presentment_currency: 'cad' },
+  }
+  const order = fieldPurchase(notification, paid, live)
+  expect(order).toMatchObject({ id: 'retwin:live:' + id, scope: 'retwin.field.v1' })
+  expect(fieldPurchase(notification, { ...paid, amount_total: 9900,
+    total_details: { ...details, amount_shipping: null, amount_tax: 0 } }, live)).toEqual(order)
+  for (const patch of [
+    { amount_subtotal: undefined, total_details: undefined, amount_total: 9900 },
+    { amount_subtotal: 9899, amount_total: 10724 }, { amount_subtotal: null }, { total_details: null },
+    { currency: 'cad' }, { amount_total: 15190 }, { amount_total: 9900 }, { amount_total: 10726 },
+    { total_details: { ...details, amount_discount: 1, amount_shipping: 1 } },
+    { total_details: { ...details, amount_discount: 1 }, amount_total: 10724 },
+    { total_details: { ...details, amount_shipping: 1 }, amount_total: 10726 },
+    ...[-1, 0.5, Number.MAX_SAFE_INTEGER, Infinity].map(amount_tax =>
+      ({ total_details: { ...details, amount_tax }, amount_total: 9900 + amount_tax })),
+  ]) expect(fieldPurchase(notification, { ...paid, ...patch }, live)).toBeNull()
+})

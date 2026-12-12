@@ -1,129 +1,264 @@
-/* The 5× Blender sheet measures 536 × 112 design pixels. Each column
-   has the same face in two exposures at y = 2 (rest) and 58 (contact). */
-.mitre {
-  --sheet-width: 536;
-  --face-width: 176;
-  --face-x: 4;
-  --mitre-return: radial-gradient(circle at 13.35% 50%, #000b, transparent 17%);
+/* Crepe paper. The grain is a tile of the same albedo and normal maps
+   as tapeSurface('crepe', true). Its scale stays fixed as the label wraps. */
+:root {
+  --paper-grain: url('./crepe.webp');
+  --paper-fill: #e9ece9;
+  --paper-ink: #25303a;
+  --paper-hover: #dfe5e0;
+  --tool-ink: #34424d;
+  --tool-line: #c0c9c5;
+  --tool-hover: #f4f6f3;
+  --tool-selected: #f6f8ef;
+  --paper-time: 165ms;
+  --paper-ease: cubic-bezier(.18,.75,.26,1);
+  --paper-height: 52px;
+  --paper-tab: 48px;
+  --paper-icon: 20px;
+}
+
+/* The button itself stays flat for hit testing and page transitions. */
+:is(.crepe, .btn:not(.btn-ghost), .rc-accept) {
+  --stock: var(--paper-fill);
+  --tear: polygon(
+    0 0, .7px 6%, 0 10%, .9px 14%, 0 20%, .5px 25%, 0 32%, .8px 36%, 0 40%,
+    .6px 43%, 0 49%, .9px 52%, 0 60%, .5px 67%, 0 72%, .8px 75%, 0 83%, .7px 88%, 0 95%, .6px 100%,
+    100% 100%, calc(100% - .8px) 94%, 100% 87%, calc(100% - .5px) 81%, 100% 78%,
+    calc(100% - .9px) 73%, 100% 69%, calc(100% - .6px) 65%, 100% 59%, calc(100% - .8px) 54%,
+    100% 49%, calc(100% - .5px) 45%, 100% 40%, calc(100% - .8px) 36%, 100% 29%,
+    calc(100% - .5px) 22%, 100% 17%, calc(100% - .8px) 13%, 100% 7%, calc(100% - .4px) 0
+  );
   position: relative;
   isolation: isolate;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  width: 176px;
-  height: 52px;
-  padding: 0 0 1px 10px;
-  color: var(--retwin-blueprint);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 20px;
-  white-space: nowrap;
+  color: var(--paper-ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-
-/* Keep both LED channels visible even when the pointer is over the text. */
-.mitre[href$="#start"] {
-  --face-x: 356;
-  --mitre-return: radial-gradient(circle at 13.92% 50%, black 17px, transparent 25px);
-  --hover-light: .96;
+:is(.crepe-primary, .btn.btn-primary, .rc-accept) {
+  --paper-fill: var(--retwin-citron);
+  --paper-hover: #c5f42d;
+  --paper-ink: #141c0d;
+  font-weight: 600;
 }
-/* Higher drive on press. The 32×32 Cycles crop starts at (8,10) on
-   the 176×52 face. Fade its outer edge into the same porcelain. */
-.mitre[href$="#start"] .mitre-light::before {
-  content: '';
-  position: absolute;
-  left: calc(100% * 8 / 176);
-  top: calc(100% * 10 / 52);
-  width: calc(100% * 32 / 176);
-  height: calc(100% * 32 / 52);
-  background: url('./mitre-press.webp') center / 100% 100% no-repeat;
-  mask-image: radial-gradient(closest-side, black 89%, transparent);
-  opacity: 0;
-  transition: opacity var(--dur-moderate) var(--ease-entrance);
+.welcome-marketing .mitre.import-action {
+  --paper-fill: #0052aa;
+  --paper-hover: #004793;
+  --paper-ink: var(--retwin-paper);
+  --wash: 72%;
+  --rim: inset 0 0 0 1px #ecf4ff91;
 }
-.mitre[href$="#start"]:is(:active, [data-touch]) .mitre-light::before {
-  opacity: 1;
-  transition-duration: 35ms;
-}
-
-.mitre.import-action {
-  --face-width: 160;
-  --face-x: 188;
-  --mitre-return: radial-gradient(circle at 7% 8%, #0005, transparent 20%);
-  width: 160px;
-  padding-left: 0;
-  gap: 9px;
-  font-weight: 500;
-  font-size: 15px;
-  color: #343a42;
-}
-
-/* Paper keeps the live legend readable before the texture arrives. */
-.mitre::after {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  z-index: -3;
-  background: var(--retwin-paper);
-  clip-path: polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
-}
-.mitre::before, .mitre-light {
+:is(.crepe, .btn:not(.btn-ghost), .rc-accept)::before,
+:is(.mitre.launch, .sp-action .btn-primary, .desk-go)::after {
   content: '';
   position: absolute;
   pointer-events: none;
-  inset: 0;
-  z-index: -2;
-  background-image: url('./mitre.webp');
-  background-repeat: no-repeat;
-  background-size: calc(100% * var(--sheet-width) / var(--face-width)) calc(11200% / 52);
-  /* CSS percentages use the space remaining after scaling the sheet. */
-  background-position: calc(100% * var(--face-x) / (var(--sheet-width) - var(--face-width))) calc(200% / 60);
-}
-.mitre::before {
-  filter: drop-shadow(0 .7px .62px #07142432) drop-shadow(0 2px 3px #11234517) drop-shadow(0 5px 7px #1328480e);
-}
-.mitre.import-action::before {
-  filter: drop-shadow(0 .6px .54px #07142422) drop-shadow(0 1.2px 2.4px #10203812);
-}
-.mitre-light {
+  inset: -1px;
   z-index: -1;
-  background-position-y: calc(5800% / 60);
-  opacity: 0;
-  transition: opacity 225ms var(--ease-entrance);
+  clip-path: var(--tear);
+  background-color: var(--stock);
+  background-image:
+    radial-gradient(ellipse 76px 58px at var(--contact, 50%) 50%, var(--pressure, transparent), transparent),
+    linear-gradient(97deg, #ffffff02, #ffffff14),
+    linear-gradient(color-mix(in srgb, var(--stock) var(--wash, 40%), transparent) 0 100%),
+    var(--paper-grain);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 115px 118px;
+  background-blend-mode: normal, normal, normal, soft-light;
+  box-shadow: var(--rim, inset 0 1px #fff2, inset 0 -1px #142d141a);
+  transition: background-color var(--paper-time) var(--paper-ease), transform var(--paper-time) var(--paper-ease);
 }
-.mitre svg { width: 18px; height: 18px; flex: none; }
-.mitre.launch svg { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; }
-.setup .mitre.launch, button.mitre.launch { font-size: 15px; }
-.mitre:disabled { opacity: .6; }
-.launch-actions .import-action:disabled { font-size: 14px; }
-.welcome .mitre:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.welcome-marketing .mitre:focus-visible { outline-color: var(--retwin-paper); }
 
-@media (hover: hover) {
-  .mitre:hover:not(:disabled) .mitre-light { opacity: var(--hover-light, .5); transition-duration: var(--dur-fast); }
+/* The transparent camera viewport keeps the system appearance of its
+   dock. The paper carries its own dark ink in both light and dark modes. */
+.rc-camera .rc-row button.rc-accept {
+  background: transparent;
+  color: var(--paper-ink);
+  border-radius: 0;
+  font-family: 'IBM Plex Sans', sans-serif;
 }
-.mitre:focus-visible .mitre-light { opacity: var(--hover-light, .5); }
-.mitre:active:not(:disabled) .mitre-light,
-.mitre[href$="#start"][data-touch] .mitre-light { opacity: 1; transition-duration: 35ms; }
-.import-action .mitre-light { filter: opacity(.73); }
+
+/* Full-size actions and their compact equivalents in the drawing panel. */
+.mitre, .sp-action .transfer-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: var(--paper-height);
+  height: auto;
+  padding: 9px 17px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -.009em;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.mitre { min-width: 126px; }
+.mitre.launch, .sp-action .transfer-actions .btn-primary {
+  min-width: min(184px, 100%);
+  font-size: 16px;
+  font-weight: 600;
+}
+.desk-actions .desk-go {
+  --paper-tab: 39px;
+  --paper-icon: 17px;
+  --inset: 14px;
+  --spacing: 23px;
+  font-weight: 600;
+}
+.mitre.launch, .sp-action .transfer-actions .btn-primary, .desk-actions .desk-go {
+  justify-content: space-between;
+  gap: var(--spacing, 32px);
+  padding-inline: var(--inset, 22px) calc((var(--paper-tab) - var(--paper-icon)) / 2 - 1px);
+  filter: drop-shadow(0 1px .35px #213c2720);
+}
+.mitre > svg, .desk-go > svg, .sp-action .btn-primary > svg {
+  flex: none;
+  width: var(--paper-icon);
+  height: var(--paper-icon);
+  stroke-width: 1.7;
+  transition: transform var(--paper-time) var(--paper-ease);
+}
+:is(.mitre.launch, .sp-action .btn-primary, .desk-go) > svg {
+  order: 1;
+  transform: translate(var(--nudge, 0), var(--rise, 0));
+}
+:is(.mitre.launch, .sp-action .btn-primary, .desk-go)::before { right: calc(var(--paper-tab) - 3px); }
+:is(.mitre.launch, .sp-action .btn-primary, .desk-go)::after {
+  left: auto;
+  width: var(--paper-tab);
+  transform-origin: left center;
+  transform: skewY(var(--curl, 0deg));
+  background-image:
+    linear-gradient(90deg, #45580028, #ffffff59 1px, transparent 3px),
+    linear-gradient(92deg, #40580416 3%, #f9ffc230 15%, #567f030e 56%, #64810017),
+    linear-gradient(#bef21a66 0 100%),
+    var(--paper-grain);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 103px 108px;
+  background-position: 0 0, 0 0, 0 0, 10px 9px;
+}
+
+:is(.crepe, .btn):focus-visible { outline: 2px solid var(--retwin-blueprint); outline-offset: 3px; }
+.welcome-marketing .mitre:focus-visible { outline-color: var(--retwin-paper); }
+:is(.crepe, .btn:not(.btn-ghost), .rc-accept):focus-visible {
+  --stock: var(--paper-hover);
+  --curl: -1.9deg;
+  --nudge: 1px;
+  --rise: -.75px;
+}
+@media (hover: hover) {
+  :is(.crepe, .btn:not(.btn-ghost), .rc-accept):hover:not(:disabled) {
+    --stock: var(--paper-hover);
+    --curl: -1.9deg;
+    --nudge: 1px;
+    --rise: -.75px;
+  }
+}
+:is(.crepe, .btn:not(.btn-ghost), .rc-accept):is(:active, [data-touch]):not(:disabled) {
+  --curl: 0deg;
+  --nudge: 0px;
+  --rise: 0px;
+  --stock: color-mix(in srgb, var(--paper-fill) 93%, #1e4006);
+  --pressure: #182d0614;
+  --paper-time: 30ms;
+}
+:is(.crepe, .btn:not(.btn-ghost), .rc-accept):disabled {
+  opacity: .5;
+  filter: grayscale(1);
+  cursor: default;
+}
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
+  :root {
+    --paper-height: 48px;
+    --paper-icon: 18px;
+    --paper-tab: 42px;
+    --inset: 16px;
+    --spacing: 22px;
+  }
+  .mitre, .sp-action .transfer-actions .btn { min-width: 0; font-size: 14px; }
+  .mitre.import-action, .sp-action .transfer-actions .btn:not(.btn-primary) { padding-inline: 13px; gap: 8px; }
+  .mitre.launch, .sp-action .transfer-actions .btn-primary { font-size: 14px; }
+}
+@media (max-width: 370px) {
+  :root { --paper-tab: 38px; --inset: 12px; --spacing: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .mitre .mitre-light { transition: none; mask-image: none !important; }
+  :root { --paper-time: 0ms; }
+  :is(.crepe, .btn:not(.btn-ghost), .rc-accept):is(:hover, :focus-visible):not(:disabled) { --curl: 0deg; --nudge: 0px; --rise: 0px; }
+  :is(.crepe, .btn:not(.btn-ghost), .rc-accept):is(:active, [data-touch]):not(:disabled) { --paper-time: 0ms; }
 }
 @media (forced-colors: active) {
-  .mitre { border: 1px solid ButtonText; }
-  .mitre::before, .mitre::after, .mitre-light { display: none; }
+  :is(.crepe, .btn:not(.btn-ghost), .rc-accept) { border: 1px solid ButtonText; filter: none; }
+  :is(.crepe, .btn, .rc-accept)::before, :is(.crepe, .btn, .rc-accept)::after { display: none; }
 }
-@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
-  .mitre.launch { width: 162px; height: 48px; font-size: 14px; }
-  .mitre.launch svg { width: 17px; height: 17px; }
-  .mitre.import-action { width: 148px; height: 48px; font-size: 14px; gap: 7px; }
-  .launch-actions .import-action:disabled { font-size: 13px; }
-  .setup-bottom .mitre.import-action { width: min(148px, 100% - 174px); }
+
+/* Selection is a narrow line of tape. A border and ink change keep the
+   selected control identifiable without relying on the citron alone. */
+:is(.seg, .desk-unit, .sp-tools, .sp-choices, .sp-edge > div, .draft-tools, .rg-select, .width-picks, .drawing-modes) > button {
+  position: relative;
+  touch-action: manipulation;
+  transition: background-color var(--paper-time), border-color var(--paper-time), color var(--paper-time);
 }
-@media (max-width: 359px) {
-  .launch-actions { flex-direction: column; align-items: flex-start; }
-  .launch-actions .mitre { width: 162px; }
+:is(.seg, .desk-unit, .draft-tools) > button:focus-visible { outline-offset: -3px; z-index: 2; }
+@media (hover: hover) {
+  :is(.seg, .desk-unit, .sp-tools, .sp-choices, .sp-edge > div, .draft-tools, .width-picks) > button:hover:not(:disabled) {
+    background-color: var(--tool-hover);
+    border-color: #89988f;
+    z-index: 1;
+  }
+}
+:is(.seg, .desk-unit, .sp-tools, .sp-choices, .sp-edge > div, .draft-tools, .rg-select, .width-picks) > button:is([aria-pressed=true],[aria-checked=true]) {
+  background-color: var(--tool-selected);
+  border-color: #657269;
+  color: #19211d;
+  z-index: 1;
+}
+.selection-strip,
+:is(.sp-tools, .sp-choices, .draft-tools, .rg-select) button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--retwin-citron) var(--paper-grain) center / 110px 118px;
+  background-blend-mode: soft-light;
+}
+.btn-ghost[aria-pressed=true], .sp-isolate[aria-pressed=true] { box-shadow: inset 0 -3px var(--retwin-citron); }
+.btn:not(.btn-ghost)[aria-pressed=true] { --stock: var(--tool-selected); border-color: #657269; box-shadow: inset 0 -3px var(--retwin-citron); }
+:is(.app-session, .btn-ghost, .language-menu) {
+  transition: color var(--paper-time), box-shadow var(--paper-time), background-color var(--paper-time);
+}
+:is(.app-session, .btn-ghost, .language-menu):focus-visible { box-shadow: inset 0 -2px var(--retwin-citron); }
+@media (hover: hover) {
+  :is(.app-session, .btn-ghost, .language-menu):hover:not(:disabled) { box-shadow: inset 0 -2px var(--retwin-citron); }
+}
+
+/* Inline utilities keep their full touch area around the printed label. */
+:is(.stock-heading button, .model-change, .sp-workspace, .sp-file > button, .sp-link, .setup .sp-links button, .desk-camera, .rg-again, .rg-unit) {
+  color: var(--tool-ink);
+  background-image: linear-gradient(var(--retwin-citron),var(--retwin-citron));
+  background-repeat: no-repeat;
+  background-position: 0 calc(50% + .62em);
+  background-size: 0 2px;
+  transition: color var(--paper-time), background-size var(--paper-time) var(--paper-ease);
+}
+:is(.stock-heading button, .sp-workspace, .sp-file > button, .sp-link, .setup .sp-links button, .desk-camera, .rg-again, .rg-unit):is(:focus-visible, :active) {
+  background-size: 100% 2px;
+  color: var(--text);
+}
+@media (hover: hover) {
+  :is(.stock-heading button, .sp-workspace, .sp-file > button, .sp-link, .setup .sp-links button, .desk-camera, .rg-again, .rg-unit):hover:not(:disabled) {
+    background-size: 100% 2px;
+    color: var(--text);
+  }
+}
+@media (forced-colors: active) {
+  button:is([aria-pressed=true],[aria-checked=true]) { outline: 2px solid Highlight; outline-offset: -3px; }
+  .selection-strip { background: Highlight; }
 }
