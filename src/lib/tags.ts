@@ -1,8 +1,12 @@
 import { AR } from '../vendor/aruco/aruco.js'
+import { measure } from './units'
 
 export const TAG_DICTIONARY = 'ARUCO_MIP_36h12'
 /** Cells across the full marker, including the one-cell black border. */
 export const TAG_CELLS = 8
+
+/** Defaults for the optional print sheet. Registration infers the actual IDs. */
+export const floorPrintIds = (count: number) => Array.from({ length: count }, (_, i) => 10 + i)
 
 let dict: ReturnType<typeof makeDict> | null = null
 function makeDict() {
@@ -28,26 +32,31 @@ export function tagCellWhite(bits: number[][], u: number, v: number): boolean {
 }
 
 /** SVG of one printable tag at exact physical size, with a quiet zone and a check bar. */
-export function tagSvg(id: number, sizeMm: number, opts: { label?: string } = {}): string {
+export function tagSvg(id: number, sizeMm: number, opts: { label?: string; units?: 'in' | 'mm' } = {}): string {
   const bits = tagBits(id)
   const cell = sizeMm / TAG_CELLS
-  // One cell of quiet zone (the detector needs >= 1); keeps a 150 mm tag on Letter and A4.
-  const margin = cell * 1.25
-  const w = sizeMm + margin * 2
+  // A4 gives 190 mm of width and Letter gives 259.4 mm of height at
+  // 10 mm margins. Count the white paper outside the SVG as quiet space.
+  // Very large tags need white backing beyond the sides of the paper.
+  const margin = cell + 1
+  const w = 188
+  const left = (w - sizeMm) / 2
   const barMm = 100
   const h = sizeMm + margin * 2 + 24
-  let rects = `<rect x="${margin}" y="${margin}" width="${sizeMm}" height="${sizeMm}" fill="#000"/>`
+  let rects = `<rect x="${left}" y="${margin}" width="${sizeMm}" height="${sizeMm}" fill="#000"/>`
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
-    if (bits[i][j]) rects += `<rect x="${margin + (j + 1) * cell}" y="${margin + (i + 1) * cell}" width="${cell + 0.01}" height="${cell + 0.01}" fill="#fff"/>`
+    if (bits[i][j]) rects += `<rect x="${left + (j + 1) * cell}" y="${margin + (i + 1) * cell}" width="${cell + 0.01}" height="${cell + 0.01}" fill="#fff"/>`
   }
-  const label = opts.label ?? `retwin tag ${id} · ${sizeMm} mm · top ↑`
+  // Only the captions change. The viewBox and print dimensions always use millimetres.
+  const units = opts.units ?? 'mm'
+  const label = opts.label ?? `retwin tag ${id} · ${measure(sizeMm / 1000, units)} · top ↑`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">
 <rect width="${w}" height="${h}" fill="#fff"/>
 ${rects}
-<text x="${margin}" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${label}</text>
-<g transform="translate(${margin},${margin + sizeMm + 11})">
-<rect width="${Math.min(barMm, w - margin * 2)}" height="2" fill="#000"/>
-<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">this bar is ${Math.min(barMm, w - margin * 2)} mm long. If it is not, enter the measured tag size.</text>
+<text x="12" y="${margin + sizeMm + 7}" font-family="IBM Plex Mono, monospace" font-size="3.6" fill="#333">${label}</text>
+<g transform="translate(12,${margin + sizeMm + 11})">
+<rect width="${barMm}" height="2" fill="#000"/>
+<text y="7" font-family="IBM Plex Mono, monospace" font-size="3" fill="#555">Check bar · ${measure(barMm / 1000, units)}. Measure the black square before use.</text>
 </g>
 </svg>`
 }

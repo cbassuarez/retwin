@@ -1,97 +1,137 @@
-import { useEffect, useState } from 'react'
+import { TrainingRecord } from '../TrainingRecord'
+import { useEffect, useMemo, useState } from 'react'
 import { lineLength } from '../../lib/layout'
-import { v3 } from '../../lib/linalg'
-import { trustFromChecks, uid } from '../../lib/session'
-import { fromM, toM, type AppCtx } from '../ctx'
-import { Badge, Button, Field, fmtLen, NumberInput, Readout, Section } from '../ui'
+import { INCH } from '../../lib/profiles'
+import { measure, unitValue } from '../../lib/units'
+import { canCapture, captureCheck, checkResult, measuredCheck, type PendingCheck } from '../../lib/checks'
+import { CHECK_SPACING, trustFromChecks, uid } from '../../lib/session'
+import { toM, type AppCtx } from '../ctx'
+import { Badge, Button, Field, fmtLen, Readout, Section } from '../ui'
 
-export function CheckPanel({ ctx }: { ctx: AppCtx }) {
-  const { session, status, units, patch } = ctx
+export function CheckPanel({ ctx, captured, onRetake }: { ctx: AppCtx; captured: PendingCheck | null; onRetake: () => void }) {
+  const { session, status, units } = ctx
   const lines = session.features.layout.properties.lines
   const checks = session.features.checks.properties
-  const tol = session.features.key.properties.tolerance
-  const [lineId, setLineId] = useState(lines[0]?.id ?? '')
-  const [measured, setMeasured] = useState(0) // metres
+  const [lineId, setLineId] = useState(() => captured?.lineId ?? lines.find((l) => status?.lines[l.id]?.mark)?.id ?? lines[0]?.id ?? '')
+  const [reading, setReading] = useState<PendingCheck | null>(captured)
+  const [draft, setDraft] = useState({ raw: '', units })
+  const measured = draft.raw.trim() ? toM(Number(draft.raw), draft.units) : NaN
+  const input = draft.units === units ? draft.raw : Number.isFinite(measured) ? unitValue(measured, units) : ''
+  const [independent, attest] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     if (!lines.some((l) => l.id === lineId)) setLineId(lines[0]?.id ?? '')
   }, [lines, lineId])
   const line = lines.find((l) => l.id === lineId)
-  const st = line ? status?.lines[line.id] : undefined
-  const locked = status?.state === 'locked'
-  const canLog = !!line && !!st && st.visible && Number.isFinite(st.mid) && locked && !status?.moving
-
-  const add = () => {
-    if (!canLog || !line || !st) return
-    const X = line.pts.length === 2 ? v3.lerp(line.pts[0], line.pts[1], 0.5) : line.pts[Math.floor(line.pts.length / 2)]
-    patch((d) => {
-      const c = d.features.checks.properties
-      // Store the un-scaled prediction so the trust factor is learned from raw model output.
-      c.entries.push({ id: uid('c'), label: line.label, X, plane: line.plane, predicted: st.mid / Math.max(1, c.trust), measured: Math.abs(measured), at: new Date().toISOString() })
-      c.trust = trustFromChecks(c.entries)
-    })
-    setMeasured(0)
+  const result = useMemo(() => checkResult(session), [session])
+  const locked = !result.fail && !result.issue && canCapture(ctx.source, status)
+  const mark = locked && line ? status?.lines[line.id]?.mark : undefined
+  const capture = () => {
+    if (!line || !mark || !canCapture(ctx.source, status)) return
+    setReading(captureCheck(session, line, mark))
+  }
+  const valid = !result.fail && !result.issue && independent && Number.isFinite(measured) && measured >= 0
+  const reset = () => { setReading(null); setDraft({ raw: '', units }); attest(false) }
+  const add = async () => {
+    if (!reading || !valid || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const entry = measuredCheck(session, reading, measured, independent)
+      await ctx.commit((d) => {
+        const c = d.features.checks.properties
+        if (!c.entries.some(e => e.id===reading.id)) c.entries.push(entry)
+        c.trust = Math.max(c.trust, trustFromChecks(c.entries))
+      })
+      reset()
+    } catch(e) {
+      setError(e instanceof Error ? e.message : 'Could not save the check. Try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const inside = checks.entries.filter((e) => e.measured <= e.predicted * checks.trust).length
-  const greenAll = checks.entries.filter((e) => e.predicted * checks.trust <= tol.green)
-  const greenOk = greenAll.filter((e) => e.measured <= tol.green).length
-  const passes = checks.entries.length >= 5 && inside / checks.entries.length >= 0.9 && greenOk === greenAll.length
+  const { coverageHint, worstMiss:worst, inside, green, greenOk, pass, fail, count, points, current, needsGreen, floor } = result
+  const greenHint = floor ? 'Include a green floor point' : 'Include a green point'
 
   return (
     <>
       <Section title="Tape check" aside="Measured by hand">
-        <ol className="guide-list guide-steps text-[13px] leading-[19px] text-[var(--text-2)]">
-          <li>Hold the phone still until the status shows Aligned.</li>
-          <li>Put a tape measure across the middle of the drawn line.</li>
-          <li>Measure the distance from the centre of the drawn line to the true mark. The true mark is a plumb bob, a laser line or a measured offset.</li>
-        </ol>
+        {fail || result.issue ? <div className="callout" data-tone="bad" role="alert">
+          <strong>Stop. Verify the layout before taping.</strong>
+          {result.issue ? <p>{result.issue}</p> : worst ?
+            <p>{worst.label} missed by {measure(worst.measured, units)}. The physical limit was {measure(worst.limit,units)}. This limit applies even inside the predicted range.</p> :
+            <p>Too many locations fell outside the predicted range.</p>}
+          {fail && <p>Keep the report. Correct the setup and start a new check series below.</p>}
+        </div> : <ol className="guide-list guide-steps text-[13px] leading-[19px] text-[var(--text-2)]">
+          <li>Hold the phone still. In Field, tap the white ring on a tape line to capture a point.</li>
+          <li>Measure from that point to a plumb line, laser or known mark.</li>
+          <li>Check five or more points at least {fmtLen(CHECK_SPACING, units, units === 'mm' ? 0 : 2)} {units} apart. {greenHint}. Spread checks across the plan, including the far end.</li>
+        </ol>}
         <div className="mt-3 space-y-3">
           <Field label="Line">
-            <select className="field-input" value={lineId} onChange={(e) => setLineId(e.currentTarget.value)}>
+            <select className="field-input" disabled={!!reading} value={lineId} onChange={(e) => setLineId(e.currentTarget.value)}>
               {lines.map((l) => (
                 <option key={l.id} value={l.id}>{l.label} ({fmtLen(lineLength(l.pts), units, 1)} {units})</option>
               ))}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Readout label="Predicted 95% error" value={st && Number.isFinite(st.mid) ? `±${fmtLen(st.mid, units)}` : '—'} unit={units} />
-            <Field label="Measured distance" unit={units}>
-              <NumberInput ariaLabel="Measured distance from the line" value={fromM(measured, units)} digits={units === 'in' ? 4 : 1} step={units === 'in' ? 0.0625 : 0.5} min={0} onChange={(v) => setMeasured(toM(v, units))} />
-            </Field>
-          </div>
-          <Button variant="primary" block onClick={add} disabled={!canLog}>Record check</Button>
-          {!canLog && (
-            <p className="hint">{!locked ? 'You can record a check only when the status is Aligned.' : status?.moving ? 'Hold the phone still to record a check.' : 'Put the selected line in the camera view.'}</p>
+          {reading ? (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Readout label="Captured 95% error" value={`±${fmtLen(reading.displayed!, units)}`} unit={units} />
+                <Field label="Measured distance" unit={units}>
+                  <input autoFocus className="field-input num" disabled={saving} aria-label="Measured distance from the line" type="number" min="0" step="any" inputMode="decimal" value={input} onChange={(e) => setDraft({ raw: e.currentTarget.value, units })} />
+                </Field>
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" disabled={saving}
+                  checked={independent} onChange={e=>attest(e.target.checked)}/>
+                I measured from an independent mark established before alignment and kept out of the fit.
+              </label>
+              <div className="flex gap-2"><Button disabled={saving} onClick={onRetake}>Retake</Button><Button variant="primary" block onClick={add} disabled={!valid||saving}>{saving?'Saving…':'Record check'}</Button></div>
+            </>
+          ) : (
+            <>
+              {locked && <p className="hint">To see the point, close this panel. Tap a white ring in Field.</p>}
+              {mark && <Readout label={`95% error at ${Math.round(mark.fraction * 100)}% of the line`} value={`±${fmtLen(mark.displayed, units)}`} unit={units} />}
+              <Button variant="primary" block onClick={capture} disabled={!mark}>Capture point</Button>
+              {!mark && !fail && !result.issue && <p className="hint">{!locked ? 'Use a fresh, still view of the reference. Only calibrated checks qualify as green.' : 'Move a white ring on the selected line into view.'}</p>}
+            </>
           )}
         </div>
       </Section>
 
+      {error && <p role="alert">{error}</p>}
       <Section title="Results" aside={`${checks.entries.length} checks`}>
         <div className="grid grid-cols-3 gap-2">
           <Readout label="Error scale" value={`×${checks.trust.toFixed(2)}`} />
-          <Readout label="In the 95% error" value={checks.entries.length ? `${inside} of ${checks.entries.length}` : '—'} />
-          <Readout label="Green lines in tolerance" value={greenAll.length ? `${greenOk} of ${greenAll.length}` : '—'} />
+          <Readout label="Within prediction" value={points ? `${inside} of ${points}` : '—'} />
+          <Readout label="Green checks in tolerance" value={green ? `${greenOk} of ${green}` : '—'} />
         </div>
         <div className="mt-3">
-          {passes ? <Badge tone="ok">Shop test: pass</Badge> : <Badge tone="neutral">Shop test: 5 or more checks, 90% in the 95% error, all green lines in tolerance</Badge>}
+          {pass ? <Badge tone="ok">Sampled points passed</Badge> : fail ? <Badge tone="bad">Field checks failed</Badge> : <Badge tone="neutral">{points} distinct points · {coverageHint ?? (needsGreen ? greenHint : '5 required')}</Badge>}
+          <p className="hint mt-2">At least 90% of locations must stay inside the original predictions. A repeat cannot erase a miss. Every miss must meet the original limit, current limit and {measure(INCH / 4, units)}. Check each guide, both ends and five floor locations when there is a floor.</p>
+          {count < checks.entries.length && <p className="hint mt-2">* Earlier checks with incomplete data or a different setup do not count toward the result.</p>}
         </div>
         {checks.entries.length > 0 && (
           <table className="data-table mt-3">
             <thead>
               <tr>
                 <th>Line</th>
-                <th className="text-right">Predicted</th>
-                <th className="text-right">Measured</th>
+                <th className="text-right">Predicted ({units})</th>
+                <th className="text-right">Measured ({units})</th>
                 <th className="text-right">Ratio</th>
               </tr>
             </thead>
             <tbody className="num">
               {checks.entries.map((e) => (
                 <tr key={e.id}>
-                  <td className="max-w-[120px] truncate font-sans">{e.label}</td>
-                  <td className="text-right">{fmtLen(e.predicted, units)}</td>
+                  <td className="max-w-[120px] truncate font-sans">{!current.includes(e) && '* '}{e.label}</td>
+                  <td className="text-right">{fmtLen(e.displayed ?? NaN, units)}</td>
                   <td className="text-right">{fmtLen(e.measured, units)}</td>
-                  <td className={`text-right font-medium ${e.measured > e.predicted * checks.trust ? 'text-[var(--bad)]' : ''}`}>{(e.measured / Math.max(1e-6, e.predicted)).toFixed(2)}</td>
+                  <td className={`text-right font-medium ${e.measured > (e.displayed ?? Infinity) ? 'text-[var(--bad)]' : ''}`}>{e.displayed ? (e.measured / e.displayed).toFixed(2) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -99,13 +139,24 @@ export function CheckPanel({ ctx }: { ctx: AppCtx }) {
         )}
         {checks.entries.length > 0 && (
           <div className="mt-2">
-            <Button size="sm" variant="ghost" onClick={() => { if (confirm('Delete all tape checks and set the error scale to 1?')) patch((d) => { d.features.checks.properties.entries = []; d.features.checks.properties.trust = 1 }) }}>
-              Delete checks
+            <Button size="sm" variant="ghost" disabled={saving} onClick={async () => {
+              if (!confirm('Start again after correcting the setup? All readings stay in the report as history.')) return
+              const cycle = uid('series')
+              setSaving(true)
+              try {
+                await ctx.commit(d => { d.features.checks.properties.cycle = cycle })
+                reset()
+                setError('')
+              } catch (e) { setError(e instanceof Error ? e.message : 'The new series could not be saved.') }
+              finally { setSaving(false) }
+            }}>
+              Start new check series
             </Button>
           </div>
         )}
-        <p className="hint mt-2">Tape checks set the error scale. If a measured distance is larger than its predicted 95% error, the app makes the 95% error of all lines larger to agree.</p>
+        <p className="hint mt-2">The app uses these checks to adjust future predictions. Earlier predictions stay the same.</p>
       </Section>
+      <TrainingRecord session={session} />
     </>
   )
 }

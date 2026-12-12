@@ -199,6 +199,7 @@ export function proposePlanes(m: MeshSamples, opts: { tol?: number; max?: number
 }
 
 export interface CircleCandidate {
+  boundary?: boolean
   fit: CircleFit
   /** Fraction of the circumference with edge support. */
   support: number
@@ -206,11 +207,46 @@ export interface CircleCandidate {
   edgePoints: Vec3[]
 }
 
+// A circular end surface has a geometric perimeter even where its material has
+// no contrast. Estimate it without assuming a centre or forcing the prior radius.
+// Centroids lie slightly inside the boundary. Do not inflate the result to match.
+export function diskBoundary(m:MeshSamples, plane:PlaneCandidate, radius:number):CircleCandidate | null {
+  if(plane.idx.length<240 || plane.area<0.45*Math.PI*radius*radius) return null
+  const {u,v}=planeBasis(plane.normal)
+  const points:Vec3[]=[]
+  let centre:Vec3=[0,0,0]
+  for(const i of plane.idx) {
+    const p:Vec3=[m.P[i*3],m.P[i*3+1],m.P[i*3+2]]
+    const q=v3.sub(p,v3.scale(plane.normal,v3.dot(v3.sub(p,plane.centroid),plane.normal)))
+    points.push(q)
+    centre=v3.add(centre,v3.scale(q,m.A[i]/plane.area))
+  }
+  let result:CircleCandidate | null=null
+  for(let iter=0;iter<3;iter++){
+    const count=144
+    const bins=Array<Vec3|undefined>(count)
+    const far=new Float64Array(count)
+    for(const p of points){
+      const d=v3.sub(p,centre),r=v3.norm(d)
+      const j=Math.floor((Math.PI+Math.atan2(v3.dot(d,v),v3.dot(d,u)))*count/(2*Math.PI))%count
+      if (r>far[j]) {bins[j]=p;far[j]=r}
+    }
+    const edge=bins.filter((p):p is Vec3=>!!p)
+    if(edge.length<0.65*count)return null
+    let fit
+    try {fit=ransacCircle(edge,0.015,160,iter+11)} catch {return null}
+    if(!Number.isFinite(fit.radius)||Math.abs(fit.radius-radius)>radius*0.18)return null
+    centre=fit.center
+    result={fit,plane,support:fit.inlierIdx.length/count,edgePoints:fit.inlierIdx.map(i=>edge[i]),boundary:true}
+  }
+  return result
+}
+
 /**
  * Find circles of a prior radius on a plane: rasterize luminance in plane coordinates,
  * take the gradient, Hough-vote centres for radii in range, then refine on edge points.
  */
-export function proposeCircles(m: MeshSamples, plane: PlaneCandidate, radius: number, radiusTol: number, cell = 0.01): CircleCandidate[] {
+export function proposeCircles(m: MeshSamples, plane: PlaneCandidate, radius: number, radiusTol: number, cell = 0.008): CircleCandidate[] {
   const { u, v } = planeBasis(plane.normal)
   const pts: [number, number, number][] = []
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity
@@ -255,7 +291,7 @@ export function proposeCircles(m: MeshSamples, plane: PlaneCandidate, radius: nu
   const rmin = radius * (1 - radiusTol), rmax = radius * (1 + radiusTol)
   const edges: number[] = []
   for (let i = 0; i < mag.length; i++) {
-    if (mag[i] < thr) continue
+    if (!(mag[i] > 0) || mag[i] < thr) continue
     edges.push(i)
     const x = i % W, y = Math.floor(i / W)
     const dx = gx[i] / mag[i], dy = gy[i] / mag[i]
@@ -277,6 +313,8 @@ export function proposeCircles(m: MeshSamples, plane: PlaneCandidate, radius: nu
   }
   peaks.sort((a, b) => b.v - a.v)
   const out: CircleCandidate[] = []
+  const disk = diskBoundary(m,plane,radius)
+  if (disk && disk.support >= 0.6) out.push(disk)
   for (const pk of peaks.slice(0, 4)) {
     const cx = minx + ((pk.i % W) + 0.5) * cell, cy = miny + (Math.floor(pk.i / W) + 0.5) * cell
     // Edge points near the prior radius around this centre.
@@ -293,6 +331,10 @@ export function proposeCircles(m: MeshSamples, plane: PlaneCandidate, radius: nu
     const fit = ransacCircle(ep, cell * 1.5, 300, pk.i)
     out.push({ fit, support: bins.size / 72, plane, edgePoints: fit.inlierIdx.map((k) => ep[k]) })
   }
+  // A near-nominal diameter alone can also describe incidental texture
+  // on an opposing wall. Associate visible rings with their physical end cap.
+  for (const c of out) if (disk && disk.support >= 0.6 &&
+    v3.norm(v3.sub(c.fit.center,disk.fit.center)) <= 0.02) c.boundary = true
   return out
 }
 
@@ -328,15 +370,21 @@ export function scoreCircle(prior: FeaturePrior, c: CircleCandidate, layoutExten
     { name: 'orientation', value: orient, weight: 0.15 },
     { name: 'baseline', value: baseline, weight: 0.1 },
   ]
+  if (c.boundary) {
+    for (const t of terms) t.weight *= 0.8
+    terms.push({ name: 'circular surface boundary', value: 1, weight: 0.2 })
+  }
   const raw = terms.reduce((s, t) => s + t.value * t.weight, 0)
   return {
     id: `${prior.id}:${c.fit.center.map((x) => x.toFixed(3)).join(',')}`,
     prior,
-    label: `${prior.label} · Ø ${(c.fit.radius * 2 / 0.0254).toFixed(1)} in`,
+    // Diameter and residual stay in the fit until display so unit changes
+    // apply to cached proposals without running the search again.
+    label: prior.label,
     score: raw * prior.weight,
     terms,
     circle: c.fit,
-    note: `${(relErr * 100).toFixed(1)}% from expected size, ${(c.support * 100).toFixed(0)}% of the rim found, rms ${(c.fit.rms * 1000).toFixed(1)} mm`,
+    note: `${(relErr * 100).toFixed(1)}% from expected size, ${(c.support * 100).toFixed(0)}% of the rim found`,
   }
 }
 
@@ -405,7 +453,7 @@ export function floorLevel(P: ArrayLike<number>, N: ArrayLike<number>, A: ArrayL
 }
 
 /** floorLevel for a flat triangle soup (9 floats per triangle, key coordinates). */
-export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; minArea?: number }) {
+export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; minArea?: number }): {y: number; area: number; spread?: number} | null {
   const n = Math.floor(pos.length / 9)
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n)
   for (let i = 0; i < n; i++) {
@@ -417,5 +465,23 @@ export function floorFromTriangles(pos: Float32Array, opts?: { below?: number; m
     if (L > 0) { N[i * 3] = cr[0] / L; N[i * 3 + 1] = cr[1] / L; N[i * 3 + 2] = cr[2] / L }
     P[i * 3] = (a[0] + b[0] + c[0]) / 3; P[i * 3 + 1] = (a[1] + b[1] + c[1]) / 3; P[i * 3 + 2] = (a[2] + b[2] + c[2]) / 3
   }
-  return floorLevel(P, N, A, opts)
+  const level = floorLevel(P, N, A, opts)
+  if (!level || opts?.below != null) return level
+  // Independent of triangulation density. Show physical height variation,
+  // not a confidence interval for the estimated floor.
+  const near: number[] = []
+  let mass = 0
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(N[3*i+1]) < .966 || Math.abs(P[3*i+1]-level.y) > .1) continue
+    near.push(i)
+    mass += A[i]
+  }
+  if (mass < (opts?.minArea ?? .3)) return level
+  near.sort((i,j) => P[3*i+1] - P[3*j+1])
+  function height(fraction: number) {
+    let remaining = mass * fraction
+    for (const i of near) if ((remaining -= A[i]) <= 0) return P[3*i+1]
+    return P[3*near[near.length-1]+1]
+  }
+  return { ...level, spread: height(.9) - height(.1) }
 }

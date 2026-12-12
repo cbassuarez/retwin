@@ -136,6 +136,16 @@ export function renderScene(scene: KeyScene, K: Intrinsics, pose: Pose, opts: Re
   const shapes = scene.shapes.map((s) => ({ s, t: shapeTester(s) }))
   const wob = opts.tapeWobble?.length ? opts.tapeWobble : null
   const wobSeed = opts.seed ?? 1
+  // Each value-noise term is bounded by its amplitude on each axis.
+  // Outside this padded box no displaced sample can reach a tape shape.
+  const pad = (wob?.reduce((sum,w) => sum + Math.abs(w.amp),0) ?? 0) + 1e-9
+  let wx0 = Infinity, wy0 = Infinity, wx1 = -Infinity, wy1 = -Infinity
+  if (wob) for (const { t } of shapes) {
+    wx0 = Math.min(wx0,t.bounds[0] - pad)
+    wy0 = Math.min(wy0,t.bounds[1] - pad)
+    wx1 = Math.max(wx1,t.bounds[2] + pad)
+    wy1 = Math.max(wy1,t.bounds[3] + pad)
+  }
   const tags = scene.tags.map((t) => ({
     t,
     bits: tagBits(t.id),
@@ -178,7 +188,7 @@ export function renderScene(scene: KeyScene, K: Intrinsics, pose: Pose, opts: Re
     }
     if (onWall) {
       let qx = X[0], qy = X[1]
-      if (wob) {
+      if (wob && qx >= wx0 && qx <= wx1 && qy >= wy0 && qy <= wy1) {
         const d = wobbleAt(X[0], X[1], wob, wobSeed)
         qx += d[0]; qy += d[1]
       }

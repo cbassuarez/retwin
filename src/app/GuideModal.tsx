@@ -3,19 +3,32 @@ import { Close } from './icons'
 import type { Profile } from '../lib/profiles'
 import { Button, Dialog } from './ui'
 
-export function GuideModal({ profile, onClose }: { profile: Profile; onClose: () => void }) {
+export function GuideModal({ profile, floorOnly, floorGuide, onClose }: { profile: Profile; floorOnly?:boolean; floorGuide?:boolean; onClose: () => void }) {
+  const steps = floorGuide ? [
+    'Choose Place in room. Preview the footprint in AR on a supported phone or go straight to Mark the floor.',
+    'Choose your orientation and mark A and B at the stated distance. Keep both fixed.',
+    'Lay a tape measure from each mark. Mark where the two lengths meet on the side shown. Use a square when prompted.',
+    'Use Check placement to measure the diamond centres from A and B. Check a long diagonal before laying tape. AR previews have no accuracy grade.',
+    'For a repeatable camera reference, open Advanced under Place in room and survey printed tags.'
+  ] : floorOnly ? [
+    'Check the placement under Plan → Edit placement. Compare the origin and direction to the drawing.',
+    'Keep at least four measured tags in view on the same level floor. If any move, scan the floor again.',
+    'Step sideways slowly. Hold still at each angle to calibrate. Stop if the guides drift.',
+    'Use independent marks spread across the layout, including the far end. Record the miss at each location.',
+    'In Save, choose Return field report. Import that file on the computer to review the job.'
+  ] : profile.steps
   return (
     <Dialog labelledBy="guide-title" className="modal" onClose={onClose}>
       <div>
         <div className="modal-head">
-          <h2 id="guide-title" tabIndex={-1} data-autofocus className="text-[14px] font-semibold outline-none">Guide: {profile.name}</h2>
+          <h2 id="guide-title" tabIndex={-1} data-autofocus className="text-[14px] font-semibold outline-none">Guide · {floorGuide?'Place in room':floorOnly?'Floor placement':profile.name}</h2>
           <span className="flex-1" />
           <Button variant="ghost" size="sm" onClick={onClose} ariaLabel="Close"><Close /></Button>
         </div>
         <div className="max-h-[70dvh] overflow-y-auto px-4 py-3">
-          <p className="text-[13px] leading-[19px] text-[var(--text-2)]">{profile.blurb}</p>
+          <p className="text-[13px] leading-[19px] text-[var(--text-2)]">{floorGuide?'Begin on a clear, level floor. No printing needed.':floorOnly?'The measured floor tags hold the layout in place.':profile.blurb}</p>
           <ol className="mt-3 space-y-2">
-            {profile.steps.map((s, i) => (
+            {steps.map((s, i) => (
               <li key={i} className="flex gap-2 text-[13px] leading-[19px]">
                 <span className="step-num">{i + 1}</span>
                 <span>{s}</span>
@@ -23,14 +36,14 @@ export function GuideModal({ profile, onClose }: { profile: Profile; onClose: ()
             ))}
           </ol>
           <div className="mt-4 border-t border-[var(--border)] pt-3">
-            <div className="sec-title mb-1">How to read the screen</div>
+            <div className="sec-title mb-1">{floorGuide?'Advanced · Printed camera references':'How to read the screen'}</div>
             <ul className="guide-list text-[13px] leading-[19px] text-[var(--text-2)]">
               <li>The status panel shows the alignment status and the next step. Select Details to see the alignment data.</li>
-              <li>Each tape line has a solid line and a dashed line. Put the edge of the tape on the solid line.</li>
-              <li>The dashed line shows where the other edge of the tape goes.</li>
-              <li>The colour of the solid line shows the 95% error at that point. Green is in tolerance, yellow is near the limit, and red is outside tolerance.</li>
+              <li>In Lines, check which side to use. Centre the tape on a centred guide. For a side guide, place the tape edge on the solid line.</li>
+              <li>Dashed outlines show the other tape edges.</li>
+              <li>The label estimates alignment error. Green includes a margin. Check the source scale, floor height and tape marks independently.</li>
               <li>A pale line is not accurate yet. Move closer, or put floor tags near the work.</li>
-              <li>Do the setup in the five numbered steps. In step 4, Check, measure tape lines to make sure that the 95% error is correct.</li>
+              <li>Hold still. Tap a white ring on a line to capture the 95% error there. Measure the distance to an independent mark.</li>
             </ul>
           </div>
         </div>

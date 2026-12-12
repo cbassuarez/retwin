@@ -77,6 +77,8 @@ export interface TagPlacement {
   plane: 'wall' | 'floor'
   /** Tag centre in key coordinates. */
   center: Vec3
+  /** Surveyed centres come from the camera unless independently measured on site. */
+  centerSource?: 'manual'
   /** In-plane rotation (rad). */
   angle: number
   /** 'approx' placements only seed the first lock; 'surveyed' ones are trusted for tracking. */
@@ -89,6 +91,7 @@ export interface TagPlacement {
 }
 
 export interface KeyScene {
+  floorOnly?: boolean
   shapes: TapeShape[]
   tags: TagPlacement[]
   floorToCenter: number

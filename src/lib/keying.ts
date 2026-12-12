@@ -4,11 +4,13 @@
 //   gravity (phone IMU)            -> breaks planar flip and circle clocking
 //   held-out recheck               -> catches bumped tags and bad locks
 //   survey                         -> new tags join the marker map in key coordinates
+import { fitFieldView } from './fieldFit'
 import { cameraCenter, pixelToPlane, project, projectCam, toCamera, type Intrinsics, type Pose } from './camera'
 import { expSO3, logSO3, m3, solve as solveLinear, v3, type Vec2, type Vec3 } from './linalg'
 import { composePose, flippedPose, planarPose, refinePose, surfaceUncertainty, combine95, type Observation, type Solution } from './pose'
 import { EDGE_KAPPA, edgeSamples, nominalPolygon, outlineSamples, tagCorners, tagRotation, type EdgeRef, type EdgeSample, type KeyScene, type TagPlacement, type TapeShape } from './scene'
 import { blur, detectTags, searchEdge, toGray, type DetectedTag, type Gray } from './vision'
+import { measure, type Units } from './units'
 
 export interface KeyingConfig {
   /** Corner noise (px, 1 sigma) after sub-pixel refinement. */
@@ -137,6 +139,7 @@ export interface BandReport {
 export interface KeyResult {
   ok: boolean
   sol: Solution | null
+  view?: { K: Intrinsics; pose: Pose }
   tags: TagReport[]
   edges: EdgeReport[]
   /** Held-out residual / expected (~1 when the solution is honest). */
@@ -145,10 +148,24 @@ export interface KeyResult {
   flipRatio: number
   usedGravity: boolean
   flags: string[]
+  /** Unrounded measurements in metres, keyed by the warning's position. */
+  flagSizes?: Record<number, { measured: number; declared?: number }>
   /** Reason when not ok. */
   reason?: string
   /** Tape-band analysis per key shape (taped: width and which edge is on the mark; exact: size). */
   bands?: BandReport[]
+}
+
+/** Format at display time so changing units never restarts the camera or the solve. */
+export function keyWarnings(result: Pick<KeyResult, 'flags' | 'flagSizes'>, units: Units) {
+  const { flags, flagSizes } = result
+  if (!flagSizes) return flags
+  return flags.map((message, i) => {
+    const size = flagSizes[i]
+    if (!size) return message
+    const expected = size.declared == null ? '' : `, expected ${measure(size.declared, units)}`
+    return `${message} Measured ${measure(size.measured, units)}${expected}.`
+  })
 }
 
 interface SurveyAccum {
@@ -174,6 +191,7 @@ export class KeyTracker {
   survey = new Map<number, SurveyAccum>()
   /** Size (m) assumed for newly seen tags. */
   newTagSize = 0.15
+  private gravityClocked = false
   /** Recent solutions while the phone is still; fused into one settled pose. */
   private still: Solution[] = []
   /** Assumed frame-to-frame error correlation when settling (static tape raggedness, lighting). */
@@ -196,6 +214,7 @@ export class KeyTracker {
   }
 
   setScene(scene: KeyScene) {
+    this.still = []
     this.scene = scene
     this.samples = scene.shapes.filter((s) => s.key).flatMap((s) => edgeSamples(s, this.cfg.edgeSpacing))
     this.shapeById = new Map(scene.shapes.map((s) => [s.id, s]))
@@ -250,11 +269,30 @@ export class KeyTracker {
       t = v3.add(t, s.pose.t)
     }
     const R = m3.mul(expSO3(v3.scale(w, 1 / n)), R0)
-    const f = 1 / n + this.settleRho * (1 - 1 / n)
+    // Multiple still images of one plane cannot resolve a shared depth
+    // or gravity error. Keep the single-frame budget until we see a tag
+    // on the floor as well as the wall.
+    const hasDepth = this.lastObs.some(o => o.kind === 'point' && Math.abs(o.X[2]) > 1e-6)
+    const f = hasDepth && !this.scene.floorOnly ? 1 / n + this.settleRho * (1 - 1 / n) : 1
     const cov = sol.cov.map((row) => row.map((x) => x * f))
     const fused: Solution = { ...sol, pose: { R, t: v3.scale(t, 1 / n) }, cov }
     this.prev = fused
     return { sol: fused, frames: n }
+  }
+
+  /** Finalize a frame for the worker and the reference-room runner. Invalid
+   * frames cannot bridge a gap in the still-camera observations. Free tracking
+   * uses its own map and must keep its original projection. */
+  settleField(result: KeyResult, moving: boolean, free = false) {
+    result.view = undefined
+    if (!result.ok || !result.sol || result.flags.length || !(result.consistency < 2)) {
+      this.still = []
+      return 0
+    }
+    const { sol, frames } = this.settle(result.sol, moving)
+    result.sol = sol
+    if (!free && !moving) result.view = fitFieldView(this.K, sol, this.still, this.cfg, result.tags, this.scene.tags)
+    return frames
   }
 
   /** The last frame, lightly smoothed (free-camera tracking reuses it). */
@@ -265,7 +303,7 @@ export class KeyTracker {
     const fine = blur(gray, 0.8)
     this.lastFine = fine
     const smooth = blur(gray, 1.2)
-    const detected = detectTags(frame.data, frame.width, frame.height, fine)
+    const detected = detectTags(frame.data, frame.width, frame.height, fine, gray)
     return this.solve(detected, smooth, gravityDown)
   }
 
@@ -273,13 +311,32 @@ export class KeyTracker {
   solve(detected: DetectedTag[], smooth: Gray, gravityDown?: Vec3): KeyResult {
     const K = this.K
     const flags: string[] = []
+    let flagSizes: KeyResult['flagSizes']
     const known = new Map(this.scene.tags.map((t) => [t.id, t]))
+    // A round key has no clocking edge. With gravity available, approximate wall
+    // tags provide a starting pose only. Fitting their guessed centres as four
+    // independent corners rotates the wall frame, then bakes that rotation into
+    // every subsequently surveyed floor tag.
+    const keys = this.keyShapes()
+    const clockFromGravity = !!gravityDown && keys.length === 1 && keys[0].kind === 'circle'
+    // FieldStage first checks the sensor sign without gravity. Keep those
+    // provisional coordinates out of the map measured with gravity, and vice versa.
+    if (this.gravityClocked !== clockFromGravity) {
+      this.survey.clear()
+      this.still = []
+      this.gravityClocked = clockFromGravity
+    }
+    // Preserve the calibrated per-corner weighting for the wall-only
+    // focal sweep. When tying floor controls to the wall, four corners
+    // share a centre error. Inflate its contribution by sqrt(4) so that
+    // averaging the corners does not divide the map variance by four.
+    const mapFactor = this.scene.tags.some(t => t.plane === 'floor' && t.status === 'surveyed') ? 2 : 1
     const tagObs: { id: number; obs: Observation[] }[] = []
     for (const d of detected) {
       const t = known.get(d.id)
-      if (!t) continue
+      if (!t || (clockFromGravity && t.status === 'approx' && t.plane === 'wall')) continue
       const X = tagCorners(t)
-      const placeSigma = t.status === 'surveyed' ? t.sigma : 0.02
+      const placeSigma = t.status === 'surveyed' ? mapFactor * t.sigma : 0.02
       const obs: Observation[] = X.map((Xi, i) => {
         const Xc = this.prev ? toCamera(this.prev.pose, Xi) : null
         const placePx = Xc ? (K.fx * placeSigma) / Math.max(0.2, Xc[2]) : (K.fx * placeSigma) / 1.5
@@ -288,24 +345,36 @@ export class KeyTracker {
       tagObs.push({ id: d.id, obs })
     }
 
+    if (this.scene.floorOnly) {
+      if (tagObs.length<4 || new Set(tagObs.map(t=>t.id)).size!==tagObs.length)
+        return this.fail('Keep four different measured floor tags in view',detected)
+    }
     // ---- initial pose -------------------------------------------------------------
     let init: Pose | null = this.prev?.pose ?? null
     let searchRange = 6
     if (!init) {
-      const seeds = detected
-        .filter((d) => known.has(d.id))
-        .map((d) => ({ d, t: known.get(d.id)!, area: quadArea(d.corners) }))
-        .sort((a, b) => (b.t.status === 'surveyed' ? 1 : 0) - (a.t.status === 'surveyed' ? 1 : 0) || b.area - a.area)
-      const seed = seeds[0]
-      if (!seed) return this.fail('No tag with a known position is in view', detected)
-      const h = seed.t.size / 2
-      const tagPose = planarPose([[-h, h], [h, h], [h, -h], [-h, -h]], seed.d.corners, K)
-      // X_tag = Rt^T (X_key - c)  ->  key pose = tagPose composed with that map
-      const RtT = m3.transpose(tagRotation(seed.t))
-      init = composePose(tagPose, RtT, v3.scale(m3.mulVec(RtT, seed.t.center), -1))
-      searchRange = 10
-      // A hand-placed seed tag can be several cm off: find the shape by a coarse in-plane search.
-      if (seed.t.status !== 'surveyed' && this.samples.length) init = this.coarseAlign(smooth, init)
+      if(this.scene.floorOnly) {
+        // Initialize across the entire floor span, not one small oblique square.
+        const corners=detected.filter(d=>known.has(d.id))
+        const src=corners.flatMap(d=>tagCorners(known.get(d.id)!).map(([x,,z]):Vec2=>[x,-z]))
+        const plane=planarPose(src,corners.flatMap(d=>d.corners),K)
+        init=composePose(plane,[1,0,0,0,0,-1,0,1,0],[0,0,this.scene.floorToCenter])
+      } else {
+        const seeds = detected
+          .filter((d) => known.has(d.id))
+          .map((d) => ({ d, t: known.get(d.id)!, area: quadArea(d.corners) }))
+          .sort((a, b) => (b.t.status === 'surveyed' ? 1 : 0) - (a.t.status === 'surveyed' ? 1 : 0) || b.area - a.area)
+        const seed = seeds[0]
+        if (!seed) return this.fail('No tag with a known position is in view', detected)
+        const h = seed.t.size / 2
+        const tagPose = planarPose([[-h, h], [h, h], [h, -h], [-h, -h]], seed.d.corners, K)
+        // X_tag = Rt^T (X_key - c)  ->  key pose = tagPose composed with that map
+        const RtT = m3.transpose(tagRotation(seed.t))
+        init = composePose(tagPose, RtT, v3.scale(m3.mulVec(RtT, seed.t.center), -1))
+        searchRange = 10
+        // A hand-placed seed tag can be several cm off: find the shape by a coarse in-plane search.
+        if (seed.t.status !== 'surveyed' && this.samples.length) init = this.coarseAlign(smooth, init)
+      }
     }
 
     const gravityObs: Observation[] = gravityDown ? [{ kind: 'gravity', down: gravityDown, sigma: this.cfg.gravitySigma, group: 'gravity' }] : []
@@ -373,7 +442,11 @@ export class KeyTracker {
         flags.push(`${name}: the tape is ${b.contrastSeen} than the surface, not ${declaredContrast}. Change the contrast setting.`)
       }
       if (b.sizeCheck === 'off-nominal' || b.sizeCheck === 'off-twin') {
-        flags.push(`${name}: measured size ${((b.measuredSize ?? NaN) * 1000).toFixed(1)} mm does not agree with the ${b.sizeCheck === 'off-twin' ? 'twin' : 'design size'}. Check the key size and the print scale of the tags.`)
+        if (b.measuredSize != null) {
+          flagSizes ??= {}
+          flagSizes[flags.length] = { measured: b.measuredSize, declared: b.sizeCheck === 'off-twin' ? sh?.twinSize : sh?.size }
+        }
+        flags.push(`${name} differs from the ${b.sizeCheck === 'off-twin' ? 'twin' : 'design size'}. Check the key size and the print scale of the tags.`)
       }
     }
 
@@ -397,6 +470,8 @@ export class KeyTracker {
       }
     }
 
+    if (this.scene.floorOnly && rejected.size)
+      return this.fail('The floor map has changed. Check the prints and measure the span again',detected)
     // ---- planar flip ambiguity --------------------------------------------------------------
     let flipRatio = Infinity
     // Gravity settles a flip about a horizontal axis but not one about the vertical: an oblique,
@@ -419,7 +494,11 @@ export class KeyTracker {
 
     // ---- sanity: the key must be in front of the camera and the wall facing it ---------------
     const C = cameraCenter(sol.pose)
-    if (C[2] <= 0.05) return this.fail('The calculated camera position is behind the wall', detected)
+    if (this.scene.floorOnly) {
+      if (!(C[1]+this.scene.floorToCenter>.08) || !Number.isFinite(consistency) ||
+          pointObs.some(o=>o.kind==='point' && !(toCamera(sol!.pose,o.X)[2]>.05)))
+        return this.fail('Look down at the measured floor tags from another position',detected)
+    } else if (C[2] <= 0.05) return this.fail('The calculated camera position is behind the wall', detected)
 
     const edgeFound = edgeReports.reduce((s, r) => s + r.found, 0)
     const edgeSampled = edgeReports.reduce((s, r) => s + r.sampled, 0)
@@ -429,6 +508,15 @@ export class KeyTracker {
     // Hand first: it reads the solver's own covariance (its a posteriori factor undone).
     sol = this.marginalizeHand(sol, edgeObs)
     sol = this.marginalizeWidth(sol, pointObs, edgeObs, gravityObs)
+    if (clockFromGravity && !pointObs.length) {
+      // A good circle fit says nothing about rotation around its normal.
+      // Many precise edge samples must not shrink the IMU's uncertainty.
+      const n = m3.col(sol.pose.R, 2)
+      let variance = 0
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) variance += n[i] * sol.cov[i][j] * n[j]
+      const missing = Math.max(0, this.cfg.gravitySigma ** 2 - variance)
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) sol.cov[i][j] += missing * n[i] * n[j]
+    }
     this.prev = sol
     const tagsOut: TagReport[] = detected.map((d) => {
       const t = known.get(d.id)
@@ -443,15 +531,19 @@ export class KeyTracker {
     })
     const good = consistency < 2 && flipRatio >= 1.5 && (edgeFound >= 0.25 * edgeSampled || !this.samples.length)
     if (good) {
-      this.accumulateSurvey(detected, sol, known)
+      if (!this.scene.floorOnly) this.accumulateSurvey(detected, sol, known)
       for (const d of detected) {
         const acc = this.survey.get(d.id)
         const chk = acc && acc.centers.length >= 10 ? this.sizeCheck(acc) : null
-        if (chk?.off) flags.push(`Tag ${d.id} is ${(chk.measured * 1000).toFixed(1)} mm, not ${(chk.declared * 1000).toFixed(1)} mm. Check the print scale.`)
+        if (chk?.off) {
+          flagSizes ??= {}
+          flagSizes[flags.length] = { measured: chk.measured, declared: chk.declared }
+          flags.push(`Tag ${d.id} is the wrong size. Check the print scale.`)
+        }
       }
       this.lastObs = [...pointObs, ...edgeObs, ...gravityObs]
     } else this.lastObs = []
-    return { ok: true, sol, tags: tagsOut, edges: edgeReports, consistency, flipRatio, usedGravity: !!gravityDown, flags, bands }
+    return { ok: true, sol, tags: tagsOut, edges: edgeReports, consistency, flipRatio, usedGravity: !!gravityDown, flags, flagSizes, bands }
   }
 
   private keyShapes() {
@@ -844,18 +936,43 @@ export class KeyTracker {
     const K = this.K
     const stride = Math.max(1, Math.floor(this.samples.length / 120))
     const pts = this.samples.filter((_, i) => i % stride === 0)
+    // Reacquisition examines over a million sample pairs. Rotate once per
+    // angle, then sample the wall directly without allocating temporary
+    // vectors at each offset. Keep project()'s distortion and pixel rounding.
+    const { R, t } = pose
+    const read = (x: number, y: number) => {
+      const z = R[6] * x + R[7] * y + t[2]
+      if (z <= 1e-6) return NaN
+      const u = (R[0] * x + R[1] * y + t[0]) / z
+      const v = (R[3] * x + R[4] * y + t[1]) / z
+      const r2 = u * u + v * v
+      const d = 1 + K.k1 * r2 + K.k2 * r2 * r2
+      const col = Math.round(K.fx * u * d + K.cx)
+      const row = Math.round(K.fy * v * d + K.cy)
+      if (col < 1 || row < 1 || col >= smooth.width - 1 || row >= smooth.height - 1) return NaN
+      return smooth.data[row * smooth.width + col]
+    }
+    const rotated = new Float64Array(pts.length * 5)
+    let angle = NaN
     const score = (dx: number, dy: number, th: number) => {
-      const c = Math.cos(th), s = Math.sin(th)
+      if (angle !== th) {
+        angle = th
+        const c = Math.cos(th), s = Math.sin(th)
+        let i = 0
+        for (const p of pts) {
+          rotated[i++] = c * p.X[0] - s * p.X[1]
+          rotated[i++] = s * p.X[0] + c * p.X[1]
+          rotated[i++] = (c * p.N[0] - s * p.N[1]) * .003
+          rotated[i++] = (s * p.N[0] + c * p.N[1]) * .003
+          rotated[i++] = p.anyPolarity ? 0 : p.polarity
+        }
+      }
       let sc = 0
-      for (const p of pts) {
-        const X: Vec3 = [c * p.X[0] - s * p.X[1] + dx, s * p.X[0] + c * p.X[1] + dy, 0]
-        const N: Vec3 = [c * p.N[0] - s * p.N[1], s * p.N[0] + c * p.N[1], 0]
-        const a = project(K, pose, v3.add(X, v3.scale(N, 0.003)))
-        const b = project(K, pose, v3.sub(X, v3.scale(N, 0.003)))
-        if (!a || !b) continue
-        const ia = sampleSafe(smooth, a), ib = sampleSafe(smooth, b)
-        if (ia == null || ib == null) continue
-        sc += p.anyPolarity ? Math.abs(ia - ib) : p.polarity * (ia - ib)
+      for (let i = 0; i < rotated.length; i += 5) {
+        const x = rotated[i] + dx, y = rotated[i + 1] + dy
+        const nx = rotated[i + 2], ny = rotated[i + 3], sign = rotated[i + 4]
+        const diff = read(x + nx, y + ny) - read(x - nx, y - ny)
+        if (Number.isFinite(diff)) sc += sign === 0 ? Math.abs(diff) : sign * diff
       }
       return sc
     }
@@ -1020,9 +1137,10 @@ export class KeyTracker {
   }
 
   /** 95% error radius (m) at a key-frame point on a surface, all budget terms included. */
-  errorAt(X: Vec3, n: Vec3, extraSigma = 0) {
+  errorAt(X: Vec3, n: Vec3, extraSigma = 0, view?: KeyResult['view']) {
     if (!this.prev) return null
-    const u = surfaceUncertainty(this.K, this.prev, X, n, this.cfg.focalSigma, this.intrinsicSigmas())
+    const sol = view ? { ...this.prev, pose: view.pose } : this.prev
+    const u = surfaceUncertainty(view?.K ?? this.K, sol, X, n, this.cfg.focalSigma, this.intrinsicSigmas())
     return { ...u, r95: combine95(u.sigmaMajor, this.cfg.keySigma, extraSigma) }
   }
 }
@@ -1031,12 +1149,6 @@ export class KeyTracker {
 function poseDelta(a: Pose, b: Pose) {
   const dw = v3.norm(logSO3(m3.mul(a.R, m3.transpose(b.R))))
   return v3.norm(v3.sub(a.t, b.t)) + dw
-}
-
-function sampleSafe(img: Gray, u: Vec2): number | null {
-  const x = Math.round(u[0]), y = Math.round(u[1])
-  if (x < 1 || y < 1 || x >= img.width - 1 || y >= img.height - 1) return null
-  return img.data[y * img.width + x]
 }
 
 function quadArea(c: Vec2[]) {

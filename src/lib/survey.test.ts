@@ -3,7 +3,7 @@
 // Pass: both join the map with in-plane centre error < 2 mm and angle error < 0.5 deg.
 import { describe, expect, it } from 'vitest'
 import { intrinsicsFromHfov, type Pose } from './camera'
-import { KeyTracker } from './keying'
+import { KeyTracker, keyWarnings } from './keying'
 import { m3, v3, type Vec3 } from './linalg'
 import { profileById } from './profiles'
 import { renderScene, withNoise } from './render'
@@ -93,7 +93,13 @@ describe('tag survey', () => {
       const truth = lookAtDown(eye, [0, 0.05, 0])
       const frame = withNoise(renderScene(world, K, truth, { supersample: 1, noise: 0, seed: i + 1 }), 2.5, 500 + i)
       const res = tracker.process(frame, v3.normalize(m3.mulVec(truth.R, [0, -1, 0])))
-      for (const f of res.flags) if (f.startsWith('Tag 0 is ')) flags.add(f)
+      for (const [index, f] of res.flags.entries()) if (f.startsWith('Tag 0 is ')) {
+        const metric = keyWarnings(res, 'mm')[index]
+        expect(metric).toContain('mm, expected 150 mm.')
+        expect(keyWarnings(res, 'in')[index]).toContain('in, expected 5.906 in.')
+        expect(res.flags[index]).toBe(f)
+        flags.add(metric)
+      }
     }
     const t = tracker.surveyReady().find((x) => x.id === 0)
     console.log(`wrong print: measured ${((t?.measuredSize ?? NaN) * 1000).toFixed(2)} ± ${((t?.measuredSizeSigma ?? NaN) * 1000).toFixed(2)} mm, true ${(seedTrue.size * 1000).toFixed(2)} mm; flag: ${[...flags][0] ?? 'none'}`)

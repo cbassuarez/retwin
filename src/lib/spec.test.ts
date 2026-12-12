@@ -50,10 +50,11 @@ describe('grade hysteresis (lanes)', () => {
     return rs.map((r) => (g = gradeSticky(r, tol, g)))
   }
 
-  it('a radius hovering ±5% on a threshold holds its grade instead of flickering', () => {
+  it('a radius hovering ±5% downgrades once and stays conservative', () => {
     const hover = Array.from({ length: 40 }, (_, i) => tol.green * (1 + 0.05 * Math.sin(i * 1.7)))
     const grades = run(hover)
-    expect(new Set(grades).size).toBe(1)
+    expect(grades[0]).toBe('ok')
+    expect(grades.slice(1).every(g => g === 'warn')).toBe(true)
     const hoverY = Array.from({ length: 40 }, (_, i) => tol.yellow * (1 + 0.05 * Math.cos(i * 2.3)))
     expect(new Set(run(hoverY)).size).toBe(1)
   })
@@ -65,12 +66,12 @@ describe('grade hysteresis (lanes)', () => {
     expect(run([tol.yellow * 1.5, tol.yellow * 0.85]).at(-1)).toBe('warn')
   })
 
-  it('green never shows a radius more than 10% over the green tolerance', () => {
+  it('green never shows a radius over the green tolerance', () => {
     let g: Grade | undefined
     for (let i = 0; i < 2000; i++) {
       const r = tol.green * (0.5 + 1.5 * ((i * 0.618) % 1))
       g = gradeSticky(r, tol, g)
-      if (g === 'ok') expect(r).toBeLessThanOrEqual(tol.green * 1.1 + 1e-12)
+      if (g === 'ok') expect(r).toBeLessThanOrEqual(tol.green + 1e-12)
     }
   })
 })

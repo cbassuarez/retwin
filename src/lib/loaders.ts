@@ -12,13 +12,16 @@ export interface LoadedScan {
 }
 
 export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
-  const byName = new Map(files.map((f) => [f.name.toLowerCase(), f]))
   const urls = new Map<string, string>()
   for (const f of files) urls.set(f.name.toLowerCase(), URL.createObjectURL(f))
   const manager = new THREE.LoadingManager()
   manager.setURLModifier((url) => {
+    if (/^data:/i.test(url)) return url
     const base = decodeURIComponent(url.split(/[\\/]/).pop() ?? url).toLowerCase()
-    return urls.get(base) ?? url
+    const local = urls.get(base)
+    if (local) return local
+    if (url.startsWith('blob:')) return url
+    throw new Error('A scan file is missing. Select all files for this scan together.')
   })
   try {
     const glb = files.find((f) => /\.(glb|gltf)$/i.test(f.name))
@@ -57,7 +60,6 @@ export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
       }
     })
     await Promise.all(textures)
-    void byName
     return { name, object, triangles }
   } finally {
     // Object URLs for textures must stay alive while three.js uses them; revoke the mesh files only.
@@ -66,15 +68,18 @@ export async function loadScanFiles(files: File[]): Promise<LoadedScan> {
 }
 
 /** Triangle centroids, normals, areas and texture luminance, in the object's native frame. */
-export function meshSamples(root: THREE.Object3D, maxTriangles = 400_000): MeshSamples {
+export function meshSamples(root: THREE.Object3D, maxTriangles = 600_000): MeshSamples {
   root.updateMatrixWorld(true)
-  const P: number[] = [], N: number[] = [], L: number[] = [], A: number[] = []
+  let kept = 0, meshes = 0
   let total = 0
   root.traverse((o) => {
     const m = o as THREE.Mesh
+    if (m.isMesh) meshes++
     if (m.isMesh) total += ((m.geometry as THREE.BufferGeometry).index?.count ?? (m.geometry as THREE.BufferGeometry).attributes.position.count) / 3
   })
   const stride = Math.max(1, Math.ceil(total / maxTriangles))
+  const cap = Math.ceil(total/stride)+meshes
+  const P=new Float32Array(cap*3), N=new Float32Array(cap*3), L=new Float32Array(cap), A=new Float32Array(cap)
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
   const ab = new THREE.Vector3(), ac = new THREE.Vector3(), n = new THREE.Vector3()
   root.traverse((o) => {
@@ -95,18 +100,18 @@ export function meshSamples(root: THREE.Object3D, maxTriangles = 400_000): MeshS
       const area = n.length() / 2
       if (area <= 0) continue
       n.normalize()
-      P.push((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3)
-      N.push(n.x, n.y, n.z)
-      A.push(area * stride)
+      P[3*kept]=(a.x+b.x+c.x)/3; P[3*kept+1]=(a.y+b.y+c.y)/3; P[3*kept+2]=(a.z+b.z+c.z)/3
+      N[3*kept]=n.x; N[3*kept+1]=n.y; N[3*kept+2]=n.z
+      A[kept]=area*stride
       let lum = 0.5
       if (sampler && uv) {
         const u = (uv.getX(i0) + uv.getX(i1) + uv.getX(i2)) / 3, v = (uv.getY(i0) + uv.getY(i1) + uv.getY(i2)) / 3
         lum = sampler(u, mat.map!.flipY ? 1 - v : v)
       }
-      L.push(lum)
+      L[kept++]=lum
     }
   })
-  return { P: Float32Array.from(P), N: Float32Array.from(N), L: Float32Array.from(L), A: Float32Array.from(A) }
+  return { P:P.subarray(0,3*kept), N:N.subarray(0,3*kept), L:L.subarray(0,kept), A:A.subarray(0,kept) }
 }
 
 function textureSampler(img: CanvasImageSource & { width: number; height: number }) {
@@ -124,10 +129,16 @@ function textureSampler(img: CanvasImageSource & { width: number; height: number
   }
 }
 
-/** All triangle vertex positions transformed into key coordinates (for sections). */
-export function trianglesInFrame(root: THREE.Object3D, toKey: THREE.Matrix4, stride = 1): Float32Array {
+/** Accept saved row-major frames directly. Omit the frame for the original scan. */
+export function trianglesInFrame(root: THREE.Object3D, frame?: THREE.Matrix4 | number[], stride = 1): Float32Array {
+  const toKey = Array.isArray(frame) ? new THREE.Matrix4().fromArray(frame).transpose() : frame ?? new THREE.Matrix4()
   root.updateMatrixWorld(true)
-  const out: number[] = []
+  let size=0, offset=0
+  root.traverse((o)=>{
+    const m=o as THREE.Mesh
+    if(m.isMesh) size+=Math.ceil((m.geometry.index?.count??m.geometry.attributes.position.count)/(3*stride))*9
+  })
+  const out=new Float32Array(size)
   const v = new THREE.Vector3()
   root.traverse((o) => {
     const m = o as THREE.Mesh
@@ -138,8 +149,31 @@ export function trianglesInFrame(root: THREE.Object3D, toKey: THREE.Matrix4, str
     const count = (idx ? idx.count : pos.count) / 3
     for (let t = 0; t < count; t += stride) for (let k = 0; k < 3; k++) {
       v.fromBufferAttribute(pos, idx ? idx.getX(t * 3 + k) : t * 3 + k).applyMatrix4(M)
-      out.push(v.x, v.y, v.z)
+      out[offset++]=v.x; out[offset++]=v.y; out[offset++]=v.z
     }
   })
-  return Float32Array.from(out)
+  return out
+}
+
+// Read one GLB in memory. Never extract archive paths onto the filesystem.
+export async function unpackScan(files:File[]) {
+  if(files.length!==1 || !/\.zip$/i.test(files[0].name)) return files
+  const {unzip}=await import('fflate')
+  const zip=files[0]
+  const data=new Uint8Array(await zip.arrayBuffer())
+  return new Promise<File[]>((resolve,reject)=>{
+    let count=0
+    unzip(data,{filter(entry){
+      if (!/\.glb$/i.test(entry.name) || entry.name.startsWith('__MACOSX/')) return false
+      count++
+      return count===1 && entry.originalSize<=128e6
+    }},(error,entries)=>{
+      const file=entries && Object.values(entries)[0]
+      if(error || count!==1 || !file || file.byteLength>128e6) {
+        reject(new Error('Choose a ZIP with one GLB under 128 MB, or open the GLB directly.'))
+        return
+      }
+      resolve([new File([file as Uint8Array<ArrayBuffer>],zip.name.replace(/\.zip$/i,'.glb'),{type:'model/gltf-binary'})])
+    })
+  })
 }

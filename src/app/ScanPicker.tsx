@@ -2,6 +2,7 @@
 // unusual feature, heavy clutter), the user taps points on the rim in a 3D view of the scan and a
 // least-squares circle is fitted through them. Same fit as the automatic path (fitCircle3D), so the
 // residual and size check mean the same thing.
+import { wallDatum } from '../lib/footprint'
 import { Checkmark, Close, Undo } from './icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -18,6 +19,7 @@ export function ScanPicker({
   units,
   onClose,
   onPick,
+  onWall,
 }: {
   object: THREE.Object3D
   name: string
@@ -27,6 +29,7 @@ export function ScanPicker({
   viewDir?: Vec3
   units: 'in' | 'mm'
   onClose: () => void
+  onWall?: (left: Vec3, right: Vec3) => void
   onPick: (circle: CircleFit, points: Vec3[]) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -49,7 +52,7 @@ export function ScanPicker({
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#121416')
+    scene.background = new THREE.Color(0xffffff)
     scene.add(new THREE.HemisphereLight(0xffffff, 0x404448, 2.2))
     const scan = object.clone(true)
     scene.add(scan)
@@ -66,10 +69,11 @@ export function ScanPicker({
     cam.position.copy(centre).addScaledVector(dir, size * 0.75)
     const controls = new OrbitControls(cam, canvas)
     controls.target.copy(centre)
+    controls.update()
     controls.enableDamping = false
     const marks = new THREE.Group()
     scene.add(marks)
-    const ring = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x4da3ff, depthTest: false }))
+    const ring = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x0059bd, depthTest: false }))
     ring.renderOrder = 10
     scene.add(ring)
     const render = () => renderer.render(scene, cam)
@@ -104,7 +108,7 @@ export function ScanPicker({
     s.marks.children.forEach((m) => { (m as THREE.Mesh).geometry.dispose(); ((m as THREE.Mesh).material as THREE.Material).dispose() })
     s.marks.clear()
     for (const p of pts) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(s.size * 0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd100, depthTest: false }))
+      const m = new THREE.Mesh(new THREE.SphereGeometry(s.size * 0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xc55a00, depthTest: false }))
       m.renderOrder = 11
       m.position.set(p[0], p[1], p[2])
       s.marks.add(m)
@@ -122,6 +126,8 @@ export function ScanPicker({
         ))
       }
       s.ring.geometry = new THREE.BufferGeometry().setFromPoints(line)
+    } else if (onWall && pts.length === 2) {
+      s.ring.geometry = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p)))
     } else {
       s.ring.geometry = new THREE.BufferGeometry()
     }
@@ -141,7 +147,7 @@ export function ScanPicker({
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, s.cam)
     const hit = ray.intersectObjects(s.scene.children.filter((c) => c !== s.marks && c !== s.ring), true)[0]
-    if (hit) setPts((p) => [...p, [hit.point.x, hit.point.y, hit.point.z]])
+    if (hit && (!onWall || pts.length < 2)) setPts((p) => [...p, [hit.point.x, hit.point.y, hit.point.z]])
   }
 
   useEffect(() => {
@@ -152,6 +158,12 @@ export function ScanPicker({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  let span: number | undefined
+  let problem = ''
+  if (onWall && pts.length === 2) {
+    try { span = wallDatum(pts[0], pts[1], 0, units).span }
+    catch (e) { problem = (e as Error).message }
+  }
   const sizeOff = fit && expectedDiameter ? (fit.radius * 2 - expectedDiameter) / expectedDiameter : null
   const spreadOk = fit ? fit.coverageDeg >= 120 : false
   const ready = !!fit && pts.length >= 4 && spreadOk
@@ -159,7 +171,7 @@ export function ScanPicker({
     <Dialog labelledBy="picker-title" className="modal modal-wide" onClose={onClose}>
       <>
         <div className="modal-head">
-          <h2 id="picker-title" className="text-[15px] font-semibold">Select rim points on {name}</h2>
+          <h2 id="picker-title" className="text-[15px] font-semibold">{onWall ? 'Select a wall on' : 'Select rim points on'} {name}</h2>
           <Button size="sm" variant="ghost" ariaLabel="Close" onClick={onClose}><Close /></Button>
         </div>
         <div className="picker-body">
@@ -167,6 +179,15 @@ export function ScanPicker({
             <canvas ref={canvasRef} className="block h-full w-full" aria-label="Scan view. Drag to turn the view. Scroll to zoom. Tap to add a point." />
           </div>
           <div className="picker-side">
+            {onWall ? <>
+              <p className="hint">Face the wall from inside the scan. Select two points where the wall meets the floor, from left to right. Drag to turn. Pinch or scroll to zoom.</p>
+              <strong>{pts.length === 0 ? 'Select the left point' : pts.length === 1 ? 'Select the right point' : 'Check the span'}</strong>
+              {problem && <div className="callout">{problem}</div>}
+              {span != null && <>
+                <p className="num text-lg">{fmtLen(span, units)} {units}</p>
+                <p className="hint">Compare this distance with a known dimension. The app puts the midpoint directly below the square centre. It keeps the scan scale.</p>
+              </>}
+            </> : <>
             <p className="hint">
               Tap 4 or more points around all of the rim. Put each point on the edge that the tape edge touches. Drag to turn the view.
               Scroll or pinch to zoom. The app fits a circle by least squares, as the automatic search does.
@@ -180,13 +201,15 @@ export function ScanPicker({
             </dl>
             {fit && !spreadOk && <div className="callout">The points are on only one part of the rim. To find the centre accurately, add points on the other side.</div>}
             {sizeOff !== null && Math.abs(sizeOff) > 0.03 && <div className="callout">The fitted size is {(Math.abs(sizeOff) * 100).toFixed(1)}% different from the profile. Make sure that all points are on the same edge.</div>}
+            </>}
             <div className="mt-auto flex flex-wrap gap-1.5">
               <Button size="sm" onClick={() => setPts((p) => p.slice(0, -1))} disabled={!pts.length}><Undo /> Undo</Button>
               <Button size="sm" variant="ghost" onClick={() => setPts([])}>Clear</Button>
               <span className="flex-1" />
+              {onWall ? <Button size="sm" variant="primary" disabled={span == null} onClick={() => onWall(pts[0], pts[1])}>Use wall and cut</Button> :
               <Button size="sm" variant="primary" disabled={!ready} onClick={() => fit && onPick(fit, pts)} title={ready ? undefined : 'Select 4 or more points around the rim'}>
                 <Checkmark /> Align to this circle
-              </Button>
+              </Button>}
             </div>
           </div>
         </div>

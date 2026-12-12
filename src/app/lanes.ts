@@ -3,7 +3,7 @@
 // aligns to) is solid and heat-coloured by its 95% error; the far edge is dashed and neutral,
 // because where it lands depends on the roll's real width, not on the key.
 import { project, type Intrinsics } from '../lib/camera'
-import { gradeSticky, heat, resample, type Grade } from '../lib/layout'
+import { gradeSticky, heat, pointAlong, resample, type Grade } from '../lib/layout'
 import { v3, type Vec2, type Vec3 } from '../lib/linalg'
 import { combine95, surfaceUncertainty, type IntrinsicSigmas, type Solution } from '../lib/pose'
 import type { Tolerance } from '../lib/profiles'
@@ -49,8 +49,11 @@ export interface TapeLaneOptions {
    * overlay by more than the error model covers. Draw the lane neutral and ungraded until still.
    */
   moving?: boolean
+  /** An ungraded frame can still support a diagnostic reading while stationary. */
+  preview?: boolean
   /** Draw the label plate. Default true. */
   label?: boolean
+  checkable?: boolean
   /** Hysteresis memory across frames (keep one per stage). */
   memo?: LaneMemo
 }
@@ -74,7 +77,7 @@ function resamplePair(a: Vec3[], b: Vec3[], spacing: number): [Vec3[], Vec3[]] {
 }
 
 function inImage(u: Vec2 | null, K: Intrinsics, m = 0): u is Vec2 {
-  return !!u && u[0] >= -m && u[1] >= -m && u[0] <= K.width + m && u[1] <= K.height + m
+  return !!u && u[0] >= -0.5 - m && u[1] >= -0.5 - m && u[0] < K.width - 0.5 + m && u[1] < K.height - 0.5 + m
 }
 
 /**
@@ -99,17 +102,16 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   const r95: number[] = []
   for (const X of pts) {
     const u = surfaceUncertainty(K, sol, X, n, opts.focalSigma, opts.intrinsics)
-    r95.push(combine95(u.sigmaMajor * opts.trust, opts.keySigma))
+    r95.push(combine95(u.sigmaMajor, opts.keySigma) * opts.trust)
     pix.push(u.pixel)
   }
   const prevGrades = opts.memo?.get(line.id)
   const grades = r95.map((r, i) => gradeSticky(r, tol, prevGrades && prevGrades.length === r95.length ? prevGrades[i] : undefined))
-  const moving = !!opts.moving
+  const moving = !!opts.moving || !!opts.preview
   // Grades carry over a movement unchanged: they describe the still pose.
   if (!moving) opts.memo?.set(line.id, grades)
   const vis = r95.filter((_, i) => inImage(pix[i], K))
-  const sorted = [...vis].sort((a, b) => a - b)
-  const stat: LineStat = { max: vis.length ? sorted[sorted.length - 1] : NaN, mid: vis.length ? sorted[Math.floor(sorted.length / 2)] : NaN, visible: vis.length > 0 }
+  const stat: LineStat = { max: moving || !vis.length ? NaN : vis.reduce((a, b) => Math.max(a, b)), visible: vis.length > 0 }
   if (!stat.visible) return stat
 
   ctx.save()
@@ -135,7 +137,7 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
       any = true
     }
     if (any) {
-      ctx.fillStyle = rgba(opts.stock.color, a)
+      ctx.fillStyle = moving ? 'rgba(180,192,204,.26)' : rgba(opts.stock.color, a)
       ctx.fill('nonzero')
     }
   }
@@ -207,11 +209,31 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
   }
 
   // 6. Label plate on the far side of the guide from the band.
-  const mi = Math.floor(pts.length / 2)
-  const mid = pix[mi]
-  if (opts.label !== false && inImage(mid, K)) {
-    // band[0] is the reference edge and band[1] the far edge: the plate goes the other way.
-    const j = Math.round((mi / Math.max(1, pts.length - 1)) * (bandB.length - 1))
+  // Choose the station nearest the centre of the frame. The cross, label
+  // and saved check all refer to this exact surface point, even on a bend.
+  const target = [0.5, 0.3, 0.7, 0.1, 0.9].flatMap((fraction) => {
+    const X = pointAlong(guide, fraction)
+    const pixel = project(K, pose, X)
+    return inImage(pixel, K) ? [{ X, fraction, pixel, dist: Math.hypot(pixel[0] - (K.width - 1) / 2, pixel[1] - (K.height - 1) / 2) }] : []
+  }).sort((a, b) => a.dist - b.dist)[0]
+  if (opts.label !== false && target) {
+    const { X, pixel: mid, fraction } = target
+    const u = surfaceUncertainty(K, sol, X, n, opts.focalSigma, opts.intrinsics)
+    const predicted = combine95(u.sigmaMajor, opts.keySigma)
+    const displayed = predicted * opts.trust
+    if (opts.checkable && !opts.moving && predicted > 0 && Number.isFinite(displayed)) {
+      stat.mark = { X, predicted, displayed, fraction, pixel: mid }
+      stat.max = Math.max(stat.max, displayed)
+      ctx.beginPath()
+      ctx.arc(mid[0], mid[1], 5 * css, 0, 2 * Math.PI)
+      ctx.strokeStyle = '#101214'
+      ctx.lineWidth = 4 * css
+      ctx.stroke()
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = 2 * css
+      ctx.stroke()
+    }
+    const j = Math.round(fraction * (bandB.length - 1))
     const into = pb[j]
     let dir: Vec2 = [0, -1]
     if (geo.refEdge && into) {
@@ -222,19 +244,19 @@ export function drawTapeLane(ctx: CanvasRenderingContext2D, K: Intrinsics, sol: 
       moving
         ? [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },
-            { text: '  hold the phone still', font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
+            { text: opts.moving ? '  hold the phone still' : '  preview only', font: `400 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
           ]
         : [
             { text: line.label, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_1 },
-            { text: '  ±', font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
-            { text: fmtLen(r95[mi], opts.units), font: `500 ${11.5 * css}px ${MONO}`, color: TEXT_1 },
+            { text: `  ${Math.round(fraction * 100)}%  ±`, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
+            { text: fmtLen(displayed, opts.units), font: `500 ${11.5 * css}px ${MONO}`, color: TEXT_1 },
             { text: ` ${opts.units}`, font: `500 ${11.5 * css}px ${SANS}`, color: TEXT_2 },
           ],
       [
         { text: `${capitalise(opts.side === 'center' ? 'tape centred on the line' : `tape ${laneSideWords(opts.side)}`)} · `, font: `400 ${10.5 * css}px ${SANS}`, color: TEXT_2 },
         ...numberRuns(opts.stock.label, 10.5 * css, TEXT_2),
       ],
-    ], moving ? FAR_EDGE : heat(r95[mi], tol))
+    ], moving ? FAR_EDGE : heat(displayed, tol))
   }
   ctx.restore()
 
@@ -265,7 +287,7 @@ function drawPlate(ctx: CanvasRenderingContext2D, anchor: Vec2, dir: Vec2, css: 
   const gap = 12 * css
   const cx = anchor[0] + dir[0] * (gap + Math.abs(dir[0]) * (w / 2) + Math.abs(dir[1]) * (h / 2) * 0.6)
   const cy = anchor[1] + dir[1] * (gap + Math.abs(dir[1]) * (h / 2) + Math.abs(dir[0]) * (w / 2) * 0.15)
-  const x0 = cx - w / 2, y0 = cy - h / 2
+  const x0 = Math.min(ctx.canvas.width / ctx.getTransform().a - w, Math.max(0, cx - w / 2)), y0 = cy - h / 2
   ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.9)
   ctx.fillStyle = PLATE_FILL
   ctx.strokeStyle = PLATE_LINE

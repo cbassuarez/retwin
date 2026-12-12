@@ -5,7 +5,19 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f3f4f5",
-  "theme_color": "#121416",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "launch_handler": { "client_mode": "navigate-new" },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": { "application/vnd.retwin+json": [".retwin", ".retwin.json"] },
+      "launch_type": "single-client"
+    }
+  ],
+  "background_color": "#ffffff",
+  "theme_color": "#0059bd",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
 }

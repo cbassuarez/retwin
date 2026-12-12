@@ -4,7 +4,8 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import type { Intrinsics, Pose } from '../lib/camera'
-import { glProjection, glView } from '../lib/glcam'
+import { fieldViewport } from '../lib/fieldDisplay'
+import { glProjection, glView, attachRadialProjection } from '../lib/glcam'
 
 export interface OverlayMesh {
   id: string
@@ -15,9 +16,9 @@ export interface OverlayMesh {
   color: string
 }
 
-export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshes: OverlayMesh[]; pose: Pose; K: Intrinsics; opacity?: number }) {
+export default function TwinOverlay({ meshes, pose, K, aspect, opacity = 0.45 }: { meshes: OverlayMesh[]; pose: Pose; K: Intrinsics; aspect?: number; opacity?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const st = useRef<{ r: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.Camera; light: THREE.DirectionalLight } | null>(null)
+  const st = useRef<{ r: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.Camera; light: THREE.DirectionalLight; radial: THREE.Uniform<THREE.Vector2> } | null>(null)
 
   useEffect(() => {
     const canvas = ref.current!
@@ -30,7 +31,7 @@ export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshe
     scene.add(light, light.target)
     const cam = new THREE.Camera()
     cam.matrixAutoUpdate = false
-    st.current = { r, scene, cam, light }
+    st.current = { r, scene, cam, light, radial: new THREE.Uniform(new THREE.Vector2()) }
     return () => { r.dispose(); st.current = null }
   }, [])
 
@@ -39,6 +40,7 @@ export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshe
     if (!s) return
     const group = new THREE.Group()
     const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
+    attachRadialProjection(depthOnly, s.radial)
     for (const m of meshes) {
       // Pass 1 writes depth only; pass 2 draws colour where its depth is the nearest (LessEqual).
       const depth = m.object.clone(true)
@@ -61,6 +63,7 @@ export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshe
           if (!mesh.geometry.getAttribute('normal')) mesh.geometry.computeVertexNormals()
           mesh.material = new THREE.MeshLambertMaterial({ color: m.color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })
         }
+        attachRadialProjection(mesh.material, s.radial)
       })
       // Scan to key coordinates.
       const placed = new THREE.Group()
@@ -77,20 +80,35 @@ export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshe
     }
   }, [meshes, opacity])
 
+  const { width, height } = K
   useEffect(() => {
     const s = st.current, canvas = ref.current
     if (!s || !canvas) return
     const parent = canvas.parentElement!
-    const rect = parent.getBoundingClientRect()
-    const sc = Math.min(rect.width / K.width, rect.height / K.height)
-    const w = K.width * sc, h = K.height * sc
-    canvas.style.width = `${w}px`
-    canvas.style.height = `${h}px`
-    canvas.style.left = `${(rect.width - w) / 2}px`
-    canvas.style.top = `${(rect.height - h) / 2}px`
-    s.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
-    s.r.setSize(w, h, false)
+    const size = () => {
+      const rect = parent.getBoundingClientRect()
+      const { width: w, height: h, left, top } = fieldViewport({ width, height }, rect, aspect)
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
+      canvas.style.left = `${left}px`
+      canvas.style.top = `${top}px`
+      // Supply integer backing dimensions so the GL viewport and the
+      // drawing buffer round to exactly the same number of device pixels.
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      s.r.setSize(Math.round(w * dpr), Math.round(h * dpr), false)
+    }
+    size()
+    // A photo has no incoming frames to trigger a redraw after a resize.
+    const observer = new ResizeObserver(() => { size(); s.r.render(s.scene, s.cam) })
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [width, height, aspect])
+
+  useEffect(() => {
+    const s = st.current
+    if (!s) return
     // OpenCV camera -> OpenGL camera (glcam.test.ts: same pixels as the solver's project()).
+    s.radial.value.set(K.k1, K.k2)
     const P = glProjection(K)
     const V = glView(pose)
     const R = pose.R, t = pose.t
@@ -104,7 +122,7 @@ export default function TwinOverlay({ meshes, pose, K, opacity = 0.45 }: { meshe
     s.light.target.position.set(c.x + R[6], c.y + R[7], c.z + R[8])
     s.light.target.updateMatrixWorld()
     s.r.render(s.scene, s.cam)
-  }, [pose, K, meshes, opacity])
+  }, [pose, K, aspect, meshes, opacity])
 
   return <canvas ref={ref} className="pointer-events-none absolute" />
 }

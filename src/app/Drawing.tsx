@@ -1,0 +1,40 @@
+import { floorScene } from '../lib/floorMap'
+import { lazy, Suspense, useState } from 'react'
+import type { SessionThing } from '../lib/session'
+import type { LiveScan } from './ctx'
+import { stockById } from '../lib/tape'
+import { PlanView } from './PlanView'
+
+const ScanPreview = lazy(() => import('./ScanPreview').then(m => ({ default: m.ScanPreview })))
+
+export function Drawing({ session, scan, compact, focus, onFocus, excluded, station }: {
+  session: SessionThing; scan?: LiveScan; compact?: boolean; focus: number; onFocus: (i: number, fraction?: number) => void
+  excluded?: number[]; station?: number
+}) {
+  const [orbit, setOrbit] = useState(!!compact)
+  const f = session.features
+  const site = f.site.properties
+  const stock = stockById(site.tapeStockId, site.customStock)
+  const meta = f.twin.properties.scans.find(m => m.id === scan?.meta.id && m.toKey)
+  const three = orbit && scan && meta
+  const props = { lines: f.layout.properties.lines, stock, tapeWidth: site.measuredTapeWidth ?? site.tapeWidth, focus, onFocus, compact, excluded }
+  const scene = floorScene(session) ?? { ...f.key.properties.scene, tags: f.tagMap.properties.tags }
+  return <section className="drawing" aria-label="Layout preview">
+    <div className="drawing-bar">
+      <div className="drawing-modes">
+        <button aria-pressed={!three} onClick={() => setOrbit(false)}>
+          <svg viewBox="0 0 18 18" aria-hidden><path d="M2 2h14v14H2zM8 2v7H2m10 7v-5h4"/></svg>Floor plan
+        </button>
+        {scan && meta && <button data-preload="preview" aria-pressed={!!three} onClick={() => setOrbit(true)}>
+          <svg viewBox="0 0 18 18" aria-hidden><path d="m9 1 7 4v8l-7 4-7-4V5ZM2 5l7 4 7-4M9 9v8"/></svg>3D scan
+        </button>}
+      </div>
+      <span>{three ? 'Floors aligned' : 'Top view'}</span>
+    </div>
+    <div className="drawing-surface">
+      {three ? <Suspense fallback={<span className="drawing-wait">Loading 3D scan…</span>}>
+        <ScanPreview {...props} units={session.attributes.units} station={station} scan={{ ...scan, meta }} floorY={-site.floorToCenter} onPlan={() => setOrbit(false)} />
+      </Suspense> : <PlanView {...props} scene={scene} units={session.attributes.units} station={station} />}
+    </div>
+  </section>
+}

@@ -1,8 +1,14 @@
+import type { NativePlacement } from './nativePlacement'
+import { regionalUnits } from './units'
+import type { FloorMap } from './floorMap'
 // Sessions are stored as Eclipse Ditto-shaped Things (thingId, policyId, attributes, features),
 // so a session can later be synced to a Ditto server unchanged. Mesh files and photos are
 // never part of the Thing: they stay in this browser's IndexedDB, referenced by blob id.
 import type { Intrinsics } from './camera'
+import type { PrincipalOffset } from './fieldDisplay'
+import { planId, planRevision, validHandoff, type Handoff } from './lineage'
 import type { Mat3, Vec3 } from './linalg'
+import { planSafetyIssue } from './planSafety'
 import { profileById, type Tolerance } from './profiles'
 import type { KeyScene, TagPlacement } from './scene'
 import type { LaneSide, TapeStock } from './tape'
@@ -17,10 +23,18 @@ export interface ScanMeta {
   triangles: number
   /** Native-frame -> key-frame transform (row-major 4x4), once keyed. */
   toKey?: number[]
+  /** Two selected points on a level floor seam, ordered from left to right. */
+  wallFit?: { start: Vec3; end: Vec3; span: number }
+  /** Section above the scan floor, and an optional plumb measurement of the original rim centre. Metres. */
+  section?: { cut: number; sourceHeight?: number }
   keyFit?: {
     feature: string; center: Vec3; normal: Vec3; radius?: number; rmsM: number; coverageDeg: number; points: number
     /** The scan's own floor in key coordinates (m below the key centre is negative); null if none found. */
     floorY?: number | null
+    /** Vertical spread (p90 minus p10) of nearby horizontal surfaces. */
+    floorSpread?: number
+    /** A user-specified dimension on the fitted face. All lengths are metres. */
+    calibration?: { rawDiameter: number; diameter: number; scale: number }
     /** How one-sided the scan is about the key plane: 0 = even (side unknown), 1 = all one side. */
     sideBalance?: number
   }
@@ -35,8 +49,18 @@ export interface TapeCheck {
   plane: 'wall' | 'floor'
   /** Predicted 95% radius at check time (m). */
   predicted: number
+  /** Frozen values at observation. Legacy files only stored the unscaled prediction. */
+  displayed?: number
+  greenLimit?: number
+  lineId?: string
+  /** Scene and guide as observed. Absent on legacy checks. */
+  basis?: string
+  /** Keep the calibration at capture even if a later walk updates it. */
+  calibration?: SessionThing['features']['camera']['properties']
   /** Tape-measured deviation from the drawn line (m). */
   measured: number
+  /** Explicit attestation that this mark was independent of the fit. */
+  independent?: boolean
   at: string
 }
 
@@ -45,6 +69,7 @@ export interface LayoutLine {
   label: string
   plane: 'wall' | 'floor'
   pts: Vec3[]
+  scanId?: string
   source: 'twin-section' | 'manual' | 'profile'
   /**
    * How the tape goes down on this line: the lane's side of the line (the line is the tape edge
@@ -65,6 +90,7 @@ export interface SessionThing {
     updatedAt: string
     units: 'in' | 'mm'
     notes: string
+    handoff?: Handoff
     /** Last time this session was exported to a file (backup when storage is not persistent). */
     exportedAt?: string
   }
@@ -79,12 +105,14 @@ export interface SessionThing {
          * Measured in the processing image at one screen orientation (`angle`, degrees); the offset
          * turns with the phone, so it is used only at that orientation.
          */
-        principal?: { dx: number; dy: number; sigma: number; angle: number; calibrated: boolean }
+        principal?: PrincipalOffset & { sigma: number; angle: number; calibrated: boolean }
       }
     }
     site: {
       properties: {
         tapeWidth: number
+        floorMap?: FloorMap
+        nativePlacement?: NativePlacement
         diameters: { deg0?: number; deg45?: number; deg90?: number }
         floorToCenter: number
         roomSide: 'cave' | 'gallery' | 'n/a'
@@ -97,7 +125,7 @@ export interface SessionThing {
       }
     }
     twin: { properties: { scans: ScanMeta[]; datumToKey?: Mat3; overlay?: TwinOverlaySetting } }
-    checks: { properties: { entries: TapeCheck[]; trust: number } }
+    checks: { properties: { entries: TapeCheck[]; trust: number; cycle?: string } }
     layout: { properties: { lines: LayoutLine[] } }
   }
 }
@@ -116,7 +144,7 @@ export function newSession(profileId: string, name?: string): SessionThing {
     thingId: `${DITTO_NAMESPACE}:${id}`,
     policyId: `${DITTO_NAMESPACE}:${id}`,
     definition: 'retwin:session:1.0.0',
-    attributes: { name: name ?? p.name, profileId: p.id, createdAt: now, updatedAt: now, units: 'in', notes: '' },
+    attributes: { name: name ?? p.name, profileId: p.id, createdAt: now, updatedAt: now, units: regionalUnits(), notes: '' },
     features: {
       key: { properties: { scene: structuredClone(p.scene), tolerance: { ...p.tolerance } } },
       tagMap: { properties: { tags: structuredClone(p.scene.tags) } },
@@ -136,7 +164,68 @@ export function newSession(profileId: string, name?: string): SessionThing {
   }
 }
 
-/** Learned trust factor: how much to inflate predicted error so shop checks fall inside it. */
+/** Seed tags sit 50 mm beyond the outer edge. A print or size change
+ * invalidates the old survey. Field copies take these updated seeds too. */
+export function resetStartTags(s: SessionThing, size?: number) {
+  const scene = s.features.key.properties.scene
+  const sh = scene.shapes[0]
+  const extra = sh.style === 'exact' || sh.edge === 'outer' ? 0 : sh.tapeWidth * (sh.edge === 'center' ? 0.5 : 1)
+  for (const tag of scene.tags) {
+    if (size) tag.size = size
+    const offset = sh.size / 2 + extra + 0.05 + tag.size / 2
+    if (tag.id === 0) tag.center = [0, offset, 0]
+    if (tag.id === 1) tag.center = [offset, 0, 0]
+  }
+  s.features.tagMap.properties = { tags: structuredClone(scene.tags) }
+}
+
+/** Move every floor feature together. Keep historical observations at their original positions. */
+export function setFloor(s: SessionThing, height: number) {
+  if (!Number.isFinite(height) || height <= 0) return
+  const f = s.features
+  const old = -f.site.properties.floorToCenter
+  f.site.properties.floorToCenter = f.key.properties.scene.floorToCenter = height
+  for (const scan of f.twin.properties.scans) {
+    if (scan.wallFit && scan.toKey) scan.toKey[7] += -height - old
+  }
+  // Floor tag X/Z come from intersecting camera rays with this plane. Moving
+  // just Y would keep a biased survey, even after a reset to the seed map.
+  if (old !== -height) {
+    for (const map of [f.key.properties.scene, f.tagMap.properties]) {
+      map.tags = map.tags.filter((t) => t.plane !== 'floor' || t.status !== 'surveyed')
+      for (const t of map.tags) if (t.plane === 'floor') t.center[1] = -height
+    }
+    if (!f.tagMap.properties.tags.some((t) => t.status === 'surveyed')) delete f.tagMap.properties.surveyedAt
+  }
+  for (const l of f.layout.properties.lines) {
+    if (l.plane === 'floor') {
+      for (const p of l.pts) p[1] = -height
+      if (l.lane?.towards) l.lane.towards[1] = -height
+    } else if (l.source === 'profile' && l.id === 'plumb') {
+      for (const p of l.pts) if (p[1] === old) p[1] = -height
+    }
+  }
+}
+
+/** A handoff is a new job on a different camera. Preserve geometry, including tape side.
+ * Strip local blob references, field observations and the old room's measured tag positions. */
+export function fieldCopy(s: SessionThing) {
+  const copy = structuredClone(s)
+  const fresh = newSession(s.attributes.profileId)
+  copy.thingId = copy.policyId = fresh.thingId
+  copy.attributes.handoff = { kind: 'field', planId: planId(s), revision: planRevision(s) }
+  copy.attributes.createdAt = copy.attributes.updatedAt = fresh.attributes.createdAt
+  delete copy.attributes.exportedAt
+  const f = copy.features
+  delete f.site.properties.floorMap
+  delete f.site.properties.nativePlacement
+  f.camera = fresh.features.camera
+  f.checks = fresh.features.checks
+  f.tagMap = { properties: { tags: structuredClone(f.key.properties.scene.tags) } }
+  for (const scan of f.twin.properties.scans) scan.blobs = []
+  return copy
+}
+
 /** The export file: the Thing only. Meshes and photos stay in this browser, referenced by blob id. */
 /** The 3D twin overlay on the work view. Absent in older sessions: see twinOverlay(). */
 export interface TwinOverlaySetting {
@@ -161,7 +250,9 @@ export function parseSession(text: string): SessionThing {
   } catch {
     throw new Error('This file is not a retwin session (not JSON).')
   }
-  if (t?.definition !== 'retwin:session:1.0.0' || !t.thingId || !t.features?.key) throw new Error('This file is not a retwin session.')
+  const problem = planSafetyIssue(t)
+  if (problem) throw new Error('This file is not a retwin session that can be opened safely. ' + problem)
+  if (!validHandoff(t)) throw new Error('This plan or report has changed. Export a new copy from the original device.')
   return t
 }
 
@@ -179,9 +270,25 @@ export async function attachImported(t: SessionThing, hasBlob: (id: string) => P
   return copy
 }
 
+/** Independent marks must be at least 100 mm apart, even across two intersecting guides.
+ * Anchor each location at its first mark so repeated captures cannot move it. */
+export const CHECK_SPACING = 0.1
+export function checkLocations(entries: TapeCheck[]) {
+  const groups: TapeCheck[][] = []
+  for (const e of entries) {
+    const group = groups.find(([p]) => Math.hypot(p.X[0] - e.X[0], p.X[1] - e.X[1], p.X[2] - e.X[2]) < CHECK_SPACING - 1e-9)
+    if (group) group.push(e)
+    else groups.push([e])
+  }
+  return groups
+}
+
 export function trustFromChecks(entries: TapeCheck[]): number {
-  if (entries.length < 3) return 1
-  const ratios = entries.map((e) => e.measured / Math.max(e.predicted, 1e-4)).sort((a, b) => a - b)
+  const groups = checkLocations(entries)
+  if (groups.length < 3) return 1
+  const ratios = groups.map((group) =>
+    group.reduce((max, e) => Math.max(max, e.measured / Math.max(e.predicted, 1e-4)), 0)
+  ).sort((a, b) => a - b)
   const q95 = ratios[Math.min(ratios.length - 1, Math.floor(ratios.length * 0.95))]
   return Math.max(1, Math.min(10, q95))
 }
@@ -212,9 +319,156 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
   return new Promise((resolve, reject) => {
     const t = db.transaction(store, mode)
     const req = fn(t.objectStore(store))
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+    t.oncomplete = () => { db.close(); resolve(req.result) }
+    t.onabort = () => { db.close(); reject(t.error ?? req.error) }
   })
+}
+
+// Commit the files and their session together. A quota failure leaves neither.
+export async function saveLayout(thing:SessionThing, files:File[]) {
+  const blobs = thing.features.twin.properties.scans[0]?.blobs ?? []
+  if (blobs.length !== files.length) throw new Error('Scan files are incomplete.')
+  await writeSession(thing.thingId, null, thing, files.map((file,i)=>({ id:blobs[i].id, file })))
+}
+
+export type ScanWrite = {id:string;file:File}
+
+// One transaction checks freshness, saves or deletes, and releases only
+// unreferenced scan files. Transactions over the same stores serialize across
+// tabs. An older tab cannot overwrite a field reading or resurrect a deletion.
+const conflict = 'This job changed or was removed in another window. Export your local changes separately, then reload the latest job.'
+async function writeSession(id: string, expected: string | null, next?: SessionThing, files: ScanWrite[] = []) {
+  const db = await open()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = db.transaction(['things', 'blobs'], 'readwrite')
+      const things = t.objectStore('things')
+      let failure: unknown
+      const abort = (error: unknown) => { failure = error; t.abort() }
+      t.oncomplete = () => resolve()
+      t.onabort = () => reject(failure ?? t.error ?? Error('Local storage stopped the write.'))
+      const request = things.get(id)
+      request.onsuccess = () => {
+        try {
+          const old: SessionThing | undefined = request.result
+          if (expected === null ? old !== undefined : !old || old.attributes.updatedAt !== expected) {
+            abort(Error(conflict))
+            return
+          }
+          if (next) {
+            if (old?.attributes.handoff?.kind === 'report') {
+              abort(Error('A field report is read only.'))
+              return
+            }
+            const blobs = t.objectStore('blobs')
+            const refs = next.features.twin.properties.scans.flatMap(scan => scan.blobs)
+            const attached = new Map(files.map(({id,file}) => [id,file]))
+            const mismatch = Error('Scan file and layout disagree. Choose the scan again.')
+            if (attached.size !== files.length || new Set(refs.map(b => b.id)).size !== refs.length) {
+              abort(mismatch)
+              return
+            }
+            for (const meta of refs) {
+              const matches = (file?: File) => file && meta.size === file.size && meta.name === file.name
+              const file = attached.get(meta.id)
+              if (file) {
+                if (!matches(file)) { abort(mismatch); return }
+                blobs.add(file, meta.id)
+                attached.delete(meta.id)
+              } else {
+                // A shared file may have disappeared since the import preview.
+                // Check its metadata in the same transaction as the new reference.
+                const found = blobs.get(meta.id)
+                found.onsuccess = () => { if (!matches(found.result)) abort(mismatch) }
+              }
+            }
+            if (attached.size) { abort(mismatch); return }
+            // Distinguish two writes committed within the same millisecond.
+            const now = Date.now()
+            next.attributes.updatedAt = new Date(Math.max(now, expected ? Date.parse(expected) + 1 : now)).toISOString()
+            things.put(next)
+          } else things.delete(id)
+          const removed = new Set(old?.features.twin.properties.scans.flatMap(m => m.blobs.map(b => b.id)))
+          for (const m of next?.features.twin.properties.scans ?? []) for (const b of m.blobs) removed.delete(b.id)
+          if (!removed.size) return
+          const rest = things.openCursor()
+          rest.onsuccess = () => {
+            const cursor = rest.result
+            if (cursor) {
+              for (const m of (cursor.value as SessionThing).features.twin.properties.scans)
+                for (const b of m.blobs) removed.delete(b.id)
+              if (removed.size) cursor.continue()
+              return
+            }
+            for (const blob of removed) t.objectStore('blobs').delete(blob)
+          }
+        } catch (error) { abort(error) }
+      }
+    })
+    // Only announce committed changes. Listeners reread the database so
+    // delivery order and a tab's own announcements cannot replace evidence.
+    try {
+      const channel = new BroadcastChannel('retwin-session')
+      channel.postMessage(id)
+      channel.close()
+    } catch { /* Focus and foreground changes still check the saved version. */ }
+  } finally { db.close() }
+}
+
+/** Serial per-open writer. Refreshing the Home list must never advance this
+ * window's expected version to another window's newer copy. */
+export class SessionWriter {
+  private tail = Promise.resolve()
+  private expected: string
+  private readonly id: string
+  constructor(session: SessionThing) {
+    this.id = session.thingId
+    this.expected = session.attributes.updatedAt
+  }
+  watch(onConflict: (message: string) => void) {
+    let active = true
+    const check = () => {
+      if (!active || document.hidden) return
+      // Queue behind our own writes, then compare to the version for this
+      // exact open job. Never use a refreshed Home list as the baseline.
+      const verify = this.tail.then(async () => {
+        if (!active) return
+        const saved = await tx<SessionThing | undefined>('things', 'readonly', s => s.get(this.id))
+        if (active && saved?.attributes.updatedAt !== this.expected) onConflict(conflict)
+      })
+      this.tail = verify.catch(e => { if (active) onConflict(storageErrorMessage(e)) })
+    }
+    let channel: BroadcastChannel | undefined
+    try {
+      channel = new BroadcastChannel('retwin-session')
+      channel.onmessage = e => { if (e.data === this.id) check() }
+    } catch { /* Some privacy modes disable cross-tab notifications. */ }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
+    check()
+    return () => {
+      active = false
+      channel?.close()
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
+    }
+  }
+  save(snapshot: SessionThing, files: ScanWrite[] = []) {
+    if (snapshot.thingId !== this.id) return Promise.reject(Error(conflict))
+    const next = structuredClone(snapshot)
+    const attachments = files.map(({id,file})=>({id,file}))
+    const saved = this.tail.then(async () => {
+      await writeSession(this.id, this.expected, next, attachments)
+      this.expected = next.attributes.updatedAt
+      snapshot.attributes.updatedAt = this.expected
+    })
+    // A temporary error (for example a full disk) may be retried. The failed
+    // write never advances the expected version.
+    this.tail = saved.catch(() => {})
+    return saved
+  }
 }
 
 export const store = {
@@ -222,21 +476,15 @@ export const store = {
     const all = await tx<SessionThing[]>('things', 'readonly', (s) => s.getAll() as IDBRequest<SessionThing[]>)
     return all.sort((a, b) => b.attributes.updatedAt.localeCompare(a.attributes.updatedAt))
   },
-  async saveSession(thing: SessionThing) {
-    thing.attributes.updatedAt = new Date().toISOString()
-    await tx('things', 'readwrite', (s) => s.put(structuredClone(thing)))
+  async saveSession(thing: SessionThing, previous?: SessionThing) {
+    if (previous && previous.thingId !== thing.thingId) throw Error(conflict)
+    await writeSession(thing.thingId, previous?.attributes.updatedAt ?? null, thing)
   },
-  async deleteSession(thingId: string) {
-    await tx('things', 'readwrite', (s) => s.delete(thingId))
-  },
-  async putBlob(id: string, blob: Blob) {
-    await tx('blobs', 'readwrite', (s) => s.put(blob, id))
+  async deleteSession(thing: SessionThing) {
+    await writeSession(thing.thingId, thing.attributes.updatedAt)
   },
   async getBlob(id: string): Promise<Blob | undefined> {
     return tx<Blob | undefined>('blobs', 'readonly', (s) => s.get(id) as IDBRequest<Blob | undefined>)
-  },
-  async deleteBlob(id: string) {
-    await tx('blobs', 'readwrite', (s) => s.delete(id))
   },
   async getMeta<T>(key: string): Promise<T | undefined> {
     return tx<T | undefined>('meta', 'readonly', (s) => s.get(key) as IDBRequest<T | undefined>)
@@ -282,4 +530,21 @@ export async function requestPersistence() {
   } catch {
     return false
   }
+}
+
+export function setStock(d: SessionThing, st: TapeStock) {
+  const sp = d.features.site.properties
+  sp.tapeStockId = st.id
+  if (st.family === 'Measured') { sp.customStock = st; sp.measuredTapeWidth = st.width } else sp.measuredTapeWidth = undefined
+  sp.tapeWidth = st.width
+  const previousWidth = d.features.key.properties.scene.shapes[0]?.tapeWidth
+  for (const sh of d.features.key.properties.scene.shapes) {
+    sh.color = [...st.color]
+    if (sh.style === 'exact') continue
+    sh.tapeWidth = st.width
+    sh.tapeWidthSigma = st.widthSigma
+    sh.edgeRag = st.edgeRag
+    sh.stockId = st.id
+  }
+  if (previousWidth !== d.features.key.properties.scene.shapes[0]?.tapeWidth) resetStartTags(d)
 }

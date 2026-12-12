@@ -1,21 +1,24 @@
 // Configuration lives in a stepped flow, not a persistent inspector. The stage (the live view) is
 // the app; the flow opens on demand as a modal dialog over it, one step per page with Back and
 // Next. The view stays live and visible behind the dialog, and the dialog closes when the work is done.
+import * as m from 'framer-motion/m'
 import { ChevronLeft, ChevronRight, Close } from './icons'
+import { WorkflowIcon } from './WorkflowIcons'
+import { useRailMotion, useStepMotion } from './motion'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button, Dialog, Lamp, type LampState } from './ui'
 
 export type StepId = 'key' | 'twin' | 'lines' | 'check' | 'save'
 
 export const STEPS: { id: StepId; label: string; title: string; blurb: string }[] = [
-  { id: 'key', label: 'Key', title: 'Key setup', blurb: 'Set the key shape, the tape and the key position.' },
-  { id: 'twin', label: 'Twin', title: 'Align the twin', blurb: 'Load the scan. Then choose the feature in the scan that is the same as the key.' },
+  { id: 'key', label: 'Advanced', title: 'Advanced settings', blurb: 'Adjust the alignment shape, tape, camera and tag measurements.' },
+  { id: 'twin', label: 'Twin', title: 'Align the twin', blurb: 'Load the scan in metres. Select the wall edge or the matching rim.' },
   { id: 'lines', label: 'Lines', title: 'Choose tape lines', blurb: 'Choose the lines to tape and the tolerance.' },
   { id: 'check', label: 'Check', title: 'Check the tape lines', blurb: 'Measure some tape lines to make sure that the 95% error is correct.' },
   { id: 'save', label: 'Save', title: 'Session', blurb: 'Give the session a name, export it, or open a different session.' },
 ]
 
-/** The workflow as numbered steps: in the header on desktop, as a dock on a phone. */
+/** The workflow in the header on desktop and the dock on a phone. */
 export function FlowStepper({
   current,
   lamps,
@@ -40,7 +43,7 @@ export function FlowStepper({
               title={s.title}
               onClick={() => onOpen(s.id)}
             >
-              <span className="flow-step-num num">{i + 1}</span>
+              <span className="flow-step-num"><WorkflowIcon step={s.id} /></span>
               <span>{s.label}</span>
               {lamps[s.id] !== 'off' && <Lamp state={lamps[s.id]} />}
             </button>
@@ -52,12 +55,16 @@ export function FlowStepper({
 }
 
 export function StepDialog({
+  practice,
+  stage,
   step,
   lamps,
   onStep,
   onClose,
   children,
 }: {
+  practice: boolean
+  stage: 'field' | 'plan'
   step: StepId
   lamps: Record<StepId, LampState>
   onStep: (s: StepId) => void
@@ -65,9 +72,12 @@ export function StepDialog({
   children: ReactNode
 }) {
   const i = STEPS.findIndex((s) => s.id === step)
+  const stepMotion = useStepMotion(i)
+  const railMotion = useRailMotion(i)
   const meta = STEPS[i]
   const prev = STEPS[i - 1]
-  const next = STEPS[i + 1]
+  const next = practice && step === 'key' ? STEPS[2] : STEPS[i + 1]
+  const returnToView = step === 'lines' && stage === 'plan'
   const headRef = useRef<HTMLHeadingElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const first = useRef(true)
@@ -80,7 +90,7 @@ export function StepDialog({
   }, [step])
 
   return (
-    <Dialog labelledBy="step-title" className="step-dialog" onClose={onClose}>
+    <Dialog labelledBy="step-title" className={`step-dialog ${step === 'check' && stage === 'field' ? 'step-check' : ''}`} onClose={onClose}>
       <div className="step-head">
         <div className="min-w-0 flex-1">
           <p className="step-kicker" id="step-kicker">Step {i + 1} of {STEPS.length}</p>
@@ -92,7 +102,9 @@ export function StepDialog({
         {STEPS.map((s, j) => (
           <li key={s.id}>
             <button type="button" aria-current={s.id === step ? 'step' : undefined} onClick={() => onStep(s.id)} title={s.title}>
-              <span className="step-rail-bar" data-state={lamps[s.id]} data-done={j < i || undefined} />
+              <span className="step-rail-bar" data-state={lamps[s.id]} data-done={j < i || undefined}>
+                {j === 0 && <m.span aria-hidden className="step-cursor" {...railMotion} />}
+              </span>
               <span className="step-rail-label">{s.label}</span>
             </button>
           </li>
@@ -101,12 +113,14 @@ export function StepDialog({
       <p className="step-blurb">{meta.blurb}</p>
       <div className="step-body" ref={bodyRef}>
         {/* key: a new page per step, so a page's local state and scroll do not carry into the next. */}
-        <div key={step}>{children}</div>
+        <m.div key={step} {...stepMotion}>{children}</m.div>
       </div>
       <div className="step-foot">
         {prev ? <Button size="sm" variant="ghost" onClick={() => onStep(prev.id)}><ChevronLeft /> Back</Button> : <span />}
         <span className="flex-1" />
-        {next ? (
+        {returnToView ? (
+          <Button size="sm" variant="primary" onClick={onClose}>Review plan <ChevronRight /></Button>
+        ) : next ? (
           <>
             <Button size="sm" onClick={onClose}>Close</Button>
             <Button size="sm" variant="primary" onClick={() => onStep(next.id)}>Next: {next.label} <ChevronRight /></Button>

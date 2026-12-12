@@ -1,12 +1,13 @@
+import { resetStartTags, setFloor, setStock } from '../../lib/session'
+import { TagCenterEditor } from './TagCenterEditor'
 import { Printer, Reset } from '../icons'
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { EdgeRef, TapeShape } from '../../lib/scene'
 import { intrinsicsFromHfov } from '../../lib/camera'
 import { recommendKey, stockById, type KeySituation, type TapeStock } from '../../lib/tape'
-import { EdgeVerdict, KeyAdvice, KeyEdgePicker, MeasuredTapeInput, TapeStockPicker } from '../TapeStock'
+import { formatTape, measure, unitValue, type Units } from '../../lib/units'
+import { EdgeVerdict, KeyAdvice, KeyEdgePicker, TapeControls, TapeDisplay } from '../TapeStock'
 
-// three.js loads only when this step opens.
-const TapeRoll3D = lazy(() => import('../TapeRoll3D'))
 import { fromM, toM, type AppCtx } from '../ctx'
 import { Badge, Button, Disclosure, Field, fmtLen, NumberInput, Readout, Section, Segmented } from '../ui'
 
@@ -32,6 +33,13 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
   const tags = session.features.tagMap.properties.tags
   const cam = session.features.camera.properties
   const site = session.features.site.properties
+  const tagSize = scene.tags[0]?.size ?? 0.15
+  // Keep typed precision in the entered unit. A display change alone cannot
+  // apply a rounded size and invalidate the tag survey.
+  const [tagDraft, setTagDraft] = useState<{ raw: string; units: Units }>()
+  const draftSize = tagDraft ? toM(Number(tagDraft.raw), tagDraft.units) : tagSize
+  const tagWidth = tagDraft?.units === units ? tagDraft.raw : tagDraft?.raw === '' ? '' : unitValue(draftSize, units)
+  const canResize = tagDraft && draftSize > 0 && draftSize < 1 && Number(tagDraft.raw) !== unitValue(tagSize, tagDraft.units)
   const stock = stockById(site.tapeStockId, site.customStock)
   const tapeW = site.measuredTapeWidth ?? site.tapeWidth ?? stock.width
   const keyShape = scene.shapes.find((x) => x.key) ?? scene.shapes[0]
@@ -42,35 +50,25 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
     keepClear: keyShape?.edge === 'inner' ? 'inside' : keyShape?.edge === 'outer' ? 'outside' : 'none',
   }))
   const focalPx = intrinsicsFromHfov(960, 540, cam.hfovDeg).fx
-  const rec = useMemo(() => recommendKey({ ...sit, stock, viewDistance: 3, focalPx }), [sit, stock, focalPx])
+  const rec = useMemo(() => recommendKey({ ...sit, stock, units, viewDistance: 3, focalPx }), [sit, stock, units, focalPx])
   const applied = !!keyShape && (keyShape.style ?? 'taped') === rec.style && (rec.edge === null || keyShape.edge === rec.edge)
 
   const setShape = (id: string, fn: (s: TapeShape) => void) =>
     patch((d) => {
       const s = d.features.key.properties.scene.shapes.find((x) => x.id === id)
-      if (s) fn(s)
+      if (!s) return
+      const previous = [s.size, s.edge, s.style]
+      fn(s)
+      if (s === d.features.key.properties.scene.shapes[0] && (s.size !== previous[0] || s.edge !== previous[1] || s.style !== previous[2])) resetStartTags(d)
     })
 
   // One stock for the key and the lanes. A measured roll overrides the label width everywhere.
-  const useStock = (st: TapeStock) =>
-    patch((d) => {
-      const sp = d.features.site.properties
-      sp.tapeStockId = st.id
-      if (st.family === 'Measured') { sp.customStock = st; sp.measuredTapeWidth = st.width } else sp.measuredTapeWidth = undefined
-      sp.tapeWidth = st.width
-      for (const sh of d.features.key.properties.scene.shapes) {
-        if (sh.style === 'exact') continue
-        sh.tapeWidth = st.width
-        sh.tapeWidthSigma = st.widthSigma
-        sh.edgeRag = st.edgeRag
-        sh.stockId = st.id
-      }
-    })
+  const useStock = (st: TapeStock) => patch((d) => setStock(d, st))
   const focal = status?.focal
   const survey = status?.survey ?? []
   return (
     <>
-      <Section title="Key type" aside={profile.name}>
+      <Disclosure title="Help me choose a key" aside={profile.name}>
         <div className="space-y-2.5">
           <Ask label="Is the same rigid feature in the scan and in this room?" hint="For example, a ring, a door frame or a corner. Not a mark that you made.">
             <Segmented<'yes' | 'no'> block ariaLabel="Shared feature" value={sit.sharedFeature ? 'yes' : 'no'} onChange={(v) => setSit({ ...sit, sharedFeature: v === 'yes' })} options={[{ value: 'no', label: 'No, I taped a mark' }, { value: 'yes', label: 'Yes' }]} />
@@ -87,9 +85,10 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
           )}
           {keyShape && <KeyAdvice rec={rec} applied={applied} onApply={() => setShape(keyShape.id, (x) => { x.style = rec.style; if (rec.edge) x.edge = rec.edge; x.handSigma = rec.handSigma })} />}
         </div>
-      </Section>
+      </Disclosure>
 
       <Section title="Key shape">
+        {tags.some((t) => t.status === 'surveyed') && <p className="callout mb-3">Check before you change the size, tape or edge. A change resets measured tag positions.</p>}
         <div className="space-y-3">
           {scene.shapes.map((s) => {
             const band = status?.bands.find((b) => b.shapeId === s.id)
@@ -103,7 +102,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <Field label={s.kind === 'circle' ? 'Diameter' : 'Side'} unit={units}>
-                    <NumberInput ariaLabel="Shape size" value={fromM(s.size, units)} step={units === 'in' ? 0.0625 : 1} onChange={(v) => setShape(s.id, (x) => (x.size = toM(v, units)))} />
+                    <NumberInput ariaLabel="Shape size" value={fromM(s.size, units)} step={units === 'in' ? 0.0625 : 1} onChange={(v) => { if (v > 0) setShape(s.id, (x) => (x.size = toM(v, units))) }} />
                   </Field>
                   <div>
                     <div className="lbl mb-1">Align on</div>
@@ -132,41 +131,33 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
               ariaLabel="Floor to key centre"
               value={fromM(site.floorToCenter, units)}
               step={units === 'in' ? 0.125 : 1}
-              onChange={(v) =>
-                patch((d) => {
-                  d.features.site.properties.floorToCenter = toM(v, units)
-                  d.features.key.properties.scene.floorToCenter = toM(v, units)
-                  for (const t of d.features.tagMap.properties.tags) if (t.plane === 'floor') t.center[1] = -toM(v, units)
-                })
-              }
+              onChange={(v) => patch((d) => setFloor(d, toM(v, units)))}
             />
           </Field>
         </div>
       </Section>
 
-      <Section title="Tape" aside={<span className="num">{stock.label}</span>}>
-        <div className="flex items-center gap-3">
-          <Suspense fallback={<span className="tape-roll" style={{ width: 112, height: 78 }} aria-hidden />}>
-            <TapeRoll3D stock={stock} width={112} height={78} />
-          </Suspense>
-          <div className="min-w-0 flex-1 text-[13px]">
-            <div className="font-medium">{stock.name}</div>
-            <div className="hint">{stock.examples}</div>
-            <div className="mt-1 text-[12px] text-[var(--text-2)]">
-              Width <span className="num">{fmtLen(tapeW, units, units === 'in' ? 3 : 1)} {units}</span>
-              {site.measuredTapeWidth ? ' (measured)' : <> (label), ±<span className="num">{fmtLen(2 * stock.widthSigma, units, units === 'in' ? 3 : 1)}</span> 95%</>}
-            </div>
-          </div>
-        </div>
+      <Section title="Tape" aside={<span className="num">{formatTape(tapeW, units)}</span>}>
+        <figure className="stock-display">
+          <TapeDisplay stock={stock} units={units} onChange={useStock} />
+        </figure>
+        <div className="hint">{stock.examples} · {site.measuredTapeWidth ? 'Measured width' : <>Label width ±{measure(2 * stock.widthSigma, units)} (95%)</>}</div>
       </Section>
-      <Disclosure title="Change tape" aside="Tape type and measured width">
-        <div className="space-y-3">
-          <MeasuredTapeInput base={stock} units={units} onUse={useStock} />
-          <TapeStockPicker value={stock.id} custom={site.customStock} onChange={useStock} />
-        </div>
+      <Disclosure title="Change tape" aside="Model and width">
+        <TapeControls stock={stock} units={units} custom={site.customStock} onChange={useStock} />
       </Disclosure>
 
       <Section title="Tag map" aside={<Button size="sm" variant="ghost" onClick={ctx.openTagSheet}><Printer /> Print tags</Button>}>
+        <p className="hint mb-2">Measure the black square on a start tag. Use the same print size for all tags. A new size resets the tag map.</p>
+        <div className="mb-3 flex items-end gap-2">
+          <Field label="Black square" unit={units}>
+            <input className="field-input num" type="number" min="0" step="any" inputMode="decimal" value={tagWidth} onChange={(e) => setTagDraft({ raw: e.currentTarget.value, units })} />
+          </Field>
+          <Button disabled={!canResize} onClick={() => {
+            patch((d) => resetStartTags(d, draftSize))
+            setTagDraft(undefined)
+          }}>Apply size</Button>
+        </div>
         <table className="data-table">
           <thead>
             <tr>
@@ -186,9 +177,9 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                 <tr key={t.id}>
                   <td className="num font-medium">{t.id}</td>
                   <td>{t.plane === 'wall' ? 'Wall' : 'Floor'}</td>
-                  <td className="num">{(t.size * 1000).toFixed(0)} mm</td>
+                  <td className="num">{measure(t.size, units)}</td>
                   <td>
-                    {rejected ? <Badge tone="bad">Not used</Badge> : t.status === 'surveyed' ? <Badge tone="ok">Measured</Badge> : <Badge tone="warn">Start tag{sv ? ` · ${Math.min(10, sv.views)}/10` : ''}</Badge>}
+                    {rejected ? <Badge tone="bad">Not used</Badge> : t.status === 'surveyed' ? <Badge tone="ok">{site.floorMap ? 'Measured' : t.centerSource === 'manual' ? 'Manual' : 'Camera'}</Badge> : <Badge tone="warn">Start tag{sv ? ` · ${Math.min(10, sv.views)}/10` : ''}</Badge>}
                   </td>
                   <td className="num text-right">{t.status === 'surveyed' ? `${fmtLen(t.sigma, units, units === 'in' ? 3 : 1)} ${units}` : '—'}</td>
                   <td className="w-0 text-right">
@@ -207,7 +198,7 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
                 <tr key={`new-${sv.id}`} className="text-[var(--text-2)]">
                   <td className="num font-medium">{sv.id}</td>
                   <td>—</td>
-                  <td className="num">150 mm</td>
+                  <td className="num">{measure(tagSize, units)}</td>
                   <td><Badge tone="info">Views · {Math.min(10, sv.views)}/10</Badge></td>
                   <td className="text-right">—</td>
                   <td />
@@ -216,14 +207,15 @@ export function KeyPanel({ ctx }: { ctx: AppCtx }) {
           </tbody>
         </table>
         <p className="hint mt-2">
-          The start tags only start the alignment. The app adds a tag to the tag map after 10 stable views, 10 cm or more apart. Floor tags near the work keep far lines green.
+          The start tags only start the alignment. The app adds a tag to the tag map after 10 stable views, {measure(0.1, units, 2)} or more apart. Floor tags near the work keep far lines green.
         </p>
+        {!site.floorMap && tags.some(t => t.status === 'surveyed') && <TagCenterEditor ctx={ctx} />}
         <div className="mt-2">
           <Button
             size="sm"
             onClick={() =>
               patch((d) => {
-                d.features.tagMap.properties.tags = structuredClone(profile.scene.tags)
+                d.features.tagMap.properties.tags = structuredClone(scene.tags)
               })
             }
             title="Delete all measured tag positions and start a new tag map"

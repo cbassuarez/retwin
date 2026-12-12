@@ -1,6 +1,7 @@
 // Connect a depth camera or LiDAR for Free mode, through a Foxglove WebSocket bridge.
 import { useEffect, useState } from 'react'
 import { depthLink, type DepthLinkState } from '../lib/depth/foxglove'
+import { measure, type Units } from '../lib/units'
 import { Close, Connect } from './icons'
 import { Button, Dialog, Field, Lamp, Segmented, type LampState } from './ui'
 
@@ -15,7 +16,7 @@ export function useDepthLink() {
   return s
 }
 
-export function DepthDialog({ kind, onKind, onClose }: { kind: DepthKind; onKind: (k: DepthKind) => void; onClose: () => void }) {
+export function DepthDialog({ kind, units, onKind, onClose }: { kind: DepthKind; units: Units; onKind: (k: DepthKind) => void; onClose: () => void }) {
   const s = useDepthLink()
   const [url, setUrl] = useState(() => s.url || localStorage.getItem('retwin.depthUrl') || 'ws://localhost:8765')
   const on = s.status === 'open' || s.status === 'connecting'
@@ -59,8 +60,8 @@ export function DepthDialog({ kind, onKind, onClose }: { kind: DepthKind; onKind
                 value={kind}
                 onChange={onKind}
                 options={[
-                  { value: 'stereo', label: 'Stereo', title: 'Active stereo or structured light (RealSense D400, Orbbec). Error 5 mm + 1% of the distance' },
-                  { value: 'tof', label: 'Time of flight', title: 'Time of flight or LiDAR (Azure Kinect, Livox, Ouster). Error 12 mm + 0.2% of the distance' },
+                  { value: 'stereo', label: 'Stereo', title: `Active stereo or structured light (RealSense D400, Orbbec). Error ${measure(0.005, units)} + 1% of the distance` },
+                  { value: 'tof', label: 'Time of flight', title: `Time of flight or LiDAR (Azure Kinect, Livox, Ouster). Error ${measure(0.012, units)} + 0.2% of the distance` },
                 ]}
               />
             </div>

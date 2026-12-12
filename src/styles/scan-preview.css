@@ -1,0 +1,68 @@
+.scan-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface);
+}
+.scan-preview canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -3px;
+}
+.scan-preview canvas:active {
+  cursor: grabbing;
+}
+.scan-preview-tools {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 10px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.scan-preview-tools > span {
+  margin-right: auto;
+  color: var(--text-2);
+  background: var(--surface);
+  padding: 4px 6px;
+}
+.scan-preview button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: inherit;
+}
+.scan-preview button[aria-pressed=true] {
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+.scan-preview button:hover {
+  border-color: var(--accent-strong);
+}
+.scan-preview-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.scan-preview {
+  container-type: inline-size;
+}
+@container (max-width: 350px) {
+  .scan-preview-grid {
+    display: none;
+  }
+}

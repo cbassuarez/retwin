@@ -1,0 +1,110 @@
+/* The 5× Blender sheet measures 536 × 112 design pixels. Each column
+   has the same face in two exposures at y = 2 (rest) and 58 (contact). */
+.mitre {
+  --sheet-width: 536;
+  --face-width: 176;
+  --face-x: 4;
+  --mitre-return: radial-gradient(circle at 13.35% 50%, #000b, transparent 17%);
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 176px;
+  height: 52px;
+  padding: 0 0 1px 10px;
+  color: var(--retwin-blueprint);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The entire cap lights evenly, even when the pointer is over the text. */
+.welcome-home .mitre[href="#start"] {
+  --face-x: 356;
+  --mitre-return: radial-gradient(circle at 13.35% 50%, black 17px, transparent 25px);
+  --hover-light: .92;
+}
+
+.mitre.import-action {
+  --face-width: 160;
+  --face-x: 188;
+  --mitre-return: radial-gradient(circle at 7% 8%, #0005, transparent 20%);
+  width: 160px;
+  padding-left: 0;
+  gap: 9px;
+  font-weight: 500;
+  font-size: 15px;
+  color: #343a42;
+}
+
+/* Paper keeps the live legend readable before the texture arrives. */
+.mitre::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -3;
+  background: var(--retwin-paper);
+  clip-path: polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+}
+.mitre::before, .mitre-light {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: -2;
+  background-image: url('./mitre.webp');
+  background-repeat: no-repeat;
+  background-size: calc(100% * var(--sheet-width) / var(--face-width)) calc(11200% / 52);
+  /* CSS percentages use the space remaining after scaling the sheet. */
+  background-position: calc(100% * var(--face-x) / (var(--sheet-width) - var(--face-width))) calc(200% / 60);
+}
+.mitre::before {
+  filter: drop-shadow(0 .7px .62px #07142432) drop-shadow(0 2px 3px #11234517) drop-shadow(0 5px 7px #1328480e);
+}
+.mitre.import-action::before {
+  filter: drop-shadow(0 .6px .54px #07142422) drop-shadow(0 1.2px 2.4px #10203812);
+}
+.mitre-light {
+  z-index: -1;
+  background-position-y: calc(5800% / 60);
+  opacity: 0;
+  transition: opacity 225ms var(--ease-entrance);
+}
+.mitre svg { width: 18px; height: 18px; flex: none; }
+.mitre.launch svg { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; }
+.setup .mitre.launch, button.mitre.launch { font-size: 15px; }
+.mitre:disabled { opacity: .6; }
+.launch-actions .import-action:disabled { font-size: 14px; }
+.welcome .mitre:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.welcome-marketing .mitre:focus-visible { outline-color: var(--retwin-paper); }
+
+@media (hover: hover) {
+  .mitre:hover:not(:disabled) .mitre-light { opacity: var(--hover-light, .5); transition-duration: var(--dur-fast); }
+}
+.mitre:focus-visible .mitre-light { opacity: var(--hover-light, .5); }
+.mitre:active:not(:disabled) .mitre-light { opacity: 1; transition-duration: 35ms; }
+.import-action .mitre-light { filter: opacity(.73); }
+@media (prefers-reduced-motion: reduce) {
+  .mitre .mitre-light { transition: none; mask-image: none !important; }
+}
+@media (forced-colors: active) {
+  .mitre { border: 1px solid ButtonText; }
+  .mitre::before, .mitre::after, .mitre-light { display: none; }
+}
+@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
+  .mitre.launch { width: 162px; height: 48px; font-size: 14px; }
+  .mitre.launch svg { width: 17px; height: 17px; }
+  .mitre.import-action { width: 148px; height: 48px; font-size: 14px; gap: 7px; }
+  .launch-actions .import-action:disabled { font-size: 13px; }
+  .setup-bottom .mitre.import-action { width: min(148px, 100% - 174px); }
+}
+@media (max-width: 359px) {
+  .launch-actions { flex-direction: column; align-items: flex-start; }
+  .launch-actions .mitre { width: 162px; }
+}

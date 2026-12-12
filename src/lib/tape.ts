@@ -1,18 +1,22 @@
 // Tape stock, key-style advice, and lane geometry (the band of tape you lay down, not a centreline).
+import { catalogue, nominalStock } from './tapeCatalogue'
 import { v3, type Vec3 } from './linalg'
 import type { EdgeRef, KeyStyle } from './scene'
+import { formatTape, measure, regionalUnits, totalLength, unitValue, type Units } from './units'
 
-const IN = 0.0254
 const MM = 0.001
 
-export type TapeFinish = 'crepe' | 'cloth' | 'vinyl' | 'film'
+export type TapeFinish = 'crepe' | 'cloth' | 'scrim' | 'vinyl' | 'film'
 export type TapeUse = 'key' | 'layout' | 'floor' | 'detail'
 
 export interface TapeStock {
   id: string
+  modelId?: string
+  /** Nominal variant used for a calipered roll. */
+  basedOn?: string
   /** Short display name, sentence case. */
   name: string
-  family: 'Painter’s' | 'Masking' | 'Gaffer' | 'Spike' | 'Electrical' | 'Floor marking' | 'Chart' | 'Measured'
+  family: 'Painter’s' | 'Masking' | 'Gaffer' | 'Duct' | 'Spike' | 'Electrical' | 'Floor marking' | 'Chart' | 'Measured'
   /** Typical products (descriptive, not an endorsement). */
   examples: string
   /** Width as labelled (m). Rolls are slit to this nominal. */
@@ -37,200 +41,20 @@ export interface TapeStock {
   note?: string
 }
 
-const BLUE: [number, number, number] = [64, 118, 196]
-const GREEN: [number, number, number] = [112, 186, 64]
-const TAN: [number, number, number] = [214, 196, 150]
-const BLACK: [number, number, number] = [36, 36, 38]
-const WHITE: [number, number, number] = [236, 236, 232]
-const YELLOW: [number, number, number] = [250, 204, 20]
-const PINK: [number, number, number] = [240, 80, 150]
-const RED: [number, number, number] = [205, 40, 45]
-
-function painters(w: number, label: string): TapeStock {
-  return {
-    id: `painters-blue-${Math.round(w / MM)}`,
-    name: `Blue painter’s ${label}`,
-    family: 'Painter’s',
-    examples: '3M ScotchBlue Original (2090)',
-    width: w,
-    label,
-    widthSigma: 0.5 * MM,
-    edgeRag: 0.15 * MM,
-    thickness: 0.14 * MM,
-    color: BLUE,
-    colorName: 'Blue',
-    finish: 'crepe',
-    coreId: 3 * IN,
-    rollOd: 0.112,
-    uses: w >= 24 * MM ? ['key', 'layout', 'floor'] : ['layout', 'detail'],
-    note: 'Leaves no residue. The crepe paper edges are not fully straight. Do not stretch it around curves.',
-  }
-}
-
-export const TAPE_STOCKS: TapeStock[] = [
-  painters(18 * MM, '0.70 in · 18 mm'),
-  painters(24 * MM, '0.94 in · 24 mm'),
-  painters(36 * MM, '1.41 in · 36 mm'),
-  painters(48 * MM, '1.88 in · 48 mm'),
-  {
-    ...painters(24 * MM, '0.94 in · 24 mm'),
-    id: 'painters-green-24',
-    name: 'Green painter’s 0.94 in · 24 mm',
-    examples: 'FrogTape Multi-Surface',
-    color: GREEN,
-    colorName: 'Green',
-  },
-  {
-    ...painters(48 * MM, '1.88 in · 48 mm'),
-    id: 'painters-green-48',
-    name: 'Green painter’s 1.88 in · 48 mm',
-    examples: 'FrogTape Multi-Surface',
-    color: GREEN,
-    colorName: 'Green',
-  },
-  {
-    ...painters(24 * MM, '24 mm'),
-    id: 'masking-24',
-    name: 'Masking 24 mm',
-    family: 'Masking',
-    examples: 'General-purpose masking tape',
-    widthSigma: 0.7 * MM,
-    edgeRag: 0.2 * MM,
-    color: TAN,
-    colorName: 'Tan',
-    uses: ['layout'],
-    note: 'Low contrast on light walls. Good for marks, bad for a key.',
-  },
-  ...(
-    [
-      [24 * MM, '1 in · 24 mm', BLACK, 'Black'],
-      [48 * MM, '2 in · 48 mm', BLACK, 'Black'],
-      [48 * MM, '2 in · 48 mm', WHITE, 'White'],
-    ] as const
-  ).map(([w, label, color, colorName]): TapeStock => ({
-    id: `gaffer-${colorName.toLowerCase()}-${Math.round(w / MM)}`,
-    name: `${colorName} gaffer ${label}`,
-    family: 'Gaffer',
-    examples: 'Pro Gaff, Shurtape P-665',
-    width: w,
-    label,
-    widthSigma: 0.7 * MM,
-    edgeRag: 0.25 * MM,
-    thickness: 0.28 * MM,
-    color: [...color] as [number, number, number],
-    colorName,
-    finish: 'cloth',
-    coreId: 3 * IN,
-    rollOd: 0.125,
-    uses: ['key', 'layout', 'floor'],
-    note: 'Matte cloth with no glare. The best key tape on glossy or dark surfaces. Torn ends are rough. Cut the ends with a blade.',
-  })),
-  {
-    id: 'spike-yellow-12',
-    name: 'Yellow spike 0.5 in · 12 mm',
-    family: 'Spike',
-    examples: 'Pro Gaff spike tape (fluorescent)',
-    width: 12 * MM,
-    label: '0.5 in · 12 mm',
-    widthSigma: 0.4 * MM,
-    edgeRag: 0.2 * MM,
-    thickness: 0.28 * MM,
-    color: YELLOW,
-    colorName: 'Yellow',
-    finish: 'cloth',
-    coreId: 1 * IN,
-    rollOd: 0.07,
-    uses: ['detail', 'floor'],
-  },
-  {
-    id: 'spike-pink-12',
-    name: 'Pink spike 0.5 in · 12 mm',
-    family: 'Spike',
-    examples: 'Pro Gaff spike tape (fluorescent)',
-    width: 12 * MM,
-    label: '0.5 in · 12 mm',
-    widthSigma: 0.4 * MM,
-    edgeRag: 0.2 * MM,
-    thickness: 0.28 * MM,
-    color: PINK,
-    colorName: 'Pink',
-    finish: 'cloth',
-    coreId: 1 * IN,
-    rollOd: 0.07,
-    uses: ['detail', 'floor'],
-  },
-  {
-    id: 'electrical-black-19',
-    name: 'Black electrical 0.75 in · 19 mm',
-    family: 'Electrical',
-    examples: '3M Scotch Super 33+',
-    width: 19 * MM,
-    label: '0.75 in · 19 mm',
-    widthSigma: 0.4 * MM,
-    edgeRag: 0.05 * MM,
-    thickness: 0.18 * MM,
-    color: BLACK,
-    colorName: 'Black',
-    finish: 'vinyl',
-    coreId: 1.25 * IN,
-    rollOd: 0.075,
-    uses: ['layout', 'detail'],
-    note: 'Put it down with no tension. Vinyl becomes narrower when you pull it, and then the width is incorrect.',
-  },
-  ...(
-    [
-      [1 * IN, '1 in', YELLOW, 'Yellow'],
-      [2 * IN, '2 in', YELLOW, 'Yellow'],
-      [2 * IN, '2 in', WHITE, 'White'],
-      [3 * IN, '3 in', YELLOW, 'Yellow'],
-    ] as const
-  ).map(([w, label, color, colorName]): TapeStock => ({
-    id: `floor-${colorName.toLowerCase()}-${Math.round(w / IN)}in`,
-    name: `${colorName} floor marking ${label} · ${(w / MM).toFixed(1)} mm`,
-    family: 'Floor marking',
-    examples: '3M 471, Brady ToughStripe, Mighty Line',
-    width: w,
-    label: `${label} · ${(w / MM).toFixed(1)} mm`,
-    widthSigma: 0.3 * MM,
-    edgeRag: 0.05 * MM,
-    thickness: 0.14 * MM,
-    color: [...color] as [number, number, number],
-    colorName,
-    finish: 'vinyl',
-    coreId: 3 * IN,
-    rollOd: 0.11,
-    uses: ['floor', 'layout', 'key'],
-    note: 'Sharp edges and accurate inch widths. The surface is glossy, so lights can cause glare.',
-  })),
-  ...(
-    [
-      [3.2 * MM, '1/8 in · 3.2 mm', BLACK, 'Black'],
-      [6.4 * MM, '1/4 in · 6.4 mm', BLACK, 'Black'],
-      [6.4 * MM, '1/4 in · 6.4 mm', RED, 'Red'],
-    ] as const
-  ).map(([w, label, color, colorName]): TapeStock => ({
-    id: `chart-${colorName.toLowerCase()}-${(w / MM).toFixed(1)}`,
-    name: `${colorName} chart tape ${label}`,
-    family: 'Chart',
-    examples: 'Chartpak, 3M 471 pinstripe',
-    width: w,
-    label,
-    widthSigma: 0.1 * MM,
-    edgeRag: 0.03 * MM,
-    thickness: 0.1 * MM,
-    color: [...color] as [number, number, number],
-    colorName,
-    finish: 'film',
-    coreId: 1 * IN,
-    rollOd: 0.05,
-    uses: ['detail'],
-    note: 'For thin detail lines. Too thin for a key if you are more than approximately 1 m away.',
-  })),
-]
+export const TAPE_STOCKS = catalogue
 
 export function stockById(id: string | undefined, custom?: TapeStock): TapeStock {
   if (custom && (id === custom.id || id === 'measured')) return custom
   return TAPE_STOCKS.find((s) => s.id === id) ?? TAPE_STOCKS.find((s) => s.id === 'painters-blue-48')!
+}
+
+/** Catalogue names include nominal dimensions. Display the selected unit only. */
+export function tapeName(stock: TapeStock, units: Units) {
+  return `${stock.colorName} ${stock.family.toLowerCase()} tape, ${formatTape(stock.width, units)}`
+}
+
+export function centringError(units: Units) {
+  return `${unitValue(0.001, units, 2)}–${measure(0.002, units, 2)}`
 }
 
 /** A stock from a calipered roll: the width is known to the caliper, not the label. */
@@ -245,24 +69,34 @@ export function measuredStock(widthMm: number, opts: { sigmaMm?: number; color?:
     widthSigma: (opts.sigmaMm ?? 0.1) * MM,
     edgeRag: 0.15 * MM,
     thickness: 0.14 * MM,
-    color: opts.color ?? BLUE,
+    color: opts.color ?? stockById(undefined).color,
     colorName: 'Custom',
     finish: opts.finish ?? 'crepe',
-    coreId: 3 * IN,
+    coreId: 76.2 * MM,
     rollOd: 0.11,
     uses: ['key', 'layout', 'floor', 'detail'],
     note: 'Measure the width of the roll at three places with a caliper. Enter the mean. Do not measure stretched tape.',
   }
 }
 
-/** Families in display order. */
-export const TAPE_FAMILIES: TapeStock['family'][] = ['Painter’s', 'Gaffer', 'Floor marking', 'Electrical', 'Spike', 'Chart', 'Masking', 'Measured']
+/** A caliper reading changes the width and uncertainty of this roll only. */
+export function measureRoll(base: TapeStock, width: number): TapeStock {
+  const nominal = nominalStock(base)
+  const measured = measuredStock(width * 1000)
+  return {
+    ...base,
+    id: measured.id, family: measured.family, basedOn: nominal?.id,
+    name: base.examples + ' · ' + base.colorName + ', measured',
+    width, widthSigma: measured.widthSigma, label: measured.label,
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Deciding how to key
 // ---------------------------------------------------------------------------
 
 export interface KeySituation {
+  units?: Units
   /** A rigid feature exists identically in the twin and in this space (fabricated ring, frame, corner). */
   sharedFeature: boolean
   /** That feature shows a clear edge to the camera (contrast or a shadow line). */
@@ -297,6 +131,7 @@ export interface KeyRecommendation {
  * cover; on free layout, tape to the side of the line you measured from; never centre by eye.
  */
 export function recommendKey(s: KeySituation): KeyRecommendation {
+  const units = s.units ?? regionalUnits()
   const reasons: string[] = []
   const warnings: string[] = []
   let style: KeyStyle = 'taped'
@@ -328,23 +163,25 @@ export function recommendKey(s: KeySituation): KeyRecommendation {
     edge = 'inner'
     headline = 'Tape on one side, with the measured edge on the mark'
     reasons.push('Put the tape edge on the mark that you measured to. Then set the side that the tape is on.')
-    reasons.push('Do not centre tape on a line by eye. This adds 1–2 mm of position error on each side.')
+    reasons.push(`Centring tape by eye adds about ${centringError(units)} of position error on each side.`)
   }
   if (s.layoutFromMarks) {
     handSigma = Math.max(handSigma, 0.0008)
-    reasons.push('Pencil and chalk marks are approximately 1 mm wide. Put the tape on the same side of each mark.')
+    reasons.push(`Pencil and chalk marks are approximately ${measure(0.001, units, 2)} wide. Put the tape on the same side of each mark.`)
   }
   const st = s.stock
   if (style === 'taped' && st) {
     if (s.viewDistance && s.focalPx) {
       const px = (st.width * s.focalPx) / s.viewDistance
-      if (px < 3) warnings.push(`${st.name} is ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Use tape that is 24 mm or wider for a key.`)
-      else if (px < 6) warnings.push(`${st.name} is only ${px.toFixed(1)} px wide at ${s.viewDistance.toFixed(1)} m. Wider tape gives a better alignment.`)
+      const distance = totalLength(s.viewDistance, units)
+      const view = `At ${distance}, this ${formatTape(st.width, units)} tape appears only ${px.toFixed(1)} px wide.`
+      if (px < 3) warnings.push(`${view} Use tape at least ${formatTape(0.024, units)} wide for a key.`)
+      else if (px < 6) warnings.push(`${view} Wider tape gives a better alignment.`)
     }
-    if (!st.uses.includes('key')) warnings.push(`${st.name} is better for layout lines than for the key.`)
+    if (!st.uses.includes('key')) warnings.push(`${st.colorName} ${st.family.toLowerCase()} tape is better for layout lines than for the key.`)
     if (st.finish === 'vinyl' && s.surface === 'glossy') warnings.push('Glossy tape on a glossy surface causes glare. Matte gaffer tape gives a more reliable alignment.')
     if (s.surface === 'dark' && (st.colorName === 'Black' || st.colorName === 'Blue')) warnings.push('Dark tape on a dark surface has low contrast. Use white or yellow tape. Then set the contrast to Lighter.')
-    if (st.family !== 'Measured') warnings.push(`The label width is ±${(st.widthSigma * 1000 * 2).toFixed(1)} mm (95%). Measure the roll with a caliper, or let the app find the width from the far edge.`)
+    if (st.family !== 'Measured') warnings.push(`The label width is ±${measure(2 * st.widthSigma, units)} (95%). Measure the roll with a caliper, or let the app find the width from the far edge.`)
   }
   return { style, edge, headline, reasons, warnings, handSigma }
 }

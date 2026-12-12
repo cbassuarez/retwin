@@ -1,0 +1,16 @@
+.training-record { border-top: 1px solid var(--border); padding: 0 14px; font-size: 14px; }
+.training-record summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
+.training-form { display: grid; gap: 10px; min-width: 0; padding-bottom: 10px; }
+.training-form pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 8px;
+  font: 12px/1.45 monospace;
+}
+.training-form > label:not(.block) { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+.training-form input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.training-form .field-input, .training-form .btn { min-height: 44px; }

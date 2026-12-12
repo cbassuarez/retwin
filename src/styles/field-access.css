@@ -1,0 +1,6 @@
+.field-access { margin-top: 14px; color: var(--text-2); line-height: 1.5; }
+.field-access strong { color: var(--text); font-weight: 600; }
+.field-access summary { width: fit-content; min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--accent-strong); font-weight: 500; }
+.field-access summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.field-access summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.field-access details p + p { margin-top: 12px; }

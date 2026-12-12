@@ -2,7 +2,7 @@
 import type * as THREE from 'three'
 import type { Profile } from '../lib/profiles'
 import type { KeyScene } from '../lib/scene'
-import type { ScanMeta, SessionThing } from '../lib/session'
+import type { ScanMeta, ScanWrite, SessionThing } from '../lib/session'
 import type { ScoredFeature } from '../lib/twinfit'
 import type { Vec3 } from '../lib/linalg'
 import type { FieldStatus, Source } from './FieldStage'
@@ -32,6 +32,8 @@ export interface AppCtx {
   source: Source
   units: 'in' | 'mm'
   patch: (fn: (draft: SessionThing) => void) => void
+  /** Resolve after IndexedDB confirms the write. The change must be deterministic. */
+  commit: (fn: (draft: SessionThing) => void, files?: ScanWrite[]) => Promise<void>
   scans: LiveScan[]
   setScans: (fn: (s: LiveScan[]) => LiveScan[]) => void
   openTagSheet: () => void
@@ -40,5 +42,4 @@ export interface AppCtx {
 }
 
 /** Display <-> metres. */
-export const toM = (v: number, units: 'in' | 'mm') => (units === 'in' ? v * 0.0254 : v / 1000)
-export const fromM = (m: number, units: 'in' | 'mm') => (units === 'in' ? m / 0.0254 : m * 1000)
+export { metres as toM, fromMetres as fromM } from '../lib/units'

@@ -3,19 +3,29 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Place a scanned digital twin into another physical space, key it to a shared feature, and lay it out with measured checks.",
+  "description": "Turn a 3D model into a full-scale tape plan, place it in a room and record independent checks.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "train": "node training/train.mjs",
+    "train:registration": "node training/register.mjs",
+    "test:registration": "node training/registration-benchmark.mjs",
+    "test:never": "node native/shared/build.mjs --verify && vitest run neverEvents planSafety field.test fieldFrames floorMap transfer nativePlacement registration.test trainingRecord roomGuide roomXR roomControl fieldSheet invariance --maxWorkers=2",
+    "test:storage": "node training/storage-browser.mjs",
+    "test:browser": "node training/browser.mjs",
+    "test:intent": "node training/intent-browser.mjs",
+    "build:registration": "node native/shared/build.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "fflate": "^0.8.2",
+    "framer-motion": "^12.39.0",
     "js-aruco2": "^2.0.0",
+    "lucide-react": "1.17.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "three": "^0.170.0"

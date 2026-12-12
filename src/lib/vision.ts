@@ -1,4 +1,4 @@
-import { AR } from '../vendor/aruco/aruco.js'
+import { AR, type ArucoPoint } from '../vendor/aruco/aruco.js'
 import type { Mat3, Vec2 } from './linalg'
 import { homographyDLT } from './pose'
 import { TAG_CELLS, TAG_DICTIONARY, tagBits } from './tags'
@@ -95,20 +95,55 @@ export interface DetectedTag {
 let detector: InstanceType<typeof AR.Detector> | null = null
 
 /** Detect tags and refine each corner by fitting lines to sub-pixel edge samples along each side. */
-export function detectTags(rgba: Uint8ClampedArray, width: number, height: number, smooth?: Gray): DetectedTag[] {
+export function detectTags(rgba: Uint8ClampedArray, width: number, height: number, smooth?: Gray, rawGray?: Gray): DetectedTag[] {
   detector ??= new AR.Detector({ dictionaryName: TAG_DICTIONARY })
+  const gray = rawGray ?? toGray(rgba, width, height)
   const raw = detector.detectImage(width, height, rgba)
-  const img = smooth ?? blur(toGray(rgba, width, height), 0.8)
+  const img = smooth ?? blur(gray, 0.8)
   const out: DetectedTag[] = []
   for (const m of raw) {
     // js-aruco's order puts the marker's top-left first and runs clockwise in the image.
     const c = m.corners.map((p) => [p.x, p.y] as Vec2)
-    const ref = refineQuad(img, c)
+    const ref = printedQuad(gray, c) ?? refineQuad(img, c)
     const corners = ref ?? c
     // The decoder tolerates bit errors, so plain dark squares (taped shapes, picture frames) can
     // decode as tags. Re-read every cell against the expected code and reject anything doubtful.
-    if (!verifyTag(img, corners, m.id)) continue
+    if (m.hammingDistance > 1 || !verifyTag(img, corners, m.id)) {
+      // At grazing angles a cell can be only one pixel high. A second read
+      // without the smoothing kernel must match all 36 cells exactly.
+      const bits = readTag(gray, corners)
+      if (!bits || bits.join('') !== tagBits(m.id).flat().join('')) continue
+    }
     out.push({ id: m.id, corners, hamming: m.hammingDistance, refined: !!ref })
+  }
+
+  // The default detector rejects edges under 10 px and can suppress the
+  // printed border in favour of a nearby paper outline. Reuse its contours
+  // before proximity filtering. Only a complete, exact code can add a tag.
+  const internals = detector as typeof detector & {
+    contours: unknown[]
+    findCandidates(contours: unknown[], minPerimeter: number, epsilon: number, minSide: number): ArucoPoint[][]
+    clockwiseCorners(candidates: ArucoPoint[][]): ArucoPoint[][]
+  }
+  const all = internals.clockwiseCorners(internals.findCandidates(internals.contours, 38, .035, 7))
+  const center = (a: Vec2[], i: number) => (a[0][i] + a[1][i] + a[2][i] + a[3][i]) / 4
+  const covered = (c: Vec2[]) => out.some(t =>
+    Math.hypot(center(c, 0) - center(t.corners, 0), center(c, 1) - center(t.corners, 1)) < 5
+  )
+  // Bound the extra subpixel fits in textured scenes.
+  let attempts = 0
+  for (const q of all) {
+    const c = q.map(p => [p.x, p.y] as Vec2)
+    if (covered(c)) continue
+    if (++attempts > 48) break
+    const r = printedQuad(gray, c)
+    if (!r) continue
+    const bits = readTag(gray, r)
+    if (!bits) continue
+    const m = exactMatch(bits)
+    if (!m) continue
+    const corners = r.map((_, i) => r[(i + 4 - m.rotation) % 4])
+    out.push({ id: m.id, corners, hamming: 0, refined: true })
   }
   return out
 }
@@ -118,12 +153,31 @@ export function detectTags(rgba: Uint8ClampedArray, width: number, height: numbe
  * cell clearly black or white and equal to the dictionary code (at most one cell off).
  */
 export function verifyTag(img: Gray, corners: Vec2[], id: number): boolean {
+  const bits = readTag(img, corners)
+  if (!bits) return false
+  const wanted = tagBits(id).flat()
+  return bits.filter((b, i) => b !== wanted[i]).length <= 1
+}
+
+let codeMap: Map<string, number> | undefined
+/** Read a code in each quarter-turn, retaining its printed top-left corner. */
+function exactMatch(bits: number[]) {
+  codeMap ??= new Map(new AR.Dictionary(TAG_DICTIONARY).codeList.map((_, id) => [tagBits(id).flat().join(''), id]))
+  for (let rotation = 0; rotation < 4; rotation++) {
+    const id = codeMap.get(bits.join(''))
+    if (id != null) return { id, rotation }
+    bits = bits.map((_, i) => bits[(5 - i % 6) * 6 + Math.floor(i / 6)])
+  }
+  return null
+}
+
+function readTag(img: Gray, corners: Vec2[]) {
   const n = TAG_CELLS
   let H: Mat3
   try {
     H = homographyDLT([[0, 0], [n, 0], [n, n], [0, n]], corners)
   } catch {
-    return false
+    return null
   }
   const at = (x: number, y: number) => {
     const w = H[6] * x + H[7] * y + H[8]
@@ -146,19 +200,19 @@ export function verifyTag(img: Gray, corners: Vec2[], id: number): boolean {
     return f.length ? f[Math.floor(f.length / 2)] : NaN
   }
   const dark = med(border), light = med(quiet)
-  if (!Number.isFinite(dark) || !Number.isFinite(light) || light - dark < 25) return false
+  if (!Number.isFinite(dark) || !Number.isFinite(light) || light - dark < 25) return null
   const mid = (dark + light) / 2, span = light - dark
   // Border: nearly all cells dark.
-  if (border.filter((v) => v > mid).length > 2) return false
-  const bits = tagBits(id)
-  let wrong = 0, vague = 0
+  if (border.filter((v) => v > mid).length > 2) return null
+  const bits: number[] = []
+  let vague = 0
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
     const v = cell(i + 1, j + 1)
-    if (!Number.isFinite(v)) return false
+    if (!Number.isFinite(v)) return null
     if (Math.abs(v - mid) < 0.18 * span) vague++
-    if ((v > mid ? 1 : 0) !== bits[i][j]) wrong++
+    bits.push(v > mid ? 1 : 0)
   }
-  return wrong <= 1 && vague <= 4
+  return vague <= 4 ? bits : null
 }
 
 function fitLine(pts: Vec2[]): { p: Vec2; d: Vec2 } | null {
@@ -213,6 +267,54 @@ export function refineQuad(img: Gray, c: Vec2[]): Vec2[] | null {
     const x = intersect(lines[(i + 3) % 4]!, lines[i]!)
     if (!x) return null
     if (Math.hypot(x[0] - c[i][0], x[1] - c[i][1]) > 6) return null
+    out.push(x)
+  }
+  return out
+}
+
+/** Locate each printed edge on its unblurred scan lines. A local half-intensity
+ * crossing is less biased by the next white cell than a smoothed gradient peak. */
+function printedQuad(gray: Gray, c: Vec2[]): Vec2[] | null {
+  const lines: NonNullable<ReturnType<typeof fitLine>>[] = []
+  for (let k = 0; k < 4; k++) {
+    const a = c[k], b = c[(k + 1) % 4]
+    const u = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]) ? 0 : 1
+    const v = 1 - u
+    const dir = Math.sign(b[u] - a[u]) * (u ? 1 : -1)
+    if (Math.abs(a[u] - b[u]) < 6) return null
+    const lo = Math.ceil(Math.min(a[u], b[u]) + 1.1), hi = Math.floor(Math.max(a[u], b[u]) - 1.1)
+    const hits: Vec2[] = []
+    for (let i = lo; i <= hi; i++) {
+      const p = a[v] + (b[v] - a[v]) * (i - a[u]) / (b[u] - a[u])
+      if (i < 0 || i >= (u ? gray.height : gray.width) || p < 4 || p > (v ? gray.height : gray.width) - 5) continue
+      const at = (j: number) => gray.data[u ? i * gray.width + j : j * gray.width + i]
+      let best = 22, jBest = 0
+      for (let d = -2; d <= 1; d++) {
+        const j = Math.round(p) + d
+        const grad = (at(j + 1) - at(j)) * dir
+        if (grad > best) { best = grad; jBest = j }
+      }
+      if (best <= 22) continue
+      const j = jBest
+      const y0 = at(j), y1 = at(j + 1)
+      const dark = Math.min(y0, y1, at(dir > 0 ? j - 1 : j + 2))
+      const light = Math.max(y0, y1, at(dir > 0 ? j + 2 : j - 1))
+      if (light - dark < 40 || best < .35 * (light - dark)) continue
+      // Integrate fractional coverage of the two pixels straddling the edge.
+      const x = j + .5 + dir * (dark + light - y0 - y1) / (light - dark)
+      if (Math.abs(x - p) <= 1.55) hits.push(u ? [x, i] : [i, x])
+    }
+    const first = fitLine(hits)
+    if (!first) return null
+    const keep = hits.filter(t => Math.abs((t[0] - first.p[0]) * first.d[1] - (t[1] - first.p[1]) * first.d[0]) < .45)
+    const line = fitLine(keep)
+    if (!line || keep.length < .5 * (hi - lo)) return null
+    lines.push(line)
+  }
+  const out: Vec2[] = []
+  for (let i = 0; i < 4; i++) {
+    const x = intersect(lines[(i + 3) % 4], lines[i])
+    if (!x || Math.hypot(x[0] - c[i][0], x[1] - c[i][1]) > 2) return null
     out.push(x)
   }
   return out

@@ -46,7 +46,7 @@ function sceneFor(edge: EdgeRef, w: number, extra: Partial<TapeShape> = {}): Key
 
 interface Trial { res: KeyResult; err: number[]; r95: number[] }
 
-function run(opts: { truth: EdgeRef; declared: EdgeRef; trials: number; seed: number; frames: number; trustWidth?: boolean }) {
+function run(opts: { truth: EdgeRef; declared: EdgeRef; trials: number; seed: number; frames: number; trustWidth?: boolean; survey?: boolean }) {
   const hand = wobbleRms(0)
   const truthScene = sceneFor(opts.truth, TRUE_W)
   const mapScene = sceneFor(opts.declared, LABEL_W, {
@@ -54,7 +54,9 @@ function run(opts: { truth: EdgeRef; declared: EdgeRef; trials: number; seed: nu
     handSigma: hand,
     edgeRag: wobbleRms(1),
   })
-  // Same tag position in both (the map knows where the tag really is).
+  // A separate random stream leaves the images, poses, focal error and
+  // gravity samples identical between the exact and noisy survey runs.
+  const survey = rng(0x51a7 + opts.seed)
   mapScene.tags = truthScene.tags.map((t) => ({ ...t }))
   const g = rng(opts.seed)
   const W = 960, H = 540
@@ -83,6 +85,11 @@ function run(opts: { truth: EdgeRef; declared: EdgeRef; trials: number; seed: nu
     const Kest = { ...Ktrue }
     const fe = 1 + 0.005 * g.gauss()
     Kest.fx *= fe; Kest.fy *= fe
+    if (opts.survey) {
+      const tag = mapScene.tags[0], [x,y,z] = truthScene.tags[0].center
+      // One survey error per job, common to all four corners and all frames.
+      tag.center = [x + tag.sigma * survey.gauss(), y + tag.sigma * survey.gauss(), z]
+    }
     const tracker = new KeyTracker(Kest, mapScene, { keySigma: 0, focalSigma: 0.005, principalSigma: 0, k1Sigma: 0, handCorr: WOBBLE[0].wavelength, edgeVerdictFrames: opts.frames })
     let res: KeyResult | null = null
     for (let f = 0; f < opts.frames; f++) {
@@ -120,13 +127,17 @@ const mm = (m: number) => (m * 1000).toFixed(2)
 describe('taped key Monte Carlo (47.2 mm tape on a 48 mm label, ragged, hand wobble)', () => {
   const refs: EdgeRef[] = ['inner', 'center', 'outer']
 
-  // 30 trials: the 7 check points within a trial share one pose error, so coverage from 14 trials
-  // swings by +-6 points for an honest model.
-  it.each(refs)('declared = truth = %s: honest coverage, right edge, no false alarm', (ref) => {
-    const trials = 30
-    const { out, msPerFrame } = run({ truth: ref, declared: ref, trials, seed: 11 + refs.indexOf(ref), frames: 3 })
+  // Seven checks in one view share the same pose error. Keep the original
+  // 30 poses and add 30 more for each edge. Enforce the same limits on
+  // exact and uncertain surveyed centres separately, never pooled.
+  const cases = refs.flatMap(ref => [false,true].map(survey => ({ref, survey})))
+  it.each(cases)('declared = truth = $ref, survey noise = $survey', ({ref,survey}) => {
+    const trials = 60
+    const { out, msPerFrame } = run({ truth: ref, declared: ref, trials, seed: 11 + refs.indexOf(ref), frames: 3, survey })
     const locked = out.filter((t) => t.res.ok)
     const c = coverage(locked)
+    const prefix = coverage(out.slice(0,30).filter(t=>t.res.ok))
+    console.log('First 30 poses', { ref, survey, coverage:prefix.cov, points:prefix.n })
     const bands = locked.map((t) => t.res.bands?.[0]).filter((b) => !!b)
     const right = bands.filter((b) => b!.best === ref).length
     const alarms = bands.filter((b) => b!.mismatch).length

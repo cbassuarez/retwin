@@ -1,6 +1,8 @@
 // UI primitives. Design intent (ISA-101 high-performance HMI): neutral structure, colour only for
 // status, sentence case, mono only for measured values. See src/styles/index.css.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import * as m from 'framer-motion/m'
+import { timings, useReducedMotion } from './motion'
 import { CheckmarkFilled, ChevronDown, ChevronRight, CircleDash, ErrorFilled, Incomplete, WarningAltFilled } from './icons'
 
 /**
@@ -23,6 +25,7 @@ export function Dialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const still = useReducedMotion()
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   useLayoutEffect(() => {
@@ -47,14 +50,17 @@ export function Dialog({
     }
   }, [])
   return (
-    <dialog
+    <m.dialog
+      initial={still ? false : { opacity: 0, ...timings.dialogFrom }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: still ? 0 : timings.dialog, ease: timings.ease }}
       ref={ref}
       className={`dlg ${className ?? ''}`}
       aria-labelledby={labelledBy}
       onClick={(e) => { if (closeOnBackdrop && e.target === e.currentTarget) onClose() }}
     >
       {children}
-    </dialog>
+    </m.dialog>
   )
 }
 
@@ -71,6 +77,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 }
 
 export function Button({
+  'data-preload': preload,
   children,
   onClick,
   disabled,
@@ -81,6 +88,7 @@ export function Button({
   title,
   ariaLabel,
 }: {
+  'data-preload'?: string
   children: ReactNode
   onClick?: () => void
   disabled?: boolean
@@ -93,7 +101,7 @@ export function Button({
 }) {
   const cls = ['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block'].filter(Boolean).join(' ')
   return (
-    <button type="button" className={cls} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
+    <button type="button" className={cls} data-preload={preload} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
       {children}
     </button>
   )
@@ -189,7 +197,7 @@ export function Readout({ label, value, unit }: { label: string; value: ReactNod
 
 export type LockState = 'idle' | 'searching' | 'settling' | 'holding' | 'locked' | 'room' | 'lost'
 
-const LOCK_LAMP: Record<LockState, LampState> = { idle: 'off', searching: 'warn', settling: 'info', holding: 'warn', locked: 'ok', room: 'ok', lost: 'bad' }
+const LOCK_LAMP: Record<LockState, LampState> = { idle: 'off', searching: 'warn', settling: 'info', holding: 'warn', locked: 'info', room: 'info', lost: 'bad' }
 
 /** Stage status plate: lock state first, then the few numbers that matter. */
 export function StatusCard({

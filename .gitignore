@@ -5,10 +5,13 @@ dist
 # Scans stay on your devices. Never commit twin meshes or field photos.
 local-twins/
 *.glb
+# Only the procedural test room ships with the app.
+!/public/reference-room.glb
 *.obj
 *.mtl
 *.usdz
 *.retwin
+*.retwin.json
 # Local tool and build state
 .claude/
 *.tsbuildinfo

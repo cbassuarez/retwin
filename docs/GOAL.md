@@ -1,6 +1,16 @@
 # retwin: goal and acceptance criteria
 
-**Goal.** Someone who has never used retwin is in the shop with an iPhone (Safari) and the in-app guide. In under 30 minutes they key the MBA cave twin to the taped 84 in bezel and tape the cave footprint on the floor. Every line the app shows as green must be within ¼ in of where the twin puts it, as checked with a tape measure. The same flow works for any twin and any shared feature.
+The [never events and stop rules](never-events.md) apply to each workflow and release trial. Keep physical acceptance open until an independent field trial has passed.
+
+## Current acceptance target
+
+A first-time operator can take a plan to another room, place it at full scale and return independent measurements linked to the correct revision. The room may share no fixtures with the source. Wrong or ambiguous matches must lead to a new observation or an explicit placement choice. Verification of a design, acceptance of a placement and the measured tape result are separate decisions.
+
+The [registration guide](registration.md) covers reproducible model, browser and native bridge checks. Software tests cover handoff, recovery and exclusion of stale checks. Real device tracking, installation and a timed trial against independently surveyed marks remain open. Keep the [commercial proposal](field-service.md) in free preview during these trials.
+
+## Original shared-wall trial
+
+**Goal.** Someone who has never used retwin is in the shop with an iPhone (Safari) and the in-app guide. In under 30 minutes they key the MBA cave twin to the taped 84 in bezel and tape the cave footprint on the floor. Every line the app shows as green must be within ¼ in of where the twin puts it, as checked with a tape measure. This particular trial covers a shared bezel.
 
 A criterion counts only when its check has run and passed. "Looks right" does not count.
 
@@ -21,7 +31,7 @@ Status:
 - [x] Taped shapes and other dark squares are never accepted as tags (strict bit re-read in `verifyTag`).
 - [x] Surveyed tags land within 2 mm and 0.5° of truth, including an unknown floor tag. (`survey.test.ts`)
 - [x] A wrong tape-edge reference (inside, centre or outside) is detected and flagged in ≥ 95% of trials: named right and flagged 36/36 across all six wrong pairs. (`keying.tape.mc.test.ts`)
-- [x] The engine estimates the real tape width as a nuisance term; coverage stays at 90–98% for a taped key: 96.6% inner, 95.7% centre, 96.7% outer (30 trials each, hand wobble correlated along the tape). Width estimate 47.36 mm for a true 47.20 mm on a 48 mm label. (`keying.tape.mc.test.ts`)
+- [ ] Taped key coverage must stay between 90% and 98% for each edge. The [latest paired test](never-events.md#calibration-release-check) missed the upper bound on the exact inner edge. Keep this open. The wrong-edge alarm has its own test.
 - [x] A printed tag's depth is right: median 0.68%, 95th percentile 2.1% for a 150 mm tag at 2.4–4.4 m seen obliquely. The closed-form estimate used before was 6.2% / 28% and made the band analysis misname the MBA's taped edge in 7 of 16 frames. (`pose.test.ts`)
 - [x] Focal length is right in portrait and landscape. One stored field of view is defined across the long side. (`camera.test.ts`)
 - [~] Shop test: 5 or more held-out tape checks, at least 90% inside the predicted radius, every green line ≤ ¼ in. ([shop-test.md](shop-test.md))
@@ -73,18 +83,20 @@ Status:
   - mono type only for measured values
 - [x] Display hierarchy:
   - The keyed view is the whole window.
-  - Configuration is a five-step flow (Key, Twin, Lines, Check, Save) in a sheet that opens on demand. It sits right on desktop and at the bottom on a phone, where it can be lowered to watch the view.
+  - Guided setup covers Scan, Tape and Review. The full tool sheet (Advanced, Twin, Lines, Check, Save) opens on demand. It sits right on desktop and at the bottom on a phone, where it can be lowered to watch the view.
   - Lock diagnostics sit behind the status plate.
   - Rarely used settings sit behind disclosures.
 - [x] Text contrast meets WCAG AA (computed: lowest text pair 5.1:1). Touch targets are ≥ 44 px, and inputs are 16 px so iOS does not zoom. [~] One-handed use in portrait.
 - [x] The status plate answers four questions: locked or not, how good, worst line, and what to do next. The next step has a one-tap button.
-- [x] The guide is a modal. A new session opens the flow at step 1.
+- [x] The guide is a modal. New layouts start with the scan. Manual references are under Advanced settings. The web entry is a splash with About, import and resume. Plan opens without starting the camera.
+- [x] Wall midpoint, proper rotation, closed contour, shop height, handoff and point checks have synthetic tests in `field.test.ts`. A physical check of each method is still required.
+- [~] A static synthetic portrait view of the tutorial square without motion data alternates between two estimated attitudes from one angle. The motion gate withheld tape checks. Test other angles and a larger square before field acceptance.
 - [x] Deciding how to key: three plain questions lead to a recommendation (taped or exact, which edge), applied in one tap.
 - [x] The engine's live verdict on the edge actually taped (with the real tape width) is shown, with a one-tap fix.
 - [x] Tape lanes:
   - They match the chosen tape stock's width (or a calipered width) and sit on the chosen side of each line.
   - The reference edge is solid and heat-graded; the far edge is dashed.
-  - Grades have hysteresis, so a line does not flicker.
+  - Grades downgrade immediately at a limit and need 10% headroom to recover.
 - [x] Every control has an accessible name (audited in the browser). Focus moves into the step dialog and back to the control that opened it. Reduced motion is respected.
 
 ## D. Publishing
@@ -141,6 +153,6 @@ LIMIT cases are beyond the engine's prior for one frame: before the calibration 
 
 **Full suite, final run:** 17 files, 104 tests, all passing.
 
-**Real scans** (local only). Both cave scans key as proper rotations with the room in front (balance 0.98 and 1.00); the gallery scan reports the side as unknown (0.01). Their floors disagree: bezel centre to floor 65.0 in (scan 2) vs 59.8 in (scan 3). Only a tape measure in the install can say which is right.
+**Real scans** (local only). Both cave scans use proper rotations with the room in front. The gallery scan lacks room-side evidence. The new surface checks rejected an opposite-wall false match on scan 2. The two estimates of the height from the floor to the bezel centre are 58.82 in and 60.43 in. Check with a plumb measurement at the installation. See the [model card](model-card.md).
 
 **Not checkable here**: WebKit (no Playwright build installed, none downloaded), a real iPhone's rolling-shutter readout and gyro noise, and everything marked [~]. See [shop-test.md](shop-test.md).

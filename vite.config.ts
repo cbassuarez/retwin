@@ -1,7 +1,66 @@
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { defineConfig, type Plugin } from 'vite'
+import { createServer, defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { screenAssets } from './src/app/screenAssets'
+
+// Both pages share one HTML template and the same relative assets. Use
+// Vite's module loader so the renderer can import the actual TSX and CSS.
+function publicPages(): Plugin {
+  return {
+    name: 'retwin-public-pages',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url?.split('?')[0] === '/about.html') req.url = '/index.html'
+        next()
+      })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      async handler(template, ctx) {
+        if (!ctx.server || ctx.path !== '/index.html') return
+        const { render } = await ctx.server.ssrLoadModule('/src/prerender.tsx')
+        const about = ctx.originalUrl?.split('?')[0] === '/about.html'
+        return render(template, about ? 'about' : 'home')
+      },
+    },
+    generateBundle: {
+      order: 'post',
+      async handler(_, bundle) {
+        const entry = bundle['index.html']
+        if (entry?.type !== 'asset') throw Error('Missing HTML template')
+        const server = await createServer({
+          configFile: false,
+          server: { middlewareMode: true, ws: false, watch: null },
+          optimizeDeps: { noDiscovery: true },
+        })
+        try {
+          const { render } = await server.ssrLoadModule('/src/prerender.tsx')
+          // Tell the predictor the final hashed filenames without inserting
+          // eager hints. Only one level of small, static imports is eligible.
+          const hints: Record<string, string[]> = {}
+          for (const [key, name] of Object.entries(screenAssets)) {
+            const chunk = Object.values(bundle).find(item =>
+              item.type === 'chunk' && item.facadeModuleId?.endsWith('/src/app/' + name + '.tsx'))
+            if (chunk?.type !== 'chunk') continue
+            const shared = chunk.imports.filter(file => {
+              const dep = bundle[file]
+              return dep?.type === 'chunk' && !dep.isEntry && dep.code.length < 24000
+            })
+            hints[key] = [chunk.fileName, ...chunk.viteMetadata?.importedCss ?? [], ...shared]
+          }
+          const data = JSON.stringify(hints).replaceAll('<', '\\u003c')
+          const template = entry.source.toString().replace('</head>',
+            '<script type="application/json" id="screen-assets">' + data + '</script></head>')
+          entry.source = render(template, 'home')
+          this.emitFile({ type: 'asset', fileName: 'about.html', source: render(template, 'about') })
+        } finally {
+          await server.close()
+        }
+      },
+    },
+  }
+}
 
 /**
  * Loading, from the build output:
@@ -28,12 +87,24 @@ function shell(): Plugin {
           .map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `./${f}` }, injectTo: 'head' as const }))
       },
     },
-    generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && (/\.(js|css)$/.test(f) || /-latin-\d+-normal-[^/]*\.woff2$/.test(f)))
-      const pub = readdirSync('public').filter((f) => !f.startsWith('.') && f !== 'sw.js')
-      const list = ['./', './index.html', ...pub.map((f) => `./${f}`), ...files.sort().map((f) => `./${f}`)]
-      const version = createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 12)
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(version, list) })
+    generateBundle: {
+      order: 'post',
+      handler(_opts, bundle) {
+        const files = Object.keys(bundle).filter((f) => /\.(js|css|webp)$/.test(f) || /-latin-\d+-normal-[^/]*\.woff2$/.test(f))
+        const pub = readdirSync('public').filter(f => /\.(svg|png|webmanifest|glb)$/.test(f))
+        const pages = ['index.html', 'about.html']
+        const list = [...pages, ...pub, ...files.sort()].map(f => `./${f}`)
+        // HTML and public files do not have content hashes in their names.
+        const hash = createHash('sha256').update(list.join('\n'))
+        for (const name of pages) {
+          const doc = bundle[name]
+          if (doc?.type !== 'asset') throw Error('Missing page ' + name)
+          hash.update(doc.source)
+        }
+        for (const name of pub) hash.update(readFileSync('public/' + name))
+        const version = hash.digest('hex').slice(0, 12)
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(version, list) })
+      },
     },
   }
 }
@@ -55,17 +126,21 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
-  // Pages: the precached index.html of this version (a new deploy brings a new sw.js and cache).
-  if (req.mode === 'navigate') {
-    e.respondWith(caches.open(CACHE).then((c) => c.match('./index.html')).then((r) => r || fetch(req)))
+  // Only public document paths can serve a cached page, including offline.
+  const target = new URL(req.url)
+  const scope = new URL(self.registration.scope).pathname
+  if (req.mode === 'navigate' && target.pathname.startsWith(scope)) {
+    const page = target.pathname.slice(scope.length) || 'index.html'
+    if (page !== 'index.html' && page !== 'about.html') return
+    e.respondWith(caches.open(CACHE).then((c) => c.match('./' + page)).then((r) => r || fetch(req)))
     return
   }
-  // Hashed assets never change: cache first, and keep what the network brings (other font subsets).
-  e.respondWith(
-    caches.open(CACHE).then((c) =>
-      c.match(req).then((hit) => hit || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res })),
-    ),
-  )
+  // Only the precached shell may be replayed. Leave project files, private
+  // downloads and any future dynamic routes to the network.
+  if (!req.url.startsWith(self.registration.scope)) return
+  const name = './' + req.url.slice(self.registration.scope.length)
+  if (!SHELL.includes(name)) return
+  e.respondWith(caches.open(CACHE).then(c => c.match(new Request(req.url))).then(hit => hit || fetch(req)))
 })
 `
 }
@@ -73,7 +148,8 @@ self.addEventListener('fetch', (e) => {
 // Relative base so the same build works on a GitHub Pages project site
 // (user.github.io/retwin/) or a custom domain without changes.
 export default defineConfig({
-  plugins: [react(), shell()],
+  plugins: [react(), publicPages(), shell()],
+  appType: 'mpa',
   base: './',
   server: { host: true },
   build: { chunkSizeWarningLimit: 1500 },

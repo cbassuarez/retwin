@@ -1,6 +1,6 @@
 # Desktop app plan (Tauri 2)
 
-Status: plan, not built. Mapped file by file from dmosh (cbassuarez/dmosh, the files on `main` as of 2026-12-11), which ships the same way: Vite + React front end, Tauri 2 shell, signed installers built by GitHub Actions, and an updater feed from GitHub Releases. Licensing and Stripe are left out: the desktop app is free for now. The licence code can come back later in the same place dmosh keeps it.
+The browser planner and phone handoff are implemented. See [field service](field-service.md) for the current product and licensing proposal. The native desktop shell below remains a plan. Mapped file by file from dmosh (cbassuarez/dmosh, the files on `main` as of 2026-12-11), which ships the same way: Vite + React front end, Tauri 2 shell, signed installers built by GitHub Actions, and an updater feed from GitHub Releases. The planning and review companion remains free in the proposed model.
 
 ## What the desktop app is for
 
@@ -68,4 +68,4 @@ A depth sensor through `retwin-depth` does not use the webview's camera permissi
 2. `platform.ts`: files on disk, service worker off.
 3. CI job and the release workflow with signing; first tag `v0.1.0` as a draft release.
 4. `retwin-depth` with RealSense first (aligned depth, most common), then Orbbec, then LiDAR after the calibration.
-5. Stripe and licensing, when the keys are on this machine: bring back `license.rs` and the `licensed` feature from dmosh as they are.
+5. If the desktop build offers paid field operation, verify only Retwin licenses. Follow the shared-account safeguards in the field service plan.

@@ -1,5 +1,6 @@
 // Runs the bezel finder on the real MBA scans. The scans never leave this machine: samples are
 // extracted into the gitignored local-twins/ folder, and these tests skip when it is absent.
+import { rimSearch } from './search'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { profileById, INCH } from './profiles'
@@ -19,11 +20,12 @@ function findBezel(m: MeshSamples) {
   const t0 = performance.now()
   const planes = proposePlanes(m, { tol: 0.02, max: 6 })
   const feats = []
-  for (const pl of planes.filter((p) => p.orientation === 'vertical').slice(0, 3)) {
+  const ordered=rimSearch(m,planes,prior.expected!)
+  for (const pl of ordered.slice(0,3)) {
     for (const c of proposeCircles(m, pl, prior.expected! / 2, prior.sizeTol! * 2.5)) feats.push(scoreCircle(prior, c, 4))
   }
   feats.sort((a, b) => b.score - a.score)
-  return { planes, feats, ms: performance.now() - t0 }
+  return { planes, ordered, feats, ms: performance.now() - t0 }
 }
 
 const SCANS = [
@@ -35,10 +37,18 @@ const SCANS = [
 describe.each(SCANS)('bezel on $name ($side)', ({ name }) => {
   const m = load(name)
   it.skipIf(!m)('finds an 84 in circle within 1%', () => {
-    const { planes, feats, ms } = findBezel(m!)
+    const { planes, ordered, feats, ms } = findBezel(m!)
     console.log(`${name}: ${planes.length} planes [${planes.map((p) => `${p.orientation} ${p.area.toFixed(2)}m²`).join(', ')}], ${ms.toFixed(0)} ms`)
     for (const f of feats.slice(0, 3)) console.log(`  ${f.score.toFixed(3)}  ${f.label}  ${f.note}  centre ${f.circle!.center.map((x) => x.toFixed(3)).join(',')}  n ${f.circle!.normal.map((x) => x.toFixed(3)).join(',')}`)
+    // The ranker must send the real surface to the search first.
+    if(name.endsWith('-1'))expect(ordered[0].centroid[0]).toBeCloseTo(0.38,1)
+    if(name.endsWith('-2'))expect(ordered[0].centroid[0]).toBeLessThan(-0.7)
+    if(name.endsWith('-3'))expect(ordered[0].centroid[2]).toBeLessThan(-0.6)
     expect(feats.length).toBeGreaterThan(0)
+    // Diameter alone passed on the wrong wall. These are checks of the
+    // surface identity from the two scans, not surveyed centre coordinates.
+    if (name.endsWith('-2')) expect(feats[0].circle!.center[0]).toBeLessThan(-0.7)
+    if (name.endsWith('-3')) expect(feats[0].circle!.center[2]).toBeLessThan(-0.6)
     const d = (feats[0].circle!.radius * 2) / INCH
     expect(Math.abs(d - 84) / 84).toBeLessThan(0.01)
   })

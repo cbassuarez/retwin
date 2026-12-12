@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retwin · Local scan fixtures</title>
+<style>
+  body { font: 16px/1.5 system-ui; max-width: 42rem; margin: 8vh auto; padding: 1rem; color: #21272d; }
+  output { display: block; margin-top: 1rem; }
+</style>
+<h1>Local scan fixtures</h1>
+<p>Open a GLB or a ZIP with one GLB. Save the generated sample file in <code>local-twins/</code>. The file contains private geometry and brightness data. Keep it out of Git.</p>
+<input type="file" accept=".glb,.zip" aria-label="Local scan">
+<output></output>
+<script type="module">
+  import { loadScanFiles, meshSamples, unpackScan } from '/src/lib/loaders.ts'
+  const input=document.querySelector('input')
+  const status=document.querySelector('output')
+  input.onchange=async()=>{
+    const file=input.files[0]
+    if(!file)return
+    input.disabled=true
+    status.textContent='Sampling local scan…'
+    try {
+      const scan=await loadScanFiles(await unpackScan([file]))
+      const {P,N,L,A}=meshSamples(scan.object)
+      const a=document.createElement('a')
+      a.download=scan.name+'.samples.bin'
+      a.href=URL.createObjectURL(new Blob([new Uint32Array([A.length]),P,N,L,A]))
+      a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+      status.textContent='Prepared '+a.download+' with '+A.length.toLocaleString()+' samples.'
+    } catch(e){status.textContent=e.message}
+    finally{input.value='';input.disabled=false}
+  }
+</script>
+</html>

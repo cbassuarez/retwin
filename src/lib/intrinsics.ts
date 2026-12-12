@@ -232,10 +232,16 @@ export function calibrationUpdate(
   if (Number.isFinite(sP) && stepP < 0.03) {
     const sig = Math.hypot(sP, 2 * stepP)
     const significant = stepP > 2.5 * sP
-    if (significant || sig < 0.7 * cur.principalSigma) {
+    // Focal length and optical centre were fit jointly. When applying a settled
+    // focal step anyway, keep a converged centre correction that reduces the
+    // actual reported uncertainty, even if it would not warrant a separate
+    // camera reset. Retain both the step penalty and the usual noise floor.
+    const nextSigma = clamp(sig, lim.principalMin, lim.principalMax)
+    const joint = out.focalDone && e.principalConverged && nextSigma < cur.principalSigma
+    if (significant || sig < 0.7 * cur.principalSigma || joint) {
       out.dx = e.dx / e.L
       out.dy = e.dy / e.L
-      out.principalSigma = clamp(sig, lim.principalMin, lim.principalMax)
+      out.principalSigma = nextSigma
       out.principalDone = !significant
     }
   }

@@ -1,11 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { intrinsicsFromHfov, project, type Intrinsics, type Pose } from '../lib/camera'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { project, type Intrinsics, type Pose } from '../lib/camera'
+import { fieldIntrinsics, fieldViewport, type PrincipalOffset } from '../lib/fieldDisplay'
 import type { IntrinsicsEstimate } from '../lib/intrinsics'
+import { FieldFrames, stableLock, usableSolve } from '../lib/fieldFrames'
 import { screenAngle } from '../lib/gravity'
-import { DEFAULT_CONFIG, intrinsicSigmas, type BandReport } from '../lib/keying'
+import { DEFAULT_CONFIG, intrinsicSigmas, keyWarnings, type BandReport } from '../lib/keying'
 import { stockById, type TapeStock } from '../lib/tape'
 import { GRADE_MAX_RATE, requestMotion, startMotion, takeTurn, type MotionState } from '../lib/gravity'
-import { logSO3, m3, v3, type Mat3, type Vec3 } from '../lib/linalg'
+import { logSO3, m3, v3, type Mat3, type Vec2, type Vec3 } from '../lib/linalg'
 import type { Tolerance } from '../lib/profiles'
 import { centerlinePolyline, type KeyScene, type TagPlacement } from '../lib/scene'
 import type { LayoutLine } from '../lib/session'
@@ -23,14 +25,18 @@ import { Button, type LockState } from './ui'
 export type Source = 'camera' | 'free' | 'photo'
 
 export interface LineStat {
-  /** Worst and median 95% radius along the visible part (m). */
+  /** Worst visible error, and the specific point marked on the guide. */
   max: number
-  mid: number
+  mark?: { X: Vec3; predicted: number; displayed: number; fraction: number; pixel: Vec2 }
   visible: boolean
 }
 
 export interface FieldStatus {
   state: LockState
+  source?: Source
+  recheck?: () => boolean
+  /** Deadline on the performance.now() clock for acting on this camera image. */
+  expiresAt?: number
   tagsSeen: number
   tagsKnown: number
   edgeFound: number
@@ -58,6 +64,9 @@ export interface FieldStatus {
 }
 
 interface Props {
+  evidenceKey: string
+  blocked: boolean
+  calibrated: boolean
   /** The session's tape stock, and a calipered width that overrides its label. */
   stock: TapeStock
   customStock?: TapeStock
@@ -70,7 +79,7 @@ interface Props {
   hfovDeg: number
   focalSigma: number
   /** Calibrated optical centre (fractions of the long side), valid at one screen angle. */
-  principal?: { dx: number; dy: number; sigma: number; angle: number }
+  principal?: PrincipalOffset & { sigma: number; angle: number }
   keySigma: number
   trust: number
   units: 'in' | 'mm'
@@ -81,6 +90,7 @@ interface Props {
   /** Free mode: depth from a connected depth camera or LiDAR, with its noise; null when off. */
   depthNoise: DepthNoise | null
   photo: File | null
+  onPoint: (line: LayoutLine, mark: NonNullable<LineStat['mark']>) => void
   onStatus: (s: FieldStatus) => void
   /** The camera could not start (null again when it does). */
   onCameraError?: (message: string | null) => void
@@ -101,11 +111,11 @@ export default function FieldStage(p: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const procRef = useRef<HTMLCanvasElement | null>(null)
   const workerRef = useRef<Worker | null>(null)
-  const busy = useRef(false)
-  const frameId = useRef(0)
+  const frames = useRef(new FieldFrames())
+  const watchdog = useRef<number | undefined>(undefined)
   const lastRes = useRef<Extract<KeyWorkerOut, { type: 'result' }> | null>(null)
   const procSize = useRef<[number, number]>([PROC_W, 540])
-  const kRef = useRef<Intrinsics>(intrinsicsFromHfov(PROC_W, 540, p.hfovDeg))
+  const kRef = useRef<Intrinsics>(fieldIntrinsics(PROC_W, 540, p.hfovDeg))
   const motion = useRef<MotionState>({ down: null, moving: false, rate: 0, available: false })
   const lineStats = useRef<Record<string, LineStat>>({})
   const props = useRef(p)
@@ -115,15 +125,13 @@ export default function FieldStage(p: Props) {
   const [motionNote, setMotionNote] = useState<string | null>(null)
   const [, force] = useState(0)
   const statusAt = useRef(0)
+  const wasCheckable = useRef(false)
   /** Consecutive good solves: lock state is about measurement quality, not about holding still. */
   const goodRun = useRef(0)
   /** Lane grade memory (hysteresis), so a line on a threshold does not flicker. */
   const laneMemo = useRef<LaneMemo>(new Map())
   /** IMU sign check: browsers disagree on the sign of accelerationIncludingGravity. */
   const imu = useRef<{ sign: 0 | 1 | -1 | 'mismatch'; votes: number[] }>({ sign: 0, votes: [] })
-  /** Last good result, for holding through a brief occlusion while the phone is still. */
-  const lastGood = useRef<{ m: Extract<KeyWorkerOut, { type: 'result' }>; t: number } | null>(null)
-  const HOLD_MS = 1000
   const turn = useRef<{ R: Mat3 | null; t: number; rate: number }>({ R: null, t: 0, rate: 0 })
   /**
    * Live camera turning faster than lines can be graded (gyro, or the camera's own pose when no
@@ -149,25 +157,62 @@ export default function FieldStage(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.source, p.depthNoise])
 
+  function clearFrame(reason?: string, newStream = false) {
+    window.clearTimeout(watchdog.current)
+    frames.current.reset(newStream)
+    goodRun.current = 0
+    turn.current = { R: null, t: 0, rate: 0 }
+    turning.current = false
+    laneMemo.current.clear()
+    lineStats.current = {}
+    wasCheckable.current = false
+    statusAt.current = 0
+    if (!lastRes.current) return
+    lastRes.current = null
+    draw()
+    setOverlayPose(null)
+    props.current.onStatus({
+      state: reason ? 'lost' : 'searching', reason, tagsSeen: 0, tagsKnown: 0, edgeFound: 0,
+      rmsPx: NaN, consistency: NaN, settled: 0, flags: [], ms: 0, survey: [], gravity: false,
+      imu: 'none', bands: [], rejectedTags: [], holding: false, moving: false, focal: null,
+      lines: {}, procSize: procSize.current,
+    })
+  }
+
+  function loseFrame() {
+    clearFrame('Waiting for a fresh camera image')
+    post({ type: 'reset' })
+  }
+
   // ---- worker ------------------------------------------------------------------------------
   useEffect(() => {
     const w = new Worker(new URL('../worker/key.worker.ts', import.meta.url), { type: 'module' })
     workerRef.current = w
     w.postMessage({ type: 'init', K: kRef.current, scene: props.current.scene, cfg: { focalSigma: props.current.focalSigma, keySigma: props.current.keySigma } } satisfies KeyWorkerIn)
     w.onmessage = (ev: MessageEvent<KeyWorkerOut>) => {
-      busy.current = false
       const m = ev.data
-      if (m.type === 'error') { console.error(m.message); return }
+      const at = frames.current.receive(m.id, performance.now())
+      if (m.type === 'error') {
+        console.error(m.message)
+        if (at !== undefined || m.id === -1) loseFrame()
+        return
+      }
+      if (at === undefined) return
+      if (at === null) { loseFrame(); return }
+      if (live) {
+        window.clearTimeout(watchdog.current)
+        watchdog.current = window.setTimeout(loseFrame, Math.ceil(frames.current.expiresAt - performance.now()))
+      }
       lastRes.current = m
       // Turn rate seen by the camera itself, for phones that deny motion access.
       if (m.res.ok && m.res.sol) {
-        const now = performance.now(), tr = turn.current
+        const now = at, tr = turn.current
         if (tr.R && now - tr.t < 1000) tr.rate = (v3.norm(logSO3(m3.mul(m.res.sol.pose.R, m3.transpose(tr.R)))) * 180) / Math.PI / Math.max(0.03, (now - tr.t) / 1000)
         else tr.rate = 0
         tr.R = m.res.sol.pose.R; tr.t = now
       }
-      goodRun.current = m.res.ok && m.res.flags.length === 0 && m.res.consistency < 2 ? goodRun.current + 1 : 0
-      if (m.res.ok && m.res.sol) lastGood.current = { m, t: performance.now() }
+      const usable = usableSolve(m.res, m.free?.mode)
+      goodRun.current = usable && !turningNow() && !motion.current.moving ? goodRun.current + 1 : 0
       // Vote on the IMU's sign using frames solved without it.
       const md = motion.current.down
       if (props.current.source !== 'photo' && md && imu.current.sign === 0 && m.res.ok && m.res.sol && !m.res.usedGravity) {
@@ -178,15 +223,35 @@ export default function FieldStage(p: Props) {
           imu.current.sign = v > 0.97 ? 1 : v < -0.97 ? -1 : 'mismatch'
         }
       }
-      if (m.ready.length) props.current.onSurveyed(m.ready)
+      if (live && usable && imu.current.sign !== 'mismatch' && !props.current.blocked && m.ready.length)
+        props.current.onSurveyed(m.ready)
       draw()
       publish()
     }
-    return () => w.terminate()
+    w.onerror = () => clearFrame('Camera processing stopped')
+    const hide = () => { if (live && document.hidden) loseFrame() }
+    document.addEventListener('visibilitychange', hide)
+    const stop = () => { if (live) loseFrame() }
+    window.addEventListener('pagehide', stop)
+    window.addEventListener('orientationchange', stop)
+    return () => {
+      window.removeEventListener('pagehide', stop)
+      window.removeEventListener('orientationchange', stop)
+      document.removeEventListener('visibilitychange', hide)
+      window.clearTimeout(watchdog.current)
+      w.terminate()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => { post({ type: 'scene', scene: p.scene }) }, [p.scene])
+  useEffect(() => {
+    if (live) clearFrame()
+    post({ type: 'scene', scene: p.scene })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.scene, p.source])
+  useLayoutEffect(() => {
+    if (live) clearFrame()
+  }, [p.evidenceKey, p.blocked])
   useEffect(() => { if (p.resurvey) post({ type: 'resurvey', id: p.resurvey.id }) }, [p.resurvey])
 
   // Camera changes (calibration, manual, rotation) re-key without restarting the camera. The
@@ -197,27 +262,26 @@ export default function FieldStage(p: Props) {
     return pr && pr.angle === screenAngle() && props.current.source !== 'photo' ? pr : null
   }
   const setK = (w: number, h: number) => {
+    if (live) clearFrame()
     procSize.current = [w, h]
-    const pr = principalNow(), L = Math.max(w, h)
-    const K0 = intrinsicsFromHfov(w, h, props.current.hfovDeg)
-    kRef.current = pr ? { ...K0, cx: K0.cx + pr.dx * L, cy: K0.cy + pr.dy * L } : K0
+    const pr = principalNow()
+    kRef.current = fieldIntrinsics(w, h, props.current.hfovDeg, pr)
     post({ type: 'intrinsics', K: kRef.current, cfg: { focalSigma: props.current.focalSigma, principalSigma: pr?.sigma ?? DEFAULT_CONFIG.principalSigma } })
   }
   useEffect(() => {
     const [w, h] = procSize.current
     setK(w, h)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.hfovDeg, p.focalSigma, p.principal?.dx, p.principal?.dy, p.principal?.sigma, p.principal?.angle])
+  }, [p.hfovDeg, p.focalSigma, p.principal?.dx, p.principal?.dy, p.principal?.sigma, p.principal?.angle, p.principal?.origin])
 
   // ---- sources -------------------------------------------------------------------------------
   useEffect(() => {
-    let raf = 0
+    let cancelFrame: (() => void) | undefined
     let stream: MediaStream | null = null
     let stopMotion: (() => void) | null = null
+    const events = new AbortController()
     let alive = true
-    busy.current = false
-    lastRes.current = null
-    lastGood.current = null
+    clearFrame(undefined, true)
     imu.current = { sign: 0, votes: [] }
     post({ type: 'reset' })
     setCamError(null)
@@ -230,45 +294,78 @@ export default function FieldStage(p: Props) {
             video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
             audio: false,
           })
+          if (!alive) { stream.getTracks().forEach((t) => t.stop()); return }
           const v = videoRef.current!
+          const interrupt = () => { if (alive) loseFrame() }
+          for (const track of stream.getVideoTracks()) {
+            track.addEventListener('ended', interrupt, { signal: events.signal })
+            track.addEventListener('mute', interrupt, { signal: events.signal })
+          }
+          for (const event of ['pause', 'waiting', 'emptied', 'ended'])
+            v.addEventListener(event, interrupt, { signal: events.signal })
           v.srcObject = stream
           await v.play()
+          if (!alive) return
           let [W, H] = procDims(v.videoWidth || 1280, v.videoHeight || 720)
+          let orientation = screenAngle()
           setK(W, H)
           procRef.current ??= document.createElement('canvas')
           procRef.current.width = W
           procRef.current.height = H
           const ctx = procRef.current.getContext('2d', { willReadFrequently: true })!
-          stopMotion = startMotion((m) => { motion.current = m })
+          stopMotion = startMotion((m) => {
+            motion.current = m
+            if (goodRun.current && (m.moving || turningNow())) {
+              goodRun.current = 0
+              draw()
+              publish()
+            }
+          })
           setNeedsMotion(typeof (globalThis as unknown as { DeviceMotionEvent?: { requestPermission?: unknown } }).DeviceMotionEvent?.requestPermission === 'function')
-          const loop = () => {
+          const schedule = () => {
+            if (typeof v.requestVideoFrameCallback === 'function') {
+              const handle = v.requestVideoFrameCallback(loop)
+              cancelFrame = () => v.cancelVideoFrameCallback(handle)
+            } else {
+              const handle = requestAnimationFrame(loop)
+              cancelFrame = () => cancelAnimationFrame(handle)
+            }
+          }
+          const loop = (now: number, meta?: VideoFrameCallbackMetadata) => {
             if (!alive) return
             // The phone rotated (iOS swaps the stream's dimensions): new image geometry, so the
             // processing size and intrinsics follow and the lock starts again.
-            const nvw = v.videoWidth, nvh = v.videoHeight
-            if (nvw && nvh && Math.abs(nvw / nvh - W / H) > 0.02) {
+            // A half turn also invalidates a calibrated principal point.
+            const nvw = v.videoWidth, nvh = v.videoHeight, angle = screenAngle()
+            if (nvw && nvh && (angle !== orientation || Math.abs(nvw / nvh - W / H) > 0.02)) {
+              orientation = angle
               ;[W, H] = procDims(nvw, nvh)
               procRef.current!.width = W
               procRef.current!.height = H
-              lastGood.current = null
               setK(W, H)
             }
-            if (!busy.current && v.readyState >= 2) {
-              busy.current = true
+            const at = Math.min(meta?.captureTime ?? now, meta?.presentationTime ?? now, now)
+            const id = !document.hidden && !v.paused && !v.ended && v.readyState >= 2 &&
+              stream?.getVideoTracks().some(t => t.enabled && !t.muted && t.readyState === 'live')
+              ? frames.current.begin(meta?.mediaTime ?? v.currentTime, at)
+              : undefined
+            if (id !== undefined) {
               ctx.drawImage(v, 0, 0, W, H)
               const img = ctx.getImageData(0, 0, W, H)
               post(
                 {
-                  type: 'frame', id: ++frameId.current, width: W, height: H, buffer: img.data.buffer, gravity: imuGravity(), moving: motion.current.moving,
+                  type: 'frame', id, width: W, height: H, buffer: img.data.buffer, gravity: imuGravity(), moving: motion.current.moving,
                   free: props.current.source === 'free', gyro: takeTurn(),
                 },
                 [img.data.buffer],
               )
             }
-            raf = requestAnimationFrame(loop)
+            schedule()
           }
-          raf = requestAnimationFrame(loop)
+          schedule()
         } catch (e) {
+          stream?.getTracks().forEach((t) => t.stop())
+          if (!alive) return
           setCamError(e instanceof Error ? e.message : String(e))
           props.current.onCameraError?.(e instanceof Error ? e.message : String(e))
         }
@@ -278,21 +375,24 @@ export default function FieldStage(p: Props) {
     if (p.source === 'photo' && p.photo) {
       ;(async () => {
         const bmp = await createImageBitmap(p.photo!)
+        if (!alive) { bmp.close(); return }
         const W = Math.min(1600, bmp.width), H = Math.round((W * bmp.height) / bmp.width)
         setK(W, H)
         const c = baseRef.current!
         c.width = W; c.height = H
         const ctx = c.getContext('2d', { willReadFrequently: true })!
         ctx.drawImage(bmp, 0, 0, W, H)
+        bmp.close()
         const img = ctx.getImageData(0, 0, W, H)
-        busy.current = true
-        post({ type: 'frame', id: ++frameId.current, width: W, height: H, buffer: img.data.slice().buffer, moving: false })
+        const id = frames.current.begin(null, performance.now())!
+        post({ type: 'frame', id, width: W, height: H, buffer: img.data.slice().buffer, moving: false })
       })()
     }
 
     return () => {
       alive = false
-      cancelAnimationFrame(raf)
+      events.abort()
+      cancelFrame?.()
       stream?.getTracks().forEach((t) => t.stop())
       stopMotion?.()
     }
@@ -307,20 +407,25 @@ export default function FieldStage(p: Props) {
     return [d[0] * sign, d[1] * sign, d[2] * sign]
   }
 
-  function isMoving() {
-    return motion.current.moving
-  }
-
-  function holdingNow(m: Extract<KeyWorkerOut, { type: 'result' }>) {
-    const g = lastGood.current
-    return !m.res.ok && !!g && performance.now() - g.t < HOLD_MS && !isMoving()
+  function actionable() {
+    const m = lastRes.current, video = videoRef.current
+    const track = (video?.srcObject as MediaStream | null)?.getVideoTracks()[0]
+    return !!(live && m && !props.current.blocked && !document.hidden && video && track &&
+      !video.paused && !video.ended && video.readyState >= 2 && track.enabled && !track.muted &&
+      track.readyState === 'live' && performance.now() < frames.current.expiresAt &&
+      usableSolve(m.res, m.free?.mode) && stableLock(goodRun.current, m.settled) &&
+      !turningNow() && !motion.current.moving && imu.current.sign !== 'mismatch')
   }
 
   // ---- overlay -------------------------------------------------------------------------------------
+  function videoAspect() {
+    const v = videoRef.current
+    return live && v?.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : undefined
+  }
+
   const draw = useCallback(() => {
     const over = overRef.current, wrap = wrapRef.current
     if (!over || !wrap) return
-    const K = kRef.current
     const rect = wrap.getBoundingClientRect()
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     if (over.width !== Math.round(rect.width * dpr) || over.height !== Math.round(rect.height * dpr)) {
@@ -333,42 +438,65 @@ export default function FieldStage(p: Props) {
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, over.width, over.height)
-    const s = Math.min(over.width / K.width, over.height / K.height)
-    const ox = (over.width - K.width * s) / 2, oy = (over.height - K.height * s) / 2
-    ctx.setTransform(s, 0, 0, s, ox, oy)
-    // Never draw where there is no image to check the overlay against.
+    if (!over.width || !over.height) return
+    const view = fieldViewport(kRef.current, rect, videoAspect())
+    // Fit in CSS coordinates first. Rounding the backing store to whole
+    // device pixels must not shift the last pixel relative to the video.
+    ctx.scale(over.width / rect.width, over.height / rect.height)
     ctx.beginPath()
-    ctx.rect(0, 0, K.width, K.height)
+    ctx.rect(view.left, view.top, view.width, view.height)
     ctx.clip()
-    const px = 1 / s
-    const sans = (sz: number, w = 500) => `${w} ${sz * px * dpr}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.transform(view.sx, 0, 0, view.sy, view.x0, view.y0)
+    const cssPx = 1 / view.sx
+    const sans = (sz: number, w = 500) => `${w} ${sz * cssPx}px "IBM Plex Sans", system-ui, sans-serif`
     const cur = lastRes.current
-    if (!cur) return
+    if (!cur || performance.now() >= frames.current.expiresAt) return
     for (const t of cur.res.tags) {
       const color = t.rejected ? '#e0102e' : t.status === 'surveyed' ? '#ffffff' : t.status === 'approx' ? '#ffd100' : '#4da3ff'
       ctx.strokeStyle = color
-      ctx.lineWidth = 2 * px * dpr
+      ctx.lineWidth = 2 * cssPx
       ctx.beginPath()
       t.corners.forEach((c, i) => (i ? ctx.lineTo(c[0], c[1]) : ctx.moveTo(c[0], c[1])))
       ctx.closePath()
       ctx.stroke()
       ctx.fillStyle = color
       ctx.font = sans(11)
-      ctx.fillText(`Tag ${t.id} · ${t.rejected ? 'not used' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'start tag' : 'measured'}`, t.corners[0][0], t.corners[0][1] - 6 * px * dpr)
+      // The encoded first corner rotates with the print. Keep the label above
+      // its image bounds and entirely inside the visible camera region.
+      const caption = props.current.scene.floorOnly && !t.rejected && t.status === 'surveyed' ? String(t.id)
+        : `Tag ${t.id} · ${t.rejected ? 'not used' : t.status === 'new' ? 'new' : t.status === 'approx' ? 'start tag' : 'measured'}`
+      const width = ctx.measureText(caption).width
+      const left = (view.left - view.x0 + 4) / view.sx
+      const right = (view.left + view.width - view.x0 - 4) / view.sx
+      const top = (view.top - view.y0 + 13) / view.sy
+      const bottom = (view.top + view.height - view.y0 - 4) / view.sy
+      const centre = t.corners.reduce((sum,p) => sum + p[0], 0) / t.corners.length
+      const above = Math.min(...t.corners.map(p => p[1])) - 5 * cssPx
+      const below = Math.max(...t.corners.map(p => p[1])) + 14 * cssPx
+      const x = Math.max(left, Math.min(right - width, centre - width/2))
+      const y = Math.min(bottom, above < top ? below : above)
+      ctx.fillStyle = 'rgba(8,16,24,.76)'
+      ctx.fillRect(x-3*cssPx, y-11*cssPx, width+6*cssPx, 14*cssPx)
+      ctx.fillStyle = t.rejected ? '#ffadba' : color
+      ctx.fillText(caption, x, y)
     }
     const stats: Record<string, LineStat> = {}
-    // Through a brief dropout with the phone still, keep showing the last lock, faded.
-    const hold = holdingNow(cur)
-    const m = hold ? lastGood.current!.m : cur
-    const { res } = m
-    if (!res.ok || !res.sol) { lineStats.current = stats; return }
-    if (hold) ctx.globalAlpha = 0.45
-    const sol = res.sol
+    // Never substitute a previous camera pose for a lost observation.
+    const { res } = cur
+    const room = cur.free?.mode === 'room' || cur.free?.mode === 'relocalized'
+    if (props.current.blocked || !res.ok || !res.sol ||
+        (!room && !usableSolve(res, cur.free?.mode)) || (live && imu.current.sign === 'mismatch')) {
+      lineStats.current = stats
+      return
+    }
+    const checkable = actionable()
+    const K = res.view?.K ?? kRef.current
+    const sol = res.view ? { ...res.sol, pose: res.view.pose } : res.sol
     const P = props.current
     ctx.fillStyle = '#00e5ff'
-    for (const e of res.edges) for (const h of e.hits) ctx.fillRect(h[0] - px * dpr, h[1] - px * dpr, 2 * px * dpr, 2 * px * dpr)
+    for (const e of res.edges) for (const h of e.hits) ctx.fillRect(h[0] - cssPx, h[1] - cssPx, 2 * cssPx, 2 * cssPx)
     ctx.strokeStyle = 'rgba(255,255,255,0.6)'
-    ctx.lineWidth = px * dpr
+    ctx.lineWidth = cssPx
     for (const sh of P.scene.shapes) strokePoly(ctx, K, sol.pose, centerlinePolyline(sh))
     const o = project(K, sol.pose, [0, 0, 0])
     const axes: [Vec3, string][] = [[[0.1, 0, 0], '#e0102e'], [[0, 0.1, 0], '#00a651'], [[0, 0, 0.1], '#0057b8']]
@@ -376,7 +504,7 @@ export default function FieldStage(p: Props) {
       const e = project(K, sol.pose, X)
       if (!e) continue
       ctx.strokeStyle = c
-      ctx.lineWidth = 3 * px * dpr
+      ctx.lineWidth = 3 * cssPx
       ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(e[0], e[1]); ctx.stroke()
     }
     // Tape lanes: the band of real tape at its true width on the chosen side of each line. The
@@ -394,46 +522,69 @@ export default function FieldStage(p: Props) {
         keySigma: P.keySigma,
         trust: P.trust,
         units: P.units,
-        cssPx: px * dpr,
-        alpha: hold ? 0.45 : 1,
-        moving: turningNow(),
+        cssPx,
+        moving: live && !room && !checkable,
+        preview: !checkable || !P.calibrated,
+        checkable,
         memo: laneMemo.current,
       })
     }
     lineStats.current = stats
-  }, [])
+  }, [live])
+
+  // Hit-test the last drawn frame, not the throttled diagnostics. The video
+  // and overlay both use object-contain, including any letterbox margins.
+  function pickPoint(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!actionable()) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const view = fieldViewport(kRef.current, r, videoAspect())
+    const dx = e.clientX - r.left, dy = e.clientY - r.top
+    const hit = props.current.lines.flatMap((line) => {
+      const mark = lineStats.current[line.id]?.mark
+      if (!mark) return []
+      const [x, y] = view.screen(mark.pixel)
+      return [{ line, mark, distance: Math.hypot(x - dx, y - dy) }]
+    }).sort((a, b) => a.distance - b.distance)[0]
+    if (hit && hit.distance <= 24) props.current.onPoint(hit.line, hit.mark)
+  }
 
   function publish() {
     const now = performance.now()
-    if (now - statusAt.current < 150) return
-    statusAt.current = now
     const m = lastRes.current
     if (!m) return
+    if (live && now >= frames.current.expiresAt) { loseFrame(); return }
+    // Never throttle a transition out of a checkable lock.
+    const checkable = actionable()
+    if (live && checkable === wasCheckable.current && now - statusAt.current < 150) return
+    wasCheckable.current = checkable
+    statusAt.current = now
     const r = m.res
     const known = r.tags.filter((t) => t.known).length
     const sampled = r.edges.reduce((s, e) => s + e.sampled, 0)
     const edgeFound = r.edges.reduce((s, e) => s + e.found, 0) / Math.max(1, sampled)
-    const holding = holdingNow(m)
     let state: LockState = 'searching'
     const fm = m.free?.mode
     if (r.ok && (fm === 'room' || fm === 'relocalized')) state = 'room'
-    else if (r.ok) state = goodRun.current >= 5 ? 'locked' : 'settling'
-    else if (holding) state = 'holding'
+    else if (r.ok) state = checkable ? 'locked' : 'settling'
     else if (r.tags.length) state = 'lost'
     const sign = imu.current.sign
     const imuState: FieldStatus['imu'] =
       props.current.source === 'photo' ? (r.usedGravity ? 'ok' : 'none') : !motion.current.down ? 'none' : sign === 0 ? 'checking' : sign === 'mismatch' ? 'mismatch' : sign === -1 ? 'inverted' : 'ok'
     // The twin overlay follows the current solution only: with no solution it hides rather than sit where the view was.
-    setOverlayPose(r.sol ? { pose: r.sol.pose, K: kRef.current } : null)
+    setOverlayPose(r.sol && (checkable || (!live && usableSolve(r))) && !props.current.blocked
+      ? r.view ?? {pose:r.sol.pose, K:kRef.current} : null)
+    const key = props.current.evidenceKey
     props.current.onStatus({
-      state,
+      state, source: props.current.source,
+      recheck: () => props.current.evidenceKey === key && actionable(),
+      expiresAt: live ? frames.current.expiresAt : undefined,
       tagsSeen: r.tags.length,
       tagsKnown: known,
       edgeFound,
       rmsPx: r.sol?.rmsPx ?? NaN,
       consistency: r.consistency,
       settled: m.settled,
-      flags: r.flags,
+      flags: keyWarnings(r, props.current.units),
       reason: r.reason,
       ms: m.ms,
       survey: m.survey,
@@ -442,8 +593,8 @@ export default function FieldStage(p: Props) {
       moving: turningNow(),
       rejectedTags: r.tags.filter((t) => t.rejected).map((t) => t.id),
       bands: r.bands ?? [],
-      holding,
-      focal: m.focal,
+      holding: false,
+      focal: live && !props.current.blocked && usableSolve(r, fm) && !turningNow() ? m.focal : null,
       lines: lineStats.current,
       procSize: procSize.current,
     })
@@ -456,6 +607,8 @@ export default function FieldStage(p: Props) {
     return () => ro.disconnect()
   }, [draw])
   useEffect(() => { draw() }, [draw, p.lines, p.tolerance, p.units, p.trust])
+  // A still photo gets no new frames to refresh its measurement warnings.
+  useEffect(() => { if (!live && lastRes.current?.res.flagSizes) publish() }, [live, p.units])
 
   const st = lastRes.current
   const K = kRef.current
@@ -464,20 +617,20 @@ export default function FieldStage(p: Props) {
       <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none" aria-label="Camera view">
         <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-contain ${live ? '' : 'hidden'}`} />
         <canvas ref={baseRef} className={`absolute inset-0 h-full w-full object-contain ${live ? 'hidden' : ''}`} />
-        {p.showTwin && overlayPose && p.overlayMeshes.length > 0 && (
+        {!p.blocked && p.showTwin && overlayPose && p.overlayMeshes.length > 0 && (
           <Suspense fallback={null}>
-            <TwinOverlay meshes={p.overlayMeshes} pose={overlayPose.pose} K={overlayPose.K} opacity={p.twinOpacity} />
+            <TwinOverlay meshes={p.overlayMeshes} pose={overlayPose.pose} K={overlayPose.K} aspect={videoAspect()} opacity={p.twinOpacity} />
           </Suspense>
         )}
-        <canvas ref={overRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        <canvas ref={overRef} className="absolute inset-0 h-full w-full" onPointerUp={pickPoint} aria-label="Select a white ring to capture a tape check" />
         {camError && (
           <div className="plate absolute left-1/2 top-1/2 w-[min(28rem,90%)] -translate-x-1/2 -translate-y-1/2 border-l-[3px] border-l-[var(--bad)] p-3 text-[13px] leading-[19px]">
-            <div className="mb-1 font-semibold">No camera</div>
+            <div className="mb-1 font-semibold">Camera unavailable</div>
             <div className="text-[var(--stage-text-2)]">{camError}. The camera works only on an HTTPS page, and only if the browser has permission. To align without a camera, select Photo.</div>
           </div>
         )}
         {needsMotion && live && (
-          <div className="plate absolute bottom-4 left-1/2 w-[min(26rem,92%)] -translate-x-1/2 p-3 text-[13px] leading-[19px]">
+          <div className="plate absolute z-20 bottom-4 left-1/2 w-[min(26rem,92%)] -translate-x-1/2 p-3 text-[13px] leading-[19px]">
             <div className="mb-1 font-semibold">Use the motion sensors?</div>
             <div className="mb-2.5 text-[var(--stage-text-2)]">Gravity shows the app which direction is down. With gravity, the app can tell a flat key from its mirror image and find the rotation of a circle. Without gravity, alignment works, but the 95% error is larger.</div>
             <div className="flex gap-1.5">
@@ -496,7 +649,7 @@ export default function FieldStage(p: Props) {
           </div>
         )}
         {motionNote && live && (
-          <div className="plate absolute bottom-4 left-1/2 flex w-[min(26rem,92%)] -translate-x-1/2 items-start gap-2 p-2.5 text-[12.5px] leading-[18px]">
+          <div className="plate absolute z-20 bottom-4 left-1/2 flex w-[min(26rem,92%)] -translate-x-1/2 items-start gap-2 p-2.5 text-[12.5px] leading-[18px]">
             <span className="flex-1 text-[var(--stage-text-2)]">{motionNote}</span>
             <Button size="sm" variant="ghost" ariaLabel="Dismiss" onClick={() => setMotionNote(null)}>OK</Button>
           </div>

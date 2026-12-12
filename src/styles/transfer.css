@@ -1,0 +1,47 @@
+.transfer-plan, .transfer-recipient, .transfer-actions { display: flex; align-items: center; gap: 12px; }
+.transfer-plan { margin: 0 0 10px; overflow-wrap: anywhere; }
+.transfer-plan strong { font-weight: 600; font-size: 16px; line-height: 21px; }
+.transfer-thumb {
+  flex: none;
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  background-image: linear-gradient(#e8eef4 1px, transparent 1px), linear-gradient(90deg, #e8eef4 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+.transfer-thumb polyline { stroke: var(--accent); }
+.transfer-summary, .transfer-recipient { color: var(--text-2); font-size: 13px; line-height: 18px; }
+.transfer-actions { gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.transfer-actions .btn { flex: 1 0 auto; min-height: 38px; }
+.transfer-actions .btn-primary { flex-grow: 2; }
+.transfer-result:not(:empty) { margin-top: 8px; color: var(--accent-strong); line-height: 18px; }
+.transfer-result[data-error='true'] { color: var(--bad); }
+.transfer-recipient { margin-top: 12px; }
+.transfer-recipient img { flex: none; }
+.transfer-recipient strong, .transfer-recipient b { color: var(--text); font-weight: 600; }
+.transfer-recipient p { margin-top: 3px; }
+.transfer-recipient a { text-decoration: underline; text-underline-offset: 2px; }
+@media (pointer: coarse) {
+  .transfer-actions .btn { min-height: 44px; }
+}
+.transfer-summary b { font-weight: 600; }
+.transfer-summary ~ .hint { overflow-wrap: anywhere; }
+.transfer-again { margin-top: 12px; border-top: 1px solid var(--border); }
+.transfer-again summary { padding-block: 13px; cursor: pointer; font-weight: 500; }
+.report-review {
+  width: min(100%, 720px);
+  margin: auto;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.report-review header { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.report-review article { background: var(--surface); border: 1px solid var(--border); padding: clamp(14px, 4vw, 32px); overflow-wrap: anywhere; }
+.report-review h1 { font-size: clamp(22px, 5vw, 34px); font-weight: 600; line-height: 1.15; margin-block: 4px 16px; }
+.report-review h2 { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+.report-review .btn { min-height: 44px; }
+.report-review section { margin-top: 18px; padding-block: 14px; border-top: 1px solid var(--border); }
+.report-origin { font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+.report-table { margin-block: 10px; }
+.report-table th, .report-table td { text-align: right; }
+.report-table :is(td, th):first-child { text-align: left; font-family: inherit; }
+.report-review .btn-block { margin-top: 10px; }

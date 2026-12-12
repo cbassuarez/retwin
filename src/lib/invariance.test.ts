@@ -91,7 +91,7 @@ function fullSession(): SessionThing {
   const prof = profileById('mba-bezel')
   s.attributes.units = 'mm'
   s.attributes.notes = 'Bezel centre to floor 65.0 in (tape measure), 2026-12-10.\nSecond line with "quotes" and ünïcödé.'
-  s.features.layout.properties.lines = profileLines(prof).map((l, i) => ({ ...l, lane: { side: i % 2 ? 'outside' : 'center', stockId: 'painters-green-48', towards: [0, -1.5, 0.5] } }))
+  s.features.layout.properties.lines = profileLines(prof).map((l, i) => ({ ...l, lane: { side: i % 2 ? 'outside' : 'center', stockId: 'painters-green-48', towards: [0.5, -1.5494, 0.5] } }))
   s.features.layout.properties.lines.push({ id: 'l-man', label: 'Floor line 1', plane: 'floor', pts: [[-0.6096, -1.5494, 0.6096], [0.6096, -1.5494, 0.6096]], source: 'manual' })
   s.features.checks.properties.entries.push({ id: 'c1', label: 'Floor line 1', X: [0, -1.5494, 0.6096], plane: 'floor', predicted: 0.0041, measured: 0.0016, at: '2026-12-10T18:00:00.000Z' })
   s.features.checks.properties.trust = 1.07

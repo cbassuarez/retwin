@@ -55,16 +55,13 @@ let depth: { img: DepthImage; noise: DepthNoise; at: number } | null = null
 function run(frame: { width: number; height: number; data: Uint8ClampedArray }, gravity: Vec3 | undefined, moving: boolean, freeMode = false, gyro?: Vec3) {
   const t0 = performance.now()
   let res = tracker!.process(frame, gravity)
-  let settled = 0
   if (res.ok && res.sol) {
     // Keep new viewpoints for intrinsics self-calibration (before settling, on the raw solve).
     okFrames++
     const C = cameraCenter(res.sol.pose) as [number, number, number]
     if (okFrames % 4 === 0 && !moving && res.flags.length === 0 && focal.wants(C)) focal.add(C, tracker!.lastObs, res.sol.pose)
-    const s = tracker!.settle(res.sol, moving)
-    res.sol = s.sol
-    settled = s.frames
   }
+  const settled = tracker!.settleField(res, moving, freeMode)
   // Free mode: the room map learns while the key aligns, and holds the alignment when it does not.
   let freeOut: Extract<KeyWorkerOut, { type: 'result' }>['free']
   if (freeMode) {
@@ -94,14 +91,38 @@ self.onmessage = (ev: MessageEvent<KeyWorkerIn>) => {
     if (m.type === 'init') {
       K = m.K
       tracker = new KeyTracker(m.K, m.scene, m.cfg)
+      tracker.newTagSize = m.scene.tags.find((t) => t.id === 0)?.size ?? 0.15
       return
     }
     if (!tracker || !K) return
-    if (m.type === 'scene') { tracker.setScene(m.scene); free = null; return }
+    if (m.type === 'scene') {
+      const size = m.scene.tags.find((t) => t.id === 0)?.size ?? 0.15
+      // surveyReady() can otherwise restore tags projected onto the previous floor.
+      const tagsChanged = JSON.stringify(tracker.scene.tags) !== JSON.stringify(m.scene.tags)
+      // A newly learned tag can join a survey in progress. Editing or
+      // clearing an existing control invalidates the unfinished map.
+      const replaced = tagsChanged && tracker.scene.tags.some(t => {
+        const next = m.scene.tags.find(other => other.id === t.id)
+        return !next || (t.status === 'surveyed' && JSON.stringify(t) !== JSON.stringify(next))
+      })
+      if (tracker.scene.floorOnly !== m.scene.floorOnly || replaced ||
+          (m.scene.floorOnly && tagsChanged) ||
+          tracker.scene.floorToCenter !== m.scene.floorToCenter ||
+          size !== tracker.newTagSize || JSON.stringify(tracker.scene.shapes) !== JSON.stringify(m.scene.shapes)) {
+        tracker.reset()
+        tracker.survey.clear()
+        focal.reset()
+        lastEst = null
+      }
+      tracker.newTagSize = size
+      tracker.setScene(m.scene)
+      free = null
+      return
+    }
     if (m.type === 'intrinsics') {
       K = m.K; tracker.K = m.K
       if (m.cfg) Object.assign(tracker.cfg, m.cfg)
-      tracker.reset(); focal.reset(); lastEst = null; free = null
+      tracker.reset(); tracker.survey.clear(); focal.reset(); lastEst = null; free = null
       return
     }
     if (m.type === 'depth') {

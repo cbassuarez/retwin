@@ -1,0 +1,154 @@
+package app.retwin.field;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** One revision identifies exactly one proposal, confirmation or set of
+ * measurements. Every delayed action must carry the revision it saw. */
+final class Alignment {
+    /** Each accepted reading freezes the complete trace and the exact pose
+     * used for it. No callback needs the AR session to assemble this report. */
+    static final class Snapshot {
+        final FieldPlan plan;
+        final String observation;
+        final double missMm;
+        final int count;
+
+        Snapshot(FieldPlan plan, String observation, double missMm, int count) {
+            this.plan = plan;
+            this.observation = observation;
+            this.missMm = missMm;
+            this.count = count;
+        }
+
+        boolean stopsGuidance() { return missMm > plan.stopLimitMm || count == 500; }
+
+        String explanation() {
+            String reason = "The placement ended. Set it again to continue.";
+            if (missMm > plan.stopLimitMm)
+                reason = "Guidance stopped. A " + missMm + " mm miss exceeds the " + plan.stopLimitMm +
+                    " mm limit. Correct the position and verify it against independent marks before placing again.";
+            else if (count == 500) reason = "Guidance stopped at the report limit of 500 observations.";
+            return reason + " " + count + (count == 1 ? " ungraded reading" : " ungraded readings") +
+                " ready to save for " + plan.name + ".";
+        }
+    }
+
+    private volatile int generation;
+    private volatile Snapshot latest;
+    private volatile Snapshot interrupted;
+    private int matched;
+    private long requestedAt;
+    private JSONArray marks = new JSONArray();
+    boolean waiting, confirmed;
+    volatile boolean tracking;
+    float[] placement;
+
+    int request(long now) {
+        propose(null, 0);
+        waiting = true;
+        requestedAt = now;
+        return generation;
+    }
+
+    boolean expire(long now) {
+        if (!waiting || (now >= requestedAt && now - requestedAt <= 750)) return false;
+        propose(null, 0);
+        return true;
+    }
+
+    boolean accept(int pending, long now) {
+        if (pending != generation || !waiting || !tracking || expire(now)) return false;
+        waiting = false;
+        return true;
+    }
+
+    void lost() {
+        tracking = false;
+        propose(null, 0);
+    }
+
+    void propose(float[] transform, int sharedCount) {
+        waiting = confirmed = false;
+        // Never replace a marked placement. The UI must collect the report
+        // after the GL thread has paused, even when reset was called twice.
+        if (latest != null && interrupted == null) interrupted = latest;
+        latest = null;
+        if (interrupted != null) tracking = false;
+        boolean supported = interrupted == null && (sharedCount == 0 || (sharedCount >= 3 && sharedCount <= 24));
+        placement = supported && upright(transform) ? transform.clone() : null;
+        matched = placement == null ? 0 : sharedCount;
+        marks = new JSONArray();
+        generation++;
+    }
+
+    void confirm(int revision) {
+        if (revision == generation && tracking && placement != null && !waiting && !confirmed) {
+            confirmed = true;
+            generation++;
+        }
+    }
+
+    int revision() { return generation; }
+    int markCount() { return marks.length(); }
+
+    Snapshot stopped() {
+        Snapshot s = latest;
+        return s != null && s.stopsGuidance() ? s : null;
+    }
+
+    Snapshot interrupted() { return interrupted; }
+
+    /** Transfer ownership once, after the renderer has released the anchors. */
+    Snapshot takeInterrupted() {
+        Snapshot s = interrupted;
+        interrupted = null;
+        return s;
+    }
+
+    boolean record(int revision, FieldPlan plan, int guide, int index, double missMm, float[] world) {
+        if (revision != generation || interrupted != null || stopped() != null || !confirmed || !tracking ||
+                (latest != null && latest.plan != plan) || !Double.isFinite(missMm) ||
+                !plan.hasPoint(guide,index) || !upright(world) ||
+                missMm < 0 || missMm > 1e6 || marks.length() >= 500) return false;
+        try {
+            marks.put(new JSONObject().put("lineId", plan.ids.get(guide)).put("index", index).put("missMm", missMm));
+            generation++;
+            latest = new Snapshot(plan, observation(generation, world), missMm, marks.length());
+            return true;
+        } catch (JSONException ex) { lost(); return false; }
+    }
+
+    String report(int revision, float[] world) throws JSONException {
+        // A camera move after a reading cannot relabel it with a later pose.
+        if (latest != null && revision == generation && tracking && confirmed && upright(world))
+            return latest.observation;
+        return observation(revision,world);
+    }
+
+    String observation(int revision, float[] world) throws JSONException {
+        if (revision != generation || !confirmed || !tracking || placement == null || !upright(world))
+            throw new JSONException("Confirm the position again.");
+        return new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
+            .put("angle",Math.atan2(world[2],world[0])).put("floorY",world[13])
+            .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks).toString();
+    }
+
+    // The report represents only a translation and yaw. Do not flatten scale,
+    // reflection or a tilted guide into an apparently valid placement.
+    static boolean upright(float[] m) {
+        if (m == null || m.length != 16) return false;
+        for (float x : m) if (!Float.isFinite(x) || Math.abs(x) >= 1000) return false;
+        double eps = 1e-4;
+        return Math.abs(Math.hypot(m[0],m[2]) - 1) < eps &&
+            Math.abs(m[8]+m[2]) < eps && Math.abs(m[10]-m[0]) < eps &&
+            Math.abs(m[5]-1) < eps && Math.abs(m[15]-1) < eps &&
+            Math.abs(m[1])+Math.abs(m[3])+Math.abs(m[4])+Math.abs(m[6])+
+            Math.abs(m[7])+Math.abs(m[9])+Math.abs(m[11]) < eps;
+    }
+
+    static boolean fresh(long timestamp, long ageMs) {
+        return timestamp > 0 && ageMs >= 0 && ageMs < 500;
+    }
+}

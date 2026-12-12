@@ -1,9 +1,10 @@
 import { Add, Reset, TrashCan } from '../icons'
 import { useState } from 'react'
-import { grade, lineLength, profileLines } from '../../lib/layout'
+import { fieldTolerance, physicalLimit, grade, lineLength, profileLines } from '../../lib/layout'
 import { v3, type Vec3 } from '../../lib/linalg'
-import { laneSideWords, stockById, type LaneSide } from '../../lib/tape'
-import { LaneSidePicker, TapeSwatch } from '../TapeStock'
+import { centringError, laneSideWords, stockById, type LaneSide } from '../../lib/tape'
+import { formatTape } from '../../lib/units'
+import { LaneSidePicker, TapePreview } from '../TapeStock'
 import { uid } from '../../lib/session'
 import { fromM, toM, type AppCtx } from '../ctx'
 import { Badge, Disclosure, Button, Field, fmtLen, Lamp, NumberInput, Section, Segmented } from '../ui'
@@ -22,7 +23,7 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
   const site = session.features.site.properties
   const stock = stockById(site.tapeStockId, site.customStock)
   const tapeW = site.measuredTapeWidth ?? site.tapeWidth ?? stock.width
-  const isClosed = (pts: Vec3[]) => pts.length > 2 && v3.norm(v3.sub(pts[0], pts[pts.length - 1])) < 1e-6
+  const isClosed = (pts: Vec3[]) => pts.length > 3 && v3.norm(v3.sub(pts[0], pts[pts.length - 1])) < .001
   const setSide = (id: string, side: LaneSide) =>
     patch((d) => {
       const l = d.features.layout.properties.lines.find((x) => x.id === id)
@@ -42,16 +43,16 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
     <>
       <Section title="Tape lines" aside={`${lines.length} lines`}>
         <div className="mb-3 flex items-center gap-2.5 text-[12.5px] text-[var(--text-2)]">
-          <TapeSwatch stock={stock} />
+          <TapePreview stock={stock} units={units} />
           <span className="min-w-0 flex-1">
-            Each tape line is <span className="num">{fmtLen(tapeW, units, units === 'in' ? 3 : 1)} {units}</span> wide, the width of {stock.name.toLowerCase()}. To change the tape, go to step 1, Key.
+            Each line uses {stock.colorName.toLowerCase()} {stock.family.toLowerCase()} tape <span className="num">{formatTape(tapeW, units)}</span> wide. To change the tape, go to Advanced settings.
           </span>
         </div>
         {lines.length === 0 && <p className="hint">No lines. Align a twin and cut a floor section, or add a line below.</p>}
         <ul>
           {lines.map((l) => {
             const st = status?.lines[l.id]
-            const g = st && Number.isFinite(st.max) ? grade(st.max, tol) : null
+            const g = st && Number.isFinite(st.max) ? grade(st.max, fieldTolerance(tol)) : null
             const side: LaneSide = l.lane?.side ?? 'center'
             const expanded = open === l.id
             return (
@@ -62,7 +63,7 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
                   <span className="block truncate text-[13px]">{l.label}</span>
                   <span className="block text-[12px] text-[var(--text-3)]">
                     {l.plane === 'wall' ? 'Wall' : 'Floor'} · <span className="num">{fmtLen(lineLength(l.pts), units, 1)}</span> {units}
-                    {st?.visible ? <> · largest <span className="num">±{fmtLen(st.max, units)}</span></> : ' · not in view'}
+                    {st?.visible ? <> · largest <span className="num">±{fmtLen(st.max, units)} {units}</span></> : ' · not in view'}
                     {' · '}{side === 'center' ? 'tape centred' : `tape ${side}`}
                   </span>
                 </button>
@@ -74,7 +75,7 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
               {expanded && (
                 <div className="mt-2 space-y-1.5 pl-5">
                   <LaneSidePicker value={side} onChange={(v) => setSide(l.id, v)} closed={isClosed(l.pts)} hasTowards={!!l.lane?.towards} />
-                  <p className="hint">{side === 'center' ? 'If you centre tape on a line by eye, the error increases by 1–2 mm on each side. Select a side. Then put the tape edge on the solid line.' : `Put the tape edge on the solid line, with the tape ${laneSideWords(side)}. The dashed line shows where the other edge goes.`}</p>
+                  <p className="hint">{side === 'center' ? `Centring tape by eye adds about ${centringError(units)} of error on each side. Select a side. Then put the tape edge on the solid line.` : `Put the tape edge on the solid line, with the tape ${laneSideWords(side)}. The dashed line shows where the other edge goes.`}</p>
                 </div>
               )}
               </li>
@@ -82,16 +83,20 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
           })}
         </ul>
         <div className="mt-2">
-          <Button size="sm" onClick={() => patch((d) => { const have = new Set(d.features.layout.properties.lines.map((x) => x.id)); for (const l of profileLines(profile)) if (!have.has(l.id)) d.features.layout.properties.lines.push(l) })}>
+          <Button size="sm" onClick={() => patch((d) => { const have = new Set(d.features.layout.properties.lines.map((x) => x.id)); for (const l of profileLines({ ...profile, scene: ctx.scene })) if (!have.has(l.id)) d.features.layout.properties.lines.push(l) })}>
             <Reset /> Restore check lines
           </Button>
         </div>
       </Section>
 
-      <Disclosure title="Tolerance" aside="Limits for the 95% error">
+      <Disclosure title="Tolerance" aside="Field limits">
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Green up to" unit={units}>
-            <NumberInput ariaLabel="Green tolerance" value={fromM(tol.green, units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => (d.features.key.properties.tolerance.green = Math.max(0.0002, toM(v, units))))} />
+          <Field label="Green target" unit={units}>
+            <NumberInput ariaLabel="Green tolerance" value={fromM(physicalLimit(tol.green), units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => {
+              const t = d.features.key.properties.tolerance
+              t.green = physicalLimit(Math.max(0.0002, toM(v, units)))
+              t.yellow = Math.max(t.green, t.yellow)
+            })} />
           </Field>
           <Field label="Yellow up to" unit={units}>
             <NumberInput ariaLabel="Yellow tolerance" value={fromM(tol.yellow, units)} step={units === 'in' ? 0.0625 : 0.5} onChange={(v) => patch((d) => (d.features.key.properties.tolerance.yellow = Math.max(d.features.key.properties.tolerance.green, toM(v, units))))} />
@@ -100,12 +105,13 @@ export function LinesPanel({ ctx }: { ctx: AppCtx }) {
         <div className="ryg mt-3" aria-hidden />
         <div className="num mt-1 flex justify-between text-[11px] text-[var(--text-3)]">
           <span>0</span>
-          <span>{fmtLen(tol.green, units)}</span>
+          <span>{fmtLen(fieldTolerance(tol).green, units)}</span>
           <span>{fmtLen(tol.yellow, units)} {units}</span>
         </div>
         <p className="hint mt-2">
-          The colour of each point on a tape line shows its 95% error. This includes the alignment, focal length and key shape errors.
-          The app multiplies it by the error scale from your tape checks (now ×{trust.toFixed(2)}). Pale points are outside tolerance.
+          The label shows the estimated 95% alignment error. Green keeps an extra margin so the model’s 99% radius fits the target.
+          Check the floor height and scan dimensions separately.
+          Green is capped at {formatTape(.00635, units)}. Tape checks adjust the estimate (now ×{trust.toFixed(2)}). Pale points are outside tolerance.
           Tape them from nearer, or put floor tags near them.
         </p>
       </Disclosure>

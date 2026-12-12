@@ -1,24 +1,41 @@
 // Faux tape lines: what to tape, where, and how much to trust each part of it.
 import { v3, type Vec3 } from './linalg'
 import type { Profile, Tolerance } from './profiles'
-import { INCH } from './profiles'
+import { INCH, tutorialDimensions } from './profiles'
 import type { LayoutLine } from './session'
 
 export type Grade = 'ok' | 'warn' | 'bad'
 
 export function grade(r95: number, tol: Tolerance): Grade {
+  if (!Number.isFinite(r95) || r95 < 0) return 'bad'
   return r95 <= tol.green ? 'ok' : r95 <= tol.yellow ? 'warn' : 'bad'
 }
 
-/** Grade with 10% hysteresis around each threshold. */
+/** The product's hard physical ceiling also applies to imported projects. */
+export function physicalLimit(requested: number) {
+  return Number.isFinite(requested) && requested > 0 ? Math.min(requested, INCH / 4) : 0
+}
+
+/** Leave margin between the displayed 95% radius and the physical limit.
+ * For a 2D Gaussian, r(p) is proportional to sqrt(-2 log(1-p)). Require
+ * the model's 99% envelope for green. This cannot cover a biased datum. */
+export function greenCutoff(limit: number) {
+  return physicalLimit(limit) * Math.sqrt(Math.log(.05) / Math.log(.01))
+}
+
+export function fieldTolerance(tolerance: Tolerance): Tolerance {
+  return { ...tolerance, green: greenCutoff(tolerance.green) }
+}
+
+/** Grade conservatively. Require headroom to recover, never to downgrade. */
 export function gradeSticky(r95: number, tol: Tolerance, prev?: Grade): Grade {
   const g = grade(r95, tol)
   if (!prev || prev === g || !Number.isFinite(r95)) return g
   const h = 0.1
-  if (prev === 'ok') return r95 <= tol.green * (1 + h) ? 'ok' : g
+  if (prev === 'ok') return g
   if (prev === 'warn') {
     if (g === 'ok') return r95 < tol.green * (1 - h) ? 'ok' : 'warn'
-    return r95 <= tol.yellow * (1 + h) ? 'warn' : 'bad'
+    return g
   }
   return r95 < tol.yellow * (1 - h) ? g : 'bad'
 }
@@ -63,12 +80,17 @@ export function lineLength(pts: Vec3[]) {
 export function profileLines(p: Profile): LayoutLine[] {
   const f = -p.scene.floorToCenter
   if (p.id === 'tutorial') {
+    // Labels persist in projects and reports. The guide displays the distances in the current units.
+    const { side, levelEnd, floorEnd } = tutorialDimensions
     return [
-      { id: 'level-3ft', label: 'Level line, 1–3 ft right', plane: 'wall', pts: [[12 * INCH, 0, 0], [36 * INCH, 0, 0]], source: 'profile' },
-      { id: 'plumb', label: 'Plumb drop to floor', plane: 'wall', pts: [[0, -6 * INCH - 0.08, 0], [0, f, 0]], source: 'profile' },
-      { id: 'floor-12', label: 'Floor line, 12 in from wall', plane: 'floor', pts: [[-36 * INCH, f, 12 * INCH], [36 * INCH, f, 12 * INCH]], source: 'profile' },
-      { id: 'floor-8ft', label: 'Floor line, 0 to 8 ft from wall', plane: 'floor', pts: [[0, f, 0], [0, f, 96 * INCH]], source: 'profile' },
+      { id: 'level-3ft', label: 'Level line to the right', plane: 'wall', pts: [[side, 0, 0], [levelEnd, 0, 0]], source: 'profile' },
+      { id: 'plumb', label: 'Plumb drop to floor', plane: 'wall', pts: [[0, -side / 2 - 0.08, 0], [0, f, 0]], source: 'profile' },
+      { id: 'floor-12', label: 'Floor line parallel to wall', plane: 'floor', pts: [[-levelEnd, f, side], [levelEnd, f, side]], source: 'profile' },
+      { id: 'floor-8ft', label: 'Floor line perpendicular to wall', plane: 'floor', pts: [[0, f, 0], [0, f, floorEnd]], source: 'profile' },
     ]
+  }
+  if (p.id === 'wall' || p.id === 'rim') {
+    return [{ id: 'centerline', label: 'Floor centreline', plane: 'floor', pts: [[0, f, 0], [0, f, 72 * INCH]], source: 'profile' }]
   }
   if (p.id === 'mba-bezel') {
     return [
@@ -113,15 +135,29 @@ export function chainSegments(segs: [Vec3, Vec3][], eps = 0.004): Vec3[][] {
   return lines
 }
 
+/** Point on the guide at a fraction of its length, independent of tessellation. */
+export function pointAlong(pts: Vec3[], fraction = 0.5): Vec3 {
+  let left = lineLength(pts) * fraction
+  for (let i = 1; i < pts.length; i++) {
+    const d = v3.norm(v3.sub(pts[i], pts[i - 1]))
+    if (d && left <= d) return v3.lerp(pts[i - 1], pts[i], left / d)
+    left -= d
+  }
+  return pts[pts.length - 1]
+}
+
 /** Douglas-Peucker simplification in 3D. */
 export function simplify(pts: Vec3[], tol: number): Vec3[] {
   if (pts.length < 3) return pts
   const a = pts[0], b = pts[pts.length - 1]
   const ab = v3.sub(b, a)
-  const L = v3.norm(ab) || 1e-9
+  const length2 = v3.dot(ab, ab)
   let best = -1, bi = 0
   for (let i = 1; i < pts.length - 1; i++) {
-    const d = v3.norm(v3.cross(ab, v3.sub(pts[i], a))) / L
+    // Measure to the finite segment. A closed loop has a zero-length
+    // first chord, so split at the point farthest from its start.
+    const t = length2 ? Math.max(0, Math.min(1, v3.dot(ab, v3.sub(pts[i], a)) / length2)) : 0
+    const d = v3.norm(v3.sub(pts[i], v3.lerp(a, b, t)))
     if (d > best) { best = d; bi = i }
   }
   if (best <= tol) return [a, b]
