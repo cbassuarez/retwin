@@ -2,6 +2,8 @@
 
 The default browser preview is open. Only an explicitly configured test build connects to the sandbox. The approved offer is US$99 once per named operator, plus applicable tax. Checkout stays hidden until the production configuration is complete.
 
+A per-seat subscription with a free scan slot replaces this offer when it is adopted. See [pricing, platforms and accounts](pricing.md).
+
 ## Where the work happens
 
 | Device | Start here | Boundary |
