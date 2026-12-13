@@ -8,6 +8,7 @@ Proposal of December 12, 2026. When adopted, it replaces the one-time US$99 offe
 | --- | --- |
 | **Free**, on every platform | One scan slot. A scan holds the slot for 30 days from import. Then the scan is removed and the slot is free again. Slots do not add up. Deleting a scan early does not free the slot. |
 | **Pro**, per seat, monthly or yearly | Accounts, storage past 30 days, more than one file or layout, and the advanced tools (floor plan tools, manual placement, floor tags). |
+| **Accounts** | For Pro only. Free use needs no sign-in (see Accounts). |
 
 Independent checks, stops, warnings, reports and exports are never Pro. When a free scan expires, keep its report and offer the export first. Do not expire a scan while its camera session is open.
 
@@ -93,12 +94,14 @@ Today an account is a verified email with a paid order (`accounts.email UNIQUE`)
 7. **Hidden Apple emails.** Register `licenses@retwin.app` for Apple's Private Email Relay. Without it, mail to relay addresses is not delivered.
 8. **Deletion.** Delete the account in the app and revoke the Sign in with Apple tokens. Tell the user that an Apple bill continues until they cancel it in Settings.
 
-**Recommendation: let anyone sign in, and make Pro a seat.** A free account stores only its sign-in methods and slot dates, never files. The reasons:
+**Decided on December 12, 2026: accounts are for Pro only.** Free use needs no account and no sign-in. An account exists only while it holds, or once held, a seat. How the problems of that rule are handled:
 
-- A purchase needs an account before payment, so that it never depends on an email match. This includes `appAccountToken`.
-- A team invitation needs an account to land on.
-- The free slot can only be counted honestly across devices on the server. Safari, the Home Screen web app and the App Clip each have their own storage.
-- The rule "an account exists only after a paid order" is what makes merging hard.
+- **A web purchase before the account exists.** Stripe Checkout collects an email. A verified sign-in with that email claims the seat once. This is the current flow for the US$99 license. An Apple sign-in with a hidden email cannot match, so checkout says to share the real email.
+- **An App Store purchase before the account exists.** No email match: at sign-in, the app sends the purchase's signed transaction (`jwsRepresentation`) to the Worker. The Worker verifies it against Apple's certificate chain, then attaches its `originalTransactionId` to the new account. A purchase made while signed in also carries `appAccountToken`. This works with a hidden email.
+- **A team invitation.** The invitation is the seat. Accepting it with any sign-in method creates the account.
+- **The free slot.** It stays on each device (`freeSlot.ts`). Clearing the app's data, or switching between Safari, the Home Screen web app and the App Clip, starts a new slot. This is accepted.
+- **When Pro ends.** The account stays, read-only: sign in, open and export layouts, link methods, delete the account. Nothing new saves to it. Apple's deletion rule still applies.
+- **Merging** stays proof-of-both, as in rules 2 and 3.
 
 If accounts stay Pro only, each purchase must create the account: Stripe from the checkout email, and Apple through Sign in with Apple in the same flow. The free slot is then counted in each browser's storage only.
 
@@ -178,8 +181,9 @@ Apple sells no seats, so team licenses need nothing here. Team members sign in t
 
 ## Open decisions
 
-1. Free accounts, or accounts for Pro only.
+1. Decided: accounts for Pro only (see Accounts).
 2. Does Pro storage include the scan files? Today the account copy excludes them, and the privacy policy says so.
-3. IAP in the parent app (recommended), or no IAP with the review risk under 3.1.3(b).
+3. Decided: IAP in the parent app (`Store.swift`).
 4. A US-only retwin.app link in the App Clip and the app.
 5. Decided: $9.99 / $109.99 (see Prices).
+6. How long a read-only account keeps its layouts after Pro ends.
