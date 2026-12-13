@@ -5,7 +5,7 @@ Production builds must leave `VITE_RETWIN_ACCOUNTS` unset until the backend and 
 authentication are verified. Merely serving the app at `retwin.app` does not enable it.
 
 On December 12, 2026 the Worker was deployed to `accounts.retwin.app` (now version
-`327973b4-deea-432e-8399-895e9a07f3ba`), and [schema.sql](schema.sql),
+`2ac9d9d8-cdaa-463b-816a-9b769d6fc879`, from commit `29b127b`), and [schema.sql](schema.sql),
 [designs.sql](designs.sql) and [link-target.sql](link-target.sql) were applied to
 `retwin-licenses-live`, after checking that no table names clash. The restore point from
 before the first change is D1 bookmark
@@ -40,9 +40,10 @@ Before activation:
 
 Pro plans and account deletion ([plans.sql](plans.sql)):
 
-1. Apply [plans.sql](plans.sql) to `retwin-licenses-live` as an additive migration,
-   before the Worker that reads it. `/health` fails until it is applied.
-   `npx wrangler d1 execute retwin-licenses-live --remote --file fulfillment/accounts/plans.sql`
+1. Done on December 13, 2026: [plans.sql](plans.sql) applied to `retwin-licenses-live`
+   as an additive migration, before the Worker that reads it (`/health` fails without
+   it). The restore point from before it is D1 bookmark
+   `00000147-00000000-00005140-181a20f908a2a5236e4502635f9b0ab4`.
 2. In Auth0, create a machine-to-machine application for the Auth0 Management API with
    only the `delete:users` scope. Store its ID and secret as Worker secrets
    `AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET`. Without them, deleted accounts
