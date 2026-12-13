@@ -7,7 +7,9 @@ import { AccountDesigns } from './AccountDesigns'
 import { Button } from './ui'
 import '../styles/account.css'
 
-type Session = { paid: boolean; csrf?: string; email?: string; methods?: ('google' | 'password')[] }
+type Method = 'password' | 'google' | 'apple'
+type Session = { paid: boolean; csrf?: string; email?: string; methods?: Method[] }
+const linkLabels = { password: 'Link email and password', google: 'Link Google', apple: 'Link Apple' } as const
 type Props = {
   status: string
   current?: SessionThing
@@ -84,12 +86,13 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
     return response
   }, [session?.csrf, refresh])
 
-  async function go(action: 'google' | 'password' | 'link' | 'logout') {
+  async function go(action: Method | 'link' | 'logout', target?: Method) {
     if (busy) return
     if (!canLeave()) { setMessage('saving'); return }
     const params = new URLSearchParams({ view: current ? 'work' : 'home' })
-    const login = action === 'google' || action === 'password'
+    const login = action !== 'link' && action !== 'logout'
     if (login) params.set('method', action)
+    if (action === 'link' && target) params.set('method', target)
     const path = (login ? '/login' : '/' + action) + '?' + params
     const controller = navigation.current = new AbortController()
     setBusy(true)
@@ -129,8 +132,10 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
               <Mail aria-hidden />{t('Continue with email')}
             </Button>
             <Button disabled={busy} onClick={() => void go('google')}>{t('Continue with Google')}</Button>
+            <Button disabled={busy} onClick={() => void go('apple')}>{t('Continue with Apple')}</Button>
           </div>
           <p>{t('Use the email assigned to your paid Retwin license. You can create a password on the next screen.')}</p>
+          <p>{t('With Apple, share your real email instead of hiding it, so it matches your license.')}</p>
         </section> : <>
           {session.paid && session.csrf && <>
             <AccountDesigns key={session.csrf} current={current} request={request}
@@ -141,15 +146,17 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
             <details className="account-methods">
               <summary>{t('Sign-in methods')}<ChevronDown aria-hidden /></summary>
               <ul>{methods.map(method => <li key={method}><Check aria-hidden />
-                {method === 'google' ? 'Google' : t('Email and password')}</li>)}</ul>
-              {methods.length < 2 && <>
+                {method === 'google' ? 'Google' : method === 'apple' ? 'Apple' : t('Email and password')}</li>)}</ul>
+              {methods.length < 3 && <>
                 <p>{t('Confirm your current sign-in first. Then use the same email for the second sign-in.')}</p>
-                <Button disabled={busy} onClick={() => void go('link')}><Link2 aria-hidden />
-                  {methods.includes('google') ? t('Link email and password') : t('Link Google')}
-                </Button>
+                {(['password', 'google', 'apple'] as const).filter(method => !methods.includes(method)).map(method =>
+                  <Button key={method} disabled={busy} onClick={() => void go('link', method)}><Link2 aria-hidden />
+                    {t(linkLabels[method])}
+                  </Button>)}
               </>}
             </details>
             {message === 'linked' && methods.length === 2 && <p role="status">{t('Both sign-in methods now open the same designs.')}</p>}
+            {message === 'linked' && methods.length === 3 && <p role="status">{t('All three sign-in methods now open the same designs.')}</p>}
           </>}
         </>}
       <footer>

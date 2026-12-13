@@ -18,6 +18,7 @@ const email = 'operator@example.test'
 const password = { email, sub: 'auth0|one', emailVerified: true }
 const google = { email, sub: 'google-oauth2|two', emailVerified: true }
 const other = { ...google, email: 'another@example.test', sub: 'google-oauth2|three' }
+const apple = { email, sub: 'apple|001234.four', emailVerified: true }
 const sessionCookie = '__Host-retwin'
 const transactionCookie = '__Host-retwin-login'
 type Identity = typeof password
@@ -164,6 +165,35 @@ it('can add a password to a Google account and rotates the session and CSRF toke
   expect((await client.request('/designs', { csrf })).status).toBe(403)
   expect(await old.session()).toEqual({ paid: false })
   expect((await browser().login(password)).paid).toBe(true)
+})
+
+it('links Apple as a third method, only the method asked for', async () => {
+  const { browser } = fixture()
+  const client = browser()
+  const { csrf } = await client.login()
+  // Linking the method already in use, or an unknown one, is refused before any sign-in.
+  for (const method of ['password', 'github'])
+    expect((await client.request('/link?method=' + method, { csrf })).status).toBe(400)
+  const start = async (target: string) => {
+    const response = await client.request('/link?method=' + target, { csrf: (await client.session()).csrf })
+    expect(response.status).toBe(200)
+    return authorization((await response.json()).url, 'Username-Password-Authentication')
+  }
+  // Apple was asked for, so a Google identity cannot complete the link.
+  const proof = await client.callback(await start('apple'), password)
+  const asked = authorization(proof.headers.get('location')!, 'apple')
+  const wrong = await client.callback(asked, google)
+  expect(wrong.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=mismatch#home')
+  const again = await client.callback(await start('apple'), password)
+  const linked = await client.callback(authorization(again.headers.get('location')!, 'apple'), apple)
+  expect(linked.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=linked#home')
+  const reopened = browser()
+  const session = await reopened.login(apple)
+  expect(session.paid).toBe(true)
+  expect(session.methods.sort()).toEqual(['apple', 'password'])
+  // The sign-in page can open Apple directly.
+  const direct = await reopened.request('/login?method=apple')
+  expect(new URL((await direct.json()).url).searchParams.get('connection')).toBe('apple')
 })
 
 it('binds a new account once when sign-ins race with the same verified email', async () => {

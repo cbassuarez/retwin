@@ -7,6 +7,17 @@ export default {
   "Try again": ["Erneut versuchen", "Réessayer", "再試行", "Reintentar", "Tentar novamente", "Riprova", "重试", "다시 시도"],
   "Email and password": ["E-Mail und Passwort", "E-mail et mot de passe", "メールアドレスとパスワード", "Correo y contraseña", "E-mail e senha", "Email e password", "邮箱和密码", "이메일 및 암호"],
   "Continue with Google": ["Mit Google fortfahren", "Continuer avec Google", "Google で続ける", "Continuar con Google", "Continuar com o Google", "Continua con Google", "使用 Google 继续", "Google로 계속"],
+  "Continue with Apple": ["Mit Apple fortfahren", "Continuer avec Apple", "Apple で続ける", "Continuar con Apple", "Continuar com a Apple", "Continua con Apple", "使用 Apple 继续", "Apple로 계속"],
+  "With Apple, share your real email instead of hiding it, so it matches your license.": [
+    "Geben Sie bei Apple Ihre echte E-Mail-Adresse frei, statt sie zu verbergen, damit sie zu Ihrer Lizenz passt.",
+    "Avec Apple, partagez votre véritable adresse e-mail au lieu de la masquer, pour qu’elle corresponde à votre licence.",
+    "Apple では、メールアドレスを非公開にせず共有してください。ライセンスのメールアドレスと一致させるためです。",
+    "Con Apple, comparte tu correo real en lugar de ocultarlo, para que coincida con tu licencia.",
+    "Com a Apple, compartilhe seu e-mail real em vez de ocultá-lo, para que corresponda à sua licença.",
+    "Con Apple, condividi la tua email reale invece di nasconderla, così corrisponde alla tua licenza.",
+    "使用 Apple 时，请共享真实邮箱而不要隐藏，以便与你的许可证一致。",
+    "Apple에서는 이메일을 가리지 말고 실제 이메일을 공유하세요. 그래야 라이선스와 일치합니다."
+  ],
   "Continue with email": ["Mit E-Mail fortfahren", "Continuer par e-mail", "メールアドレスで続ける", "Continuar con correo", "Continuar com e-mail", "Continua con l’email", "使用邮箱继续", "이메일로 계속"],
   "Use the email assigned to your paid Retwin license. You can create a password on the next screen.": [
     "Verwenden Sie die E-Mail-Adresse Ihrer kostenpflichtigen Retwin-Lizenz. Im nächsten Schritt können Sie ein Passwort erstellen.",
@@ -30,6 +41,7 @@ export default {
   ],
   "Sign-in methods": ["Anmeldemethoden", "Modes de connexion", "ログイン方法", "Métodos de inicio de sesión", "Métodos de acesso", "Metodi di accesso", "登录方式", "로그인 방법"],
   "Link Google": ["Google verknüpfen", "Associer Google", "Google と連携", "Vincular Google", "Vincular Google", "Collega Google", "关联 Google", "Google 연결"],
+  "Link Apple": ["Apple verknüpfen", "Associer Apple", "Apple と連携", "Vincular Apple", "Vincular Apple", "Collega Apple", "关联 Apple", "Apple 연결"],
   "Link email and password": ["E-Mail und Passwort verknüpfen", "Associer un e-mail et un mot de passe", "メールアドレスとパスワードを連携", "Vincular correo y contraseña", "Vincular e-mail e senha", "Collega email e password", "关联邮箱和密码", "이메일 및 암호 연결"],
   "Confirm your current sign-in first. Then use the same email for the second sign-in.": [
     "Bestätigen Sie zuerst Ihre aktuelle Anmeldung. Verwenden Sie dann für die zweite Anmeldung dieselbe E-Mail-Adresse.",
@@ -40,6 +52,16 @@ export default {
     "Prima conferma l’accesso attuale. Poi usa la stessa email per il secondo accesso.",
     "请先验证当前的登录方式，然后使用同一邮箱完成第二种登录方式。",
     "먼저 현재 로그인을 확인하세요. 그런 다음 두 번째 로그인에 같은 이메일을 사용하세요."
+  ],
+  "All three sign-in methods now open the same designs.": [
+    "Alle drei Anmeldemethoden führen jetzt zu denselben Plänen.",
+    "Les trois modes de connexion donnent désormais accès aux mêmes plans.",
+    "3 つのどの方法でログインしても同じ図面を開けるようになりました。",
+    "Ahora puedes abrir los mismos planos con los tres métodos de inicio de sesión.",
+    "Agora você pode abrir as mesmas plantas com os três métodos de acesso.",
+    "Ora tutti e tre i metodi di accesso aprono gli stessi progetti.",
+    "现在三种登录方式都会打开相同的布局。",
+    "이제 세 가지 로그인 방법 모두 같은 레이아웃을 엽니다."
   ],
   "Both sign-in methods now open the same designs.": [
     "Beide Anmeldemethoden führen jetzt zu denselben Plänen.",

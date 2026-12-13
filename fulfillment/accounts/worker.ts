@@ -10,13 +10,17 @@ type Env = OidcConfig & {
   DB: Database
   AUTH_LIMIT?: { limit: (params: { key: string }) => Promise<{ success: boolean }> }
 }
-type Method = 'google' | 'password'
+type Method = 'google' | 'password' | 'apple'
+// Auth0 connection names, and the prefix of each connection's user IDs.
+const connections: Record<Method, string> = { google: 'google-oauth2', password: 'Username-Password-Authentication', apple: 'apple' }
+const prefixes: Record<Method, string> = { google: 'google-oauth2|', password: 'auth0|', apple: 'apple|' }
+const isMethod = (value: unknown): value is Method => typeof value === 'string' && Object.hasOwn(connections, value)
 type Session = {
   id: string; email: string; subject: string; method: Method; csrf: string; paid: number
 }
 type Login = {
   stage: 'login' | 'confirm' | 'link'; session_digest: string | null; view: 'home' | 'work'
-  nonce: string; verifier: string; started_at: number
+  nonce: string; verifier: string; started_at: number; target: Method | null
 }
 const loginKey = '__Host-retwin-login'
 const sessionKey = '__Host-retwin'
@@ -45,19 +49,19 @@ function current(db: Database, hash: string, now: number) {
 }
 
 // A link starts with a fresh sign-in to the existing identity. After that
-// proof, a new single-use transaction asks for the other connection.
+// proof, a new single-use transaction asks for the connection being linked.
 async function begin(env: Env, now: number, stage: Login['stage'], view: Login['view'],
-  sessionHash?: string, method?: Method) {
+  sessionHash?: string, method?: Method, target?: Method) {
   const state = random(), browser = random(), nonce = random(), verifier = random()
   const url = new URL(await authorizeURL(env, state, nonce, verifier, stage !== 'login'))
   // Always offer a choice, including after an unverified or unlicensed sign-in.
   url.searchParams.set('prompt', 'login')
-  if (method) url.searchParams.set('connection', method === 'google' ? 'google-oauth2' : 'Username-Password-Authentication')
+  if (method) url.searchParams.set('connection', connections[method])
   await env.DB.prepare(`INSERT INTO account_logins
-    (state_digest,browser_digest,verifier,nonce,stage,session_digest,view,started_at,expires_at)
-    VALUES(?,?,?,?,?,?,?,?,?)`)
+    (state_digest,browser_digest,verifier,nonce,stage,session_digest,view,started_at,expires_at,target)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`)
     .bind(await digest(state), await digest(browser), verifier, nonce, stage, sessionHash ?? null,
-      view, now, now + loginTTL).run()
+      view, now, now + loginTTL, target ?? null).run()
   const result = stage === 'link' ? redirect(url.href) : Response.json({ url: url.href })
   setCookie(result, loginKey, browser, loginTTL)
   return result
@@ -85,7 +89,7 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
     const identity = await exchangeCode(env, code, login.verifier, login.nonce, now, login.stage !== 'login', login.started_at)
     if (!identity.emailVerified) return done('verify')
     const { email, sub } = identity
-    const method = sub.startsWith('google-oauth2|') ? 'google' : sub.startsWith('auth0|') ? 'password' : null
+    const method = (Object.keys(prefixes) as Method[]).find(m => sub.startsWith(prefixes[m]))
     if (!method) return done('error')
     const subject = env.AUTH0_ISSUER + '/' + sub
     const hash = await cookie(req, sessionKey)
@@ -95,9 +99,11 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
       if (!session?.paid || session.email !== email) return done('mismatch')
       if (login.stage === 'confirm') {
         if (subject !== session.subject) return done('mismatch')
-        return begin(env, now, 'link', login.view, hash, method === 'google' ? 'password' : 'google')
+        // Without a choice, link Google to a password account and a password to the others.
+        const target = login.target ?? (session.method === 'password' ? 'google' : 'password')
+        return begin(env, now, 'link', login.view, hash, target, target)
       }
-      if (method === session.method) return done('mismatch')
+      if (method === session.method || (login.target && method !== login.target)) return done('mismatch')
       const inserted = await db.prepare(`INSERT OR IGNORE INTO account_identities(subject,account_id,method,created_at)
         SELECT ?,a.id,?,? FROM accounts a WHERE a.id=? AND ${paid}
         AND EXISTS (SELECT 1 FROM account_sessions WHERE digest=? AND subject=? AND expires_at>?)`)
@@ -156,7 +162,7 @@ async function api(req: Request, env: Env, url: URL, now: number) {
     if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key })).success) return empty(429)
     if (path === '/login') {
       const method = url.searchParams.get('method')
-      return begin(env, now, 'login', view, undefined, method === 'google' || method === 'password' ? method : undefined)
+      return begin(env, now, 'login', view, undefined, isMethod(method) ? method : undefined)
     }
   }
   const hash = await cookie(req, sessionKey)
@@ -178,7 +184,11 @@ async function api(req: Request, env: Env, url: URL, now: number) {
     return result
   }
   if (!session.paid) return empty(403)
-  if (post && path === '/link') return begin(env, now, 'confirm', view, hash, session.method)
+  if (post && path === '/link') {
+    const target = url.searchParams.get('method')
+    if (target !== null && (!isMethod(target) || target === session.method)) return empty(400)
+    return begin(env, now, 'confirm', view, hash, session.method, target ?? undefined)
+  }
   return designs(req, env.DB, session.id, now)
 }
 

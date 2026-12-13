@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS account_logins (
   session_digest TEXT REFERENCES account_sessions(digest) ON DELETE CASCADE,
   view TEXT NOT NULL CHECK(view IN ('home','work')),
   started_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  -- The sign-in method being linked (link-target.sql adds it to older databases).
+  target TEXT CHECK(target IN ('google','password','apple'))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS account_login_expiry ON account_logins(expires_at);
 CREATE INDEX IF NOT EXISTS account_login_session ON account_logins(session_digest);

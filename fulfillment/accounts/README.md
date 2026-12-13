@@ -4,16 +4,20 @@ The account implementation can be committed, but its frontend is **off by defaul
 Production builds must leave `VITE_RETWIN_ACCOUNTS` unset until the backend and real
 authentication are verified. Merely serving the app at `retwin.app` does not enable it.
 
-On December 12, 2026 the Worker was deployed to `accounts.retwin.app` (version
-`0a69fc83-8dbd-4dab-be5c-dc33c40bb40f`) and [schema.sql](schema.sql) and
-[designs.sql](designs.sql) were applied to `retwin-licenses-live`, after checking that no
-table names clash. The restore point from just before is D1 bookmark
+On December 12, 2026 the Worker was deployed to `accounts.retwin.app` (now version
+`327973b4-deea-432e-8399-895e9a07f3ba`), and [schema.sql](schema.sql),
+[designs.sql](designs.sql) and [link-target.sql](link-target.sql) were applied to
+`retwin-licenses-live`, after checking that no table names clash. The restore point from
+before the first change is D1 bookmark
 `000000e0-00000000-00005140-060148dea7e6375f8b79157370f3bfae`. `/health`, the Apple
-web credentials, origin checks and the Auth0 redirect answer as expected. The table of
-sign-in methods also accepts `apple`, so Sign in with Apple needs no table rebuild; the
-Worker itself still accepts only Google and password. Do not enable Auth0's Apple
-connection for this application until the Worker handles `apple|` subjects. Auth0's
-Google connection still uses Auth0 development keys.
+web credentials, origin checks and the Auth0 redirect answer as expected.
+
+Sign-in methods are email and password, Google and Apple. Auth0's `apple` connection
+uses Services ID `app.retwin.signin` (return URL
+`https://retwin.us.auth0.com/login/callback`), team `S74572Q65M` and Sign in with Apple
+key `S57PVZNPBW`; the key itself stays in Auth0 only. Apple can hide the user's email,
+and a hidden address never matches a license. Auth0's Google connection still uses Auth0
+development keys.
 
 Before activation:
 
