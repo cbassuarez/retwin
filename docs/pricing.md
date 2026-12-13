@@ -108,7 +108,7 @@ If accounts stay Pro only, each purchase must create the account: Stripe from th
 ## Work in order
 
 1. Done (3c731c3): the App Clip and the app show no **Buy Pro**, US$99 text or **Enter code** (`webSales()` in `appClip.ts`).
-2. Account deletion in the app: built (`AccountDelete.tsx`, `DELETE /account` in the account Worker, `plans.sql`). It deletes the account at once and queues its Auth0 users for the Management API. Still open: whether deleting an Auth0 user revokes the Sign in with Apple tokens. Auth0's docs do not say. Accounts must not launch without deletion.
+2. Account deletion in the app: built (`AccountDelete.tsx`, `DELETE /account` in the account Worker, `plans.sql`). It deletes the account at once and queues its Auth0 users for the Management API. Deleting the Auth0 user also revokes its Apple tokens ([Auth0 support](https://support.auth0.com/center/s/article/deleted-apple-users-receive-email-service-id-has-revoked-your-sign-in-with-apple-account)), so Apple's revocation rule is met once the Worker has its Management API credentials. Accounts must not launch without them.
 3. Schema: account emails, entitlements, seats and slots. `accounts.email` stops being the key.
 4. Stripe subscriptions with quantity as seats, the `customer.subscription.*` and `invoice.*` events, and the customer portal. Take the one-time Payment Link down at the switch.
 5. Signed offline codes get an expiry (period end plus a grace period). Legacy codes stay perpetual.

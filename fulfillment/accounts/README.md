@@ -48,9 +48,14 @@ Pro plans and account deletion ([plans.sql](plans.sql)):
    only the `delete:users` scope. Store its ID and secret as Worker secrets
    `AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET`. Without them, deleted accounts
    leave their Auth0 users in `provider_deletions` until the hourly job can delete them.
-3. Ask Auth0 whether deleting a user revokes its Sign in with Apple tokens (Apple asks
-   for revocation on account deletion). If it does not, store Apple's token at sign-in
-   and call Apple's revoke endpoint before the Auth0 deletion.
+3. Apple asks for its sign-in tokens to be revoked when an account is deleted. Auth0 does
+   this: deleting a user through `DELETE /api/v2/users/{id}` revokes the user's Apple
+   refresh tokens, with the connection's own Services ID and key, and Apple emails the
+   user that the app's Sign in with Apple access was revoked
+   ([Auth0 support](https://support.auth0.com/center/s/article/deleted-apple-users-receive-email-service-id-has-revoked-your-sign-in-with-apple-account)).
+   So step 2 also covers Apple. To check it, delete a test account that signed in with
+   Apple: the Apple email arrives, and Retwin leaves the iPhone's Settings → Apple
+   Account → Sign in with Apple list.
 
 Focused checks:
 
