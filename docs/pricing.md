@@ -127,9 +127,9 @@ These steps are in the dashboards. The code steps are in the list above.
 
 ### App Store Connect
 
-1. **Business → Agreements:** make sure the Paid Applications agreement is active, with bank, tax (W-9) and contacts. Without it, no IAP sells.
+1. **Business → Agreements:** make sure the Paid Applications agreement is active, with bank, tax (W-9) and contacts. Without it, no IAP sells. Checked on December 13, 2026: the agreement, the bank account and the W-9 are active.
 2. **[Small Business Program](https://developer.apple.com/app-store/small-business-program/):** the Account Holder enrolls and lists every associated developer account. The commission drops from 30% to 15% from the date Apple sets. Over US$1M of proceeds in a year ends it for that year and the next.
-3. **App → Monetization → Subscriptions:** create the group **Pro**, with a display name in each app language.
+3. **App → Monetization → Subscriptions:** create the group **Pro**, with a display name in each app language. Done in English (U.S.) on December 13, 2026: **retwin Pro**. The other app languages are still to add.
 4. In that group, create two subscriptions at the same level, so that a change between them is a crossgrade:
    - `app.retwin.pro.monthly`, 1 month
    - `app.retwin.pro.yearly`, 1 year
@@ -138,17 +138,17 @@ These steps are in the dashboards. The code steps are in the list above.
 
    For each one:
    - Set the US price to the web price. Let Apple equalize the other storefronts, or set them by hand.
-   - Add a display name and description in each language.
-   - Add a review screenshot of the app's paywall.
+   - Add a display name and description in each language. Done in English (U.S.): **retwin Pro Monthly** and **retwin Pro Yearly**, "Pro tools and storage for one seat, monthly" (or "yearly").
+   - Add a review screenshot of the app's paywall. Still to do, from a build with `Store.swift`.
    - Leave **Family Sharing** off. Once it is on, it cannot be turned off.
    - No introductory offer. The free slot is the trial.
-5. **Billing Grace Period:** turn it on.
+5. **Billing Grace Period:** turn it on. On: 16 days, all renewals, production and sandbox.
 6. **App Information → App Store Server Notifications:** enter version 2 URLs for production and sandbox. They point at an accounts Worker route that does not exist yet.
 7. **Users and Access → Integrations → In-App Purchase:** generate a key. Store the key, its ID and the issuer ID as Worker secrets.
 8. **Users and Access → Sandbox:** add test accounts.
-9. **App Privacy:** add **Purchases → Purchase history**, linked to the user.
-10. **Metadata:** add a Terms of Use (EULA) link next to the privacy policy.
-11. **Submit:** the first subscriptions must go with a new app version. Add them in the version's **In-App Purchases and Subscriptions** section.
+9. **App Privacy:** add **Purchases → Purchase history**, linked to the user, once a retwin server receives purchases (a `jwsRepresentation` at sign-in, or the notifications in step 6). Until then the app collects nothing: the label **Data Not Collected** was published on December 13, 2026, with the privacy policy URL and `privacy.html#rights` as the privacy choices URL.
+10. **Metadata:** add a Terms of Use (EULA) link next to the privacy policy. Done on December 13, 2026: the description ends with a Pro section and links to `terms.html` and `privacy.html`. The license agreement stays Apple's standard one, which `terms.html#pro` names. The paywall links to both pages.
+11. **Submit:** the first subscriptions must go with a new app version. Add them in the version's **In-App Purchases and Subscriptions** section. That section appears once both subscriptions have their review screenshots. Build 1 has no `Store.swift`, so a new build is needed first.
 
 Apple sells no seats, so team licenses need nothing here. Team members sign in to the app.
 
