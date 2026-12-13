@@ -46,7 +46,7 @@
 .pro-plan:has(input:checked) { border-color: var(--retwin-blueprint); box-shadow: inset 0 0 0 1px var(--retwin-blueprint); }
 .pro-plan input { width: 18px; height: 18px; margin: 0; accent-color: var(--retwin-blueprint); }
 .pro-plan input:focus-visible { outline: 2px solid var(--retwin-blueprint); outline-offset: 2px; }
-.pro-plan .num { font-variant-numeric: tabular-nums; }
+.pro-plan .pro-price { font-variant-numeric: tabular-nums; text-align: end; }
 .pro-primary, .pro-secondary { min-height: 48px; width: 100%; font-weight: 500; }
 .pro-primary { background: var(--retwin-blueprint); color: var(--retwin-paper); }
 .pro-primary:not(:disabled):hover { background: #00489a; }

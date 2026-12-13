@@ -95,7 +95,7 @@ export default function ProSheet({ reason, onClose }: { reason: ProReason; onClo
             {plans.map(plan => <label key={plan.id} className="pro-plan">
               <input type="radio" name="pro-plan" value={plan.id} checked={chosen === plan.id} onChange={() => setChosen(plan.id)} />
               <span>{plan.period === 'month' ? t('Monthly') : t('Yearly')}</span>
-              <span className="num">{planLabel(plan)}</span>
+              <span className="pro-price">{planLabel(plan)}</span>
             </label>)}
           </fieldset>}
         <button type="button" className="pro-primary" disabled={busy || !chosen || !plans?.length} onClick={subscribe}>
