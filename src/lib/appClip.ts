@@ -20,6 +20,15 @@ export function inShell(host: { __retwinNative?: unknown } = globalThis as { __r
   return !!host.__retwinNative
 }
 
+/**
+ * Inside the app and the App Clip, Apple's rules apply: no web checkout, no price and no
+ * license code (App Review 3.1.1), and no job gate that only a web purchase can open.
+ * Pro is sold on the web. See docs/pricing.md. Change this one check when the app sells Pro.
+ */
+export function webSales(host: { __retwinNative?: unknown } = globalThis as { __retwinNative?: unknown }) {
+  return !inShell(host)
+}
+
 /** On iPhone, the camera is in the App Clip. Never inside the app or the App Clip: that would open the start page again. */
 export function offerClip() {
   return appleTouch() && !inShell()

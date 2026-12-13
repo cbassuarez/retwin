@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { webSales } from '../lib/appClip'
 import { fieldAccess, importFieldKey, operatorPolicy, type OperatorPolicy } from '../lib/fieldAccess'
 import type { SessionThing } from '../lib/session'
 import { installFieldCode, requestFieldRecovery, startFieldJob, type FieldConfig } from './FieldLicenseClient'
@@ -41,6 +42,11 @@ function useOperator(config: FieldConfig) {
 
 /** Use on About and in Session, so operators can activate before leaving the office. */
 export function FieldLicense({ config }: { config: FieldConfig }) {
+  // Buy Pro, the price and code entry stay out of the app and the App Clip.
+  return webSales() ? <LicensePanel config={config} /> : null
+}
+
+function LicensePanel({ config }: { config: FieldConfig }) {
   const { policy, error } = useOperator(config)
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState('')

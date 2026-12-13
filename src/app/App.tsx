@@ -42,7 +42,7 @@ import { SessionPanel } from './panels/SessionPanel'
 import { PlanDesk } from './PlanDesk'
 import { layoutEvent, requestCamera, requestTape } from './tapeIntent'
 import { roomGuide } from '../lib/roomGuide'
-import { inShell } from '../lib/appClip'
+import { inShell, webSales } from '../lib/appClip'
 import { TagSheet } from './TagSheet'
 import type { OverlayMesh } from './TwinOverlay'
 import { Button, fmtLen, Section, Segmented, StatusCard, type LampState, type LockState } from './ui'
@@ -524,7 +524,8 @@ export default function App() {
   }
 
   const tags = scene.tags
-  const fieldPending = !!fieldConfig && stageMode === 'field' && !practice && source !== 'photo' && activePlan !== planId(session)
+  // No job gate in the app or the App Clip: only a web purchase could open it (docs/pricing.md).
+  const fieldPending = !!fieldConfig && webSales() && stageMode === 'field' && !practice && source !== 'photo' && activePlan !== planId(session)
   const aligned = () => !flow && !sheet && !guide && !depthOpen && !blocked && !camFailed && layoutReady &&
     cam.calibrated && counts.ok > 0 && !counts.bad && canCapture(source, status) &&
     (scene.floorOnly || (!!cam.principal?.calibrated && cam.principal.angle === screenAngle() &&
@@ -611,7 +612,7 @@ export default function App() {
       )}
       {flow === 'lines' && <LinesPanel ctx={ctx} />}
       {flow === 'check' && <CheckPanel ctx={ctx} captured={captured} onRetake={closeStep} />}
-      {flow === 'save' && fieldConfig && !saveError && <div className="sec"><FieldLicense config={fieldConfig} /></div>}
+      {flow === 'save' && fieldConfig && webSales() && !saveError && <div className="sec"><FieldLicense config={fieldConfig} /></div>}
       {flow === 'save' && (
         <SessionPanel
           ctx={ctx}

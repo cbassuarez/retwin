@@ -9,6 +9,7 @@ import { isStandalone } from './app/install'
 import { locale, watchLanguage } from './i18n'
 import { isReadingPage } from './app/reading/paths'
 import { installNativeXR } from './lib/nativeXR'
+import { webSales } from './lib/appClip'
 
 // In the retwin app's web view, present ARKit as WebXR before any camera code looks for it.
 installNativeXR()
@@ -38,7 +39,8 @@ if (isReadingPage(page)) {
     else ReactDOM.createRoot(root).render(reader)
   })
 } else {
-  if (!isStandalone() && page === route() && matchesEnglish) ReactDOM.hydrateRoot(root, app)
+  // The static pages carry the web checkout, which the app and the App Clip leave out.
+  if (!isStandalone() && webSales() && page === route() && matchesEnglish) ReactDOM.hydrateRoot(root, app)
   else ReactDOM.createRoot(root).render(app)
   const disposeIntent = installIntent()
   if (import.meta.hot) import.meta.hot.dispose(disposeIntent)

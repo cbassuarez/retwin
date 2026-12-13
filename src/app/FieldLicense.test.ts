@@ -8,6 +8,8 @@ import { m3 } from '../lib/linalg'
 import type { Solution } from '../lib/pose'
 import { fieldCopy, newSession, type LayoutLine } from '../lib/session'
 import { stockById } from '../lib/tape'
+import { webSales } from '../lib/appClip'
+import { FieldAccess } from './FieldAccess'
 import { FieldLicense } from './FieldLicense'
 import { fieldConfiguration, installFieldCode, requestFieldRecovery, startFieldJob } from './FieldLicenseClient'
 import { drawTapeLane } from './lanes'
@@ -24,6 +26,18 @@ it('shows the one-time license, merchant, refund window and both policies before
   for (const phrase of ['US$99 once', 'No subscription', 'permanently', '30 days', 'Sebastian Suarez-Solis',
     'sold through Link', './terms.html', './privacy.html', 'mailto:support@retwin.app']) expect(markup).toContain(phrase)
   expect(markup).not.toContain('Sandbox')
+})
+
+it('keeps checkout, price and code entry out of the app and the App Clip', () => {
+  vi.stubGlobal('__retwinNative', { xr: true, clip: true, version: 1, depth: false })
+  expect(webSales()).toBe(false)
+  for (const each of [config, live]) expect(renderToStaticMarkup(createElement(FieldLicense, { config: each }))).toBe('')
+  const access = renderToStaticMarkup(createElement(FieldAccess))
+  expect(access).toContain('All jobs are free right now.')
+  for (const phrase of ['US$99', 'Proposed terms', 'Buy Pro', 'Enter code', 'buy.stripe.com']) expect(access).not.toContain(phrase)
+  vi.unstubAllGlobals()
+  expect(webSales()).toBe(true)
+  expect(renderToStaticMarkup(createElement(FieldAccess))).toContain('US$99')
 })
 
 function signed(licenseId = 'license-1') {
