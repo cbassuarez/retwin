@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { LazyMotion, domAnimation } from 'framer-motion'
 import App from './app/App'
+import { ProHost } from './app/ProHost'
 import { applyMotion } from './app/motion'
 import { route } from './app/publicPages'
 import { installIntent } from './app/intent'
@@ -23,6 +24,7 @@ const app = (
   <React.StrictMode>
     <LazyMotion features={domAnimation} strict>
       <App />
+      <ProHost />
     </LazyMotion>
   </React.StrictMode>
 )

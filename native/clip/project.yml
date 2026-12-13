@@ -59,6 +59,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.retwin.Clip
         INFOPLIST_FILE: Clip/Info.plist
         CODE_SIGN_ENTITLEMENTS: Clip/RetwinClip.entitlements
+# Local App Store prices for simulator and Debug runs. The products and prices match
+# App Store Connect: group Pro, monthly US$9.99, yearly US$109.99.
+fileGroups:
+  - Retwin.storekit
 schemes:
   Retwin:
     build:
@@ -66,6 +70,7 @@ schemes:
         Retwin: all
     run:
       config: Debug
+      storeKitConfiguration: Retwin.storekit
       environmentVariables:
         # The app's first page in an Xcode run: the same example camera as the App Clip's.
         RETWIN_OPEN: https://retwin.app/c/?camera=example

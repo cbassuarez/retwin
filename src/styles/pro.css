@@ -1,0 +1,72 @@
+/* The Pro sheet (ProSheet.tsx), in the iPhone app only. Same frame as the install sheet. */
+.dlg.pro-sheet {
+  width: 440px;
+  border: 0;
+  background: var(--retwin-paper);
+  color: #152e45;
+  font: 400 16px/1.45 'IBM Plex Sans', sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pro-sheet::backdrop { background: #001e46a8; }
+.pro-sheet .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pro-heading {
+  display: grid;
+  grid-template-columns: 56px 1fr 44px;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 12px 20px 24px;
+  color: var(--retwin-paper);
+  background: var(--retwin-blueprint);
+}
+.pro-heading img { border-radius: 22%; box-shadow: 0 3px 7px #00236361, 0 0 0 1px #ffffff47; }
+.pro-heading h2 { font-size: 25px; font-weight: 500; letter-spacing: -.04em; line-height: 1.1; overflow-wrap: anywhere; }
+.pro-heading button { display: grid; place-items: center; height: 44px; align-self: start; margin-top: -6px; }
+.pro-heading button:hover { color: var(--retwin-citron); }
+.pro-body { display: grid; gap: 12px; padding: 18px 24px 22px; }
+.pro-reason { padding: 10px 12px; border-left: 3px solid var(--retwin-blueprint); background: #0059bd0e; font-weight: 500; }
+.pro-body h3 { font-size: 15px; font-weight: 600; }
+.pro-body ul { display: grid; gap: 8px; }
+.pro-body li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; }
+.pro-body li svg { margin-top: 2px; color: var(--retwin-blueprint); }
+.pro-free { font-size: 14px; color: #3f5065; }
+.pro-plans { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; border: 0; }
+.pro-plan {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px solid #0059bd47;
+  background: #fff;
+  cursor: pointer;
+  font-weight: 500;
+}
+.pro-plan:has(input:checked) { border-color: var(--retwin-blueprint); box-shadow: inset 0 0 0 1px var(--retwin-blueprint); }
+.pro-plan input { width: 18px; height: 18px; margin: 0; accent-color: var(--retwin-blueprint); }
+.pro-plan input:focus-visible { outline: 2px solid var(--retwin-blueprint); outline-offset: 2px; }
+.pro-plan .num { font-variant-numeric: tabular-nums; }
+.pro-primary, .pro-secondary { min-height: 48px; width: 100%; font-weight: 500; }
+.pro-primary { background: var(--retwin-blueprint); color: var(--retwin-paper); }
+.pro-primary:not(:disabled):hover { background: #00489a; }
+.pro-secondary { border: 1px solid #0059bd47; color: var(--retwin-blueprint); }
+.pro-secondary:not(:disabled):hover { background: #0059bd0e; }
+:is(.pro-primary, .pro-secondary):disabled { opacity: .5; }
+.pro-active { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #0059bd47; background: #fff; }
+.pro-message:empty { display: none; }
+.pro-message { font-weight: 500; }
+.pro-legal { font-size: 13px; color: #3f5065; }
+.pro-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+.pro-links a { min-height: 32px; display: inline-flex; align-items: center; color: var(--retwin-blueprint); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 540px) {
+  .dlg.pro-sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px - env(safe-area-inset-top));
+  }
+  .pro-heading { padding-left: 20px; gap: 12px; }
+  .pro-heading h2 { font-size: 23px; }
+  .pro-body { padding: 16px 20px max(22px, env(safe-area-inset-bottom)); }
+}

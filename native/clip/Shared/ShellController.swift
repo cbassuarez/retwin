@@ -11,6 +11,7 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
     private let arView = ARSCNView(frame: .zero)
     private var webView: WKWebView!
     private lazy var bridge = XRBridge(arView: arView)
+    private let store = Store()
     private let signIn = SignIn()
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var requested: URL?
@@ -38,9 +39,13 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         // App-bound domains keep the site's service worker, so saved work opens offline.
         config.limitsNavigationsToAppBoundDomains = true
         config.allowsInlineMediaPlayback = true
-        let info = "window.__retwinNative=Object.freeze({xr:\(ARWorldTrackingConfiguration.isSupported),clip:\(Shell.isClip),version:1,depth:\(XRBridge.hasDepth)})"
+        // `store`: this build sells Pro through the App Store (Store.swift). Never in the App Clip.
+        let info = "window.__retwinNative=Object.freeze({xr:\(ARWorldTrackingConfiguration.isSupported),clip:\(Shell.isClip),version:1,depth:\(XRBridge.hasDepth),store:\(!Shell.isClip)})"
         config.userContentController.addUserScript(WKUserScript(source: info, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(bridge, name: "retwinXR")
+        if !Shell.isClip {
+            config.userContentController.addScriptMessageHandler(store, contentWorld: .page, name: "retwinStore")
+        }
         #if DEBUG
         config.userContentController.addUserScript(WKUserScript(source: PageLog.relay, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(PageLog(), name: "retwinLog")
@@ -58,6 +63,11 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         bridge.webView = web
         bridge.allowed = { Self.isSite($0) }
         bridge.onActive = { [weak self] active in self?.showCamera(active) }
+        if !Shell.isClip {
+            store.webView = web
+            store.allowed = { Self.isSite($0) }
+            store.start()
+        }
 
         for child in [arView, web] as [UIView] {
             child.translatesAutoresizingMaskIntoConstraints = false

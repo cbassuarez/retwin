@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { ArrowLeft, ChevronRight, FolderOpen, PencilRuler, Ruler, Scan, UserRound } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ChevronRight, FolderOpen, PencilRuler, Ruler, Scan, UserRound } from 'lucide-react'
 import { t } from '../i18n'
 import { Segmented } from './ui'
 import { Brand } from './Welcome'
@@ -7,6 +7,7 @@ import { GuideIcon } from './GuideIcon'
 import { LanguageMenu } from './LanguageMenu'
 import { Mitre } from './Mitre'
 import { setFloorPlanTools, useFloorPlanTools } from '../lib/proFeatures'
+import { openPro, usePro } from '../lib/pro'
 import type { AppCtx } from './ctx'
 import '../styles/setup.css'
 import '../styles/settings.css'
@@ -26,6 +27,7 @@ export function SettingsPage({children,ctx,canPlace,blocked,onOpen,onClose,onAcc
   const id = useId()
   const {session,units,patch} = ctx
   const tools = useFloorPlanTools()
+  const pro = usePro()
   return <div className="welcome settings-page">
     <header>
       <Brand />
@@ -50,12 +52,15 @@ export function SettingsPage({children,ctx,canPlace,blocked,onOpen,onClose,onAcc
           {onAccount && <button type="button" className="settings-row" data-destination="account" onClick={onAccount}>
             <UserRound aria-hidden/><span>{t('Account')}</span><ChevronRight aria-hidden/>
           </button>}
+          {pro.gated && <button type="button" className="settings-row" data-destination="pro" aria-haspopup="dialog" onClick={()=>openPro('settings')}>
+            <BadgeCheck aria-hidden/><span>{t('retwin Pro')}{pro.pro && <small>{t('Pro is active.')}</small>}</span><ChevronRight aria-hidden/>
+          </button>}
           <h2>{t('Advanced')}</h2>
           <div className="settings-tools">
             <label className="settings-row settings-pro">
               <PencilRuler aria-hidden/>
               <span>{t('Floor plan tools')} <small className="settings-badge">{t('Pro')}</small>
-                <small id={id + '-pro'}>{t('Refine the room that the camera saw. Free in the preview.')}</small></span>
+                <small id={id + '-pro'}>{pro.gated ? t('Refine the room that the camera saw.') : t('Refine the room that the camera saw. Free in the preview.')}</small></span>
               <input type="checkbox" role="switch" checked={tools} aria-describedby={id + '-pro'}
                 onChange={e => setFloorPlanTools(e.currentTarget.checked)}/>
             </label>

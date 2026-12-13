@@ -1,6 +1,8 @@
 import { t, locale, formatNumber, displayMeasure } from '../i18n'
 import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
 import { useFloorPlanTools } from '../lib/proFeatures'
+import { canUsePro, openPro } from '../lib/pro'
+import { slotAllows, takeSlot } from '../lib/freeSlot'
 import { PhoneCode } from './PhoneCode'
 import { ScanWarning } from './ScanWarning'
 import { exampleRoomFile } from '../lib/exampleRoom'
@@ -303,6 +305,12 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
 
   async function read(selected: File[], reference = false, compare = false, example=false) {
     if (!selected.length || busy) return
+    // Without Pro, where Pro is sold: one new scan each 30 days (freeSlot.ts).
+    // Examples, the reference room and a floor comparison never count.
+    if (!compare && !reference && !example && !canUsePro() && !slotAllows(undefined)) {
+      openPro('scan')
+      return
+    }
     setBusy('Reading the scan on this device…')
     if(!compare){setDraft(undefined);setReading(undefined);choose(0);resetReview();inspect(false)}
     setError('')
@@ -424,6 +432,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     const previous=saving.current.get(s)
     if (previous) return previous
     rememberRoll(stock)
+    if (!draft?.example && !draft?.reference && !canUsePro()) takeSlot(s.thingId)
     const task=saveLayout(s,files).catch(error=>{
       saving.current.delete(s)
       throw error
@@ -584,7 +593,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                 }}
               />
               <div className="launch-actions">
-                <Mitre endIcon={<FolderOpen aria-hidden />} disabled={!!busy} onClick={() => input.current?.click()}>
+                <Mitre endIcon={<FolderOpen aria-hidden />} disabled={!!busy} onClick={() => { if (canUsePro() || slotAllows(undefined)) input.current?.click(); else openPro('scan') }}>
                   {draft ? t('Change scan') : t('Open scan')}
                 </Mitre>
                 <Mitre secondary disabled={!!busy} onClick={() => (choice ? go(2) : void tryExhibit())}>

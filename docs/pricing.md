@@ -47,7 +47,9 @@ Google Play requires Play Billing. In the US, alternative billing and links are 
 
 ## Prices
 
-**Recommended: US$19.99 a month or US$199.99 a year, per seat.** The same price applies on the web and in the App Store, and to each team seat, with no volume discount at launch.
+**Set in App Store Connect on December 12, 2026: US$9.99 a month or US$109.99 a year, per seat** (`app.retwin.pro.monthly`, `app.retwin.pro.yearly`, group Pro). The same price applies on the web and to each team seat, with no volume discount at launch. A yearly plan paid monthly is left out for now: at $9.99 a month it would cost the same as the monthly plan with a 12-month commitment, and it needs the iOS 26.5 SDK.
+
+The research below recommended $19.99 / $199.99. It stays as the evidence for a later price change.
 
 | Evidence (December 12, 2026) | Figure |
 | --- | --- |
@@ -55,19 +57,20 @@ Google Play requires Play Billing. In the US, alternative billing and links are 
 | Yearly price as a multiple of monthly | magicplan and SiteScape 10 times · Polycam and Shapr3D 7.4 to 7.6 times |
 | BLS OEWS May 2025 national median hourly wage | carpenters $29.12 · carpenter helpers $21.05 · set and exhibit designers $36.17 · construction supervisors $38.42 |
 | Value of one job (stand-in until a real shop timing replaces it) | 1.5 crew-hours saved by a carpenter and a helper, wages only, = $75.25 |
-| Net per seat at $19.99 / $199.99 | Apple (15%) $16.99 / $169.99 · Stripe (2.9% + 30¢ + 3.5%, domestic card) $18.41 / $186.89 |
+| Net per seat at $9.99 / $109.99 (set) | Apple (15%) $8.49 / $93.49 · Stripe (2.9% + 30¢ + 3.5%, domestic card) $9.05 / $102.65 |
+| Net per seat at $19.99 / $199.99 (researched) | Apple (15%) $16.99 / $169.99 · Stripe $18.41 / $186.89 |
 
 The reasons:
 - Retwin needs a scan from another app first, so it sits below the scanners and CAD tools and above magicplan's sketch tier.
 - A paying operator runs 2 or more jobs a month, which is worth $150 or more. At 2 jobs, $19.99 keeps 13% of that value, inside the usual 10–20%. At more jobs it keeps less. $29.99 would be at the top of that range for a tool whose field accuracy is still being checked.
-- The yearly price is 10 times monthly, which is about 2 months free, as magicplan and SiteScape do.
+- The researched yearly price is 10 times monthly, which is about 2 months free, as magicplan and SiteScape do. The set yearly price is 11 times monthly, about 1 month free.
 - A year costs twice the old US$99 license, so the lifetime seats of earlier buyers stay a clear gain for them.
 - The fallback is $14.99 / $149.99 if the price survey puts the acceptable range lower.
 
 **Checks:**
-1. App Store Connect shows US proceeds of $16.99 / $169.99 at 15%, or $13.99 / $139.99 at 30% before the Small Business Program applies.
-2. A Stripe sandbox subscription at $19.99 with a US test card shows a fee of $1.58 ($0.88 processing plus $0.70 Managed Payments). If test mode leaves out the Managed Payments part, check the first live charge.
-3. A Van Westendorp survey of 10 or more fabricators or installers puts $19.99 between too cheap and too expensive.
+1. App Store Connect shows US proceeds of $8.49 / $93.49 at 15%, or $6.99 / $76.99 at 30% before the Small Business Program applies.
+2. A Stripe sandbox subscription at $9.99 with a US test card shows a fee of $0.94 ($0.59 processing plus $0.35 Managed Payments). If test mode leaves out the Managed Payments part, check the first live charge.
+3. A Van Westendorp survey of 10 or more fabricators or installers puts $9.99 between too cheap and too expensive. If $9.99 falls below that range, raise the price for new subscribers.
 4. After launch, 5% or more of the people who use up the free slot subscribe within 60 days, and 30–50% of subscriptions are yearly.
 
 The other rules:
@@ -101,14 +104,19 @@ If accounts stay Pro only, each purchase must create the account: Stripe from th
 
 ## Work in order
 
-1. **Before App Review:** inside the Apple shell (`inShell()`), `FieldLicense.tsx` shows **Buy Pro** (Stripe), the US$99 text and **Enter code**. It has no shell check. Code entry breaks 3.1.1 on every storefront. The buy link breaks it outside the US.
+1. Done (3c731c3): the App Clip and the app show no **Buy Pro**, US$99 text or **Enter code** (`webSales()` in `appClip.ts`).
 2. Account deletion in the app, with Apple token revocation.
 3. Schema: account emails, entitlements, seats and slots. `accounts.email` stops being the key.
 4. Stripe subscriptions with quantity as seats, the `customer.subscription.*` and `invoice.*` events, and the customer portal. Take the one-time Payment Link down at the switch.
 5. Signed offline codes get an expiry (period end plus a grace period). Legacy codes stay perpetual.
 6. Replace the first-job record (`fieldAccess.ts`) with the 30-day slot, used at import.
 7. Update the terms, privacy policy, About page and `FieldLicense` copy in all languages.
-8. StoreKit 2 in the parent app only. Pass the storefront country over the bridge. One `purchaseRail()` in the web chooses Stripe, StoreKit, US link or none.
+8. StoreKit 2 in the parent app only. Done on the `pro-subscriptions` branch:
+   - `native/clip/Shared/Store.swift`: products, status, buy, restore and manage over the `retwinStore` bridge, and `Transaction.updates`. `Retwin.storekit` holds the same products for simulator runs.
+   - `src/lib/nativeStore.ts` and `src/lib/pro.ts`: one Pro check. Gates apply only where `__retwinNative.store` is true, so the web and the App Clip keep the free preview until Stripe subscriptions launch.
+   - `src/lib/freeSlot.ts`: one new scan each 30 days, per device until accounts count it.
+   - `ProSheet.tsx`: the paywall, with prices from StoreKit, the renewal terms and links.
+   - Still to do: pass the storefront country, and `appAccountToken` once accounts hold entitlements.
 
 ## Store setup
 
@@ -174,4 +182,4 @@ Apple sells no seats, so team licenses need nothing here. Team members sign in t
 2. Does Pro storage include the scan files? Today the account copy excludes them, and the privacy policy says so.
 3. IAP in the parent app (recommended), or no IAP with the review risk under 3.1.3(b).
 4. A US-only retwin.app link in the App Clip and the app.
-5. The monthly and yearly prices. Recommended: $19.99 / $199.99 (see Prices), pending the survey and a real shop timing.
+5. Decided: $9.99 / $109.99 (see Prices).
