@@ -9,6 +9,9 @@
 		<key>NSAppClipRequestLocationConfirmation</key>
 		<false/>
 	</dict>
+	<!-- Only HTTPS through the system: exempt from export documentation. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>RetwinOrigin</key>
 	<string>$(RETWIN_ORIGIN)</string>
 	<key>WKAppBoundDomains</key>
