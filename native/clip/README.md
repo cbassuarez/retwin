@@ -66,7 +66,7 @@ A Debug build loads the same path, query and fragment from the development serve
 
 ## Release
 
-1. In App Store Connect, create the app `app.retwin` with its App Clip. Add an advanced App Clip experience for `https://retwin.app/c/`. For both the default and the advanced experience, use the header image [`app-clip-card.jpg`](app-clip-card.jpg) (1800 × 1200, no transparency), the subtitle *Place your layout in the room* and the action **Open**. The image matches the page under the card, `/c/` (`clipPage` in `vite.config.ts`): the example exhibit standing in the tape outline that the page draws.
+1. In App Store Connect, create the app `app.retwin` with its App Clip. Add an advanced App Clip experience for `https://retwin.app/c/`. The product page header is [`app-store-header.png`](app-store-header.png) (3840 × 1646, PNG only). For both the default and the advanced experience, use the header image [`app-clip-card.jpg`](app-clip-card.jpg) (1800 × 1200, no transparency), the subtitle *Place your layout in the room* and the action **Open**. The image matches the page under the card, `/c/` (`clipPage` in `vite.config.ts`): the example exhibit standing in the tape outline that the page draws.
 2. Set the repository variable `RETWIN_APP_CLIP` to `{"team":"TEAM_ID","appStoreId":"APP_STORE_ID"}`. The site build then adds:
    - `/c/`, the page with the App Clip card.
    - `/.well-known/apple-app-site-association`.
