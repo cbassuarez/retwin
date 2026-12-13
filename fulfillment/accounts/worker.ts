@@ -9,6 +9,9 @@ type Env = OidcConfig & {
   APPLE_APP_IDS?: string
   DB: Database
   AUTH_LIMIT?: { limit: (params: { key: string }) => Promise<{ success: boolean }> }
+  /** A machine-to-machine Auth0 app with the delete:users scope (wrangler secrets). */
+  AUTH0_MGMT_CLIENT_ID?: string
+  AUTH0_MGMT_CLIENT_SECRET?: string
 }
 type Method = 'google' | 'password' | 'apple'
 // Auth0 connection names, and the prefix of each connection's user IDs.
@@ -39,11 +42,20 @@ function setCookie(response: Response, key: string, value = '', seconds = 0) {
 }
 const empty = (status: number) => new Response(null, { status })
 const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location } })
-const paid = `EXISTS (SELECT 1 FROM orders WHERE operator_email = a.email AND status = 'paid' AND code IS NOT NULL)`
+const legacy = `EXISTS (SELECT 1 FROM orders WHERE operator_email = a.email AND status = 'paid' AND code IS NOT NULL)`
+// The App Store and Stripe keep access for a short grace period after a failed renewal.
+const grace = 16 * 86400
+/** Pro: a US$99 license, or a plan (plans.sql) that is active or in its grace period. */
+function paidAt(now: number) {
+  const at = Math.floor(now)
+  return `(${legacy} OR EXISTS (SELECT 1 FROM account_plans p WHERE p.account_id = a.id
+    AND p.status IN ('active','grace','past_due')
+    AND (p.period_end IS NULL OR p.period_end + (CASE p.status WHEN 'active' THEN 0 ELSE ${grace} END) > ${at})))`
+}
 
 function current(db: Database, hash: string, now: number) {
   if (!hash) return null
-  return db.prepare(`SELECT a.id,a.email,s.subject,i.method,s.csrf,${paid} AS paid
+  return db.prepare(`SELECT a.id,a.email,s.subject,i.method,s.csrf,${paidAt(now)} AS paid
     FROM account_sessions s JOIN account_identities i ON i.subject=s.subject
     JOIN accounts a ON a.id=i.account_id WHERE s.digest=? AND s.expires_at>?`).bind(hash, now).first<Session>()
 }
@@ -105,7 +117,7 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
       }
       if (method === session.method || (login.target && method !== login.target)) return done('mismatch')
       const inserted = await db.prepare(`INSERT OR IGNORE INTO account_identities(subject,account_id,method,created_at)
-        SELECT ?,a.id,?,? FROM accounts a WHERE a.id=? AND ${paid}
+        SELECT ?,a.id,?,? FROM accounts a WHERE a.id=? AND ${paidAt(now)}
         AND EXISTS (SELECT 1 FROM account_sessions WHERE digest=? AND subject=? AND expires_at>?)`)
         .bind(subject, method, now, session.id, hash, session.subject, now).run()
       if (!inserted.meta.changes) return done('mismatch')
@@ -121,11 +133,13 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
           SELECT ?,id,?,? FROM accounts WHERE id=?`).bind(subject, method, now, id),
       ])
     }
-    const account = await db.prepare(`SELECT ${paid} AS paid, EXISTS(SELECT 1 FROM account_identities
+    const account = await db.prepare(`SELECT ${paidAt(now)} AS paid, EXISTS(SELECT 1 FROM account_identities
       WHERE account_id=a.id AND subject=?) AS bound FROM accounts a WHERE a.email=?`)
       .bind(subject, email).first<{ paid: number; bound: number }>()
-    if (!account?.paid) return done('unpaid')
-    if (!account.bound) return done('original')
+    // An account is made only with Pro. Once made, it stays open without Pro, read-only,
+    // so its owner can still open, export and delete it (App Review 5.1.1(v)).
+    if (!account) return done('unpaid')
+    if (!account.bound) return done(account.paid ? 'original' : 'unpaid')
     const token = random()
     await db.batch([
       db.prepare('DELETE FROM account_sessions WHERE digest=?').bind(hash),
@@ -142,7 +156,7 @@ async function api(req: Request, env: Env, url: URL, now: number) {
   const path = url.pathname, post = req.method === 'POST'
   if (req.method === 'GET' && path === '/health') {
     await env.DB.prepare(`SELECT 1 FROM account_designs, account_sessions, account_logins,
-      account_identities, accounts, orders LIMIT 0`).first()
+      account_identities, accounts, orders, account_plans, provider_deletions LIMIT 0`).first()
     return Response.json({ service: 'retwin.accounts.v1' })
   }
   if (req.method === 'GET' && path === '/callback') return callback(req, env, url, now)
@@ -171,7 +185,8 @@ async function api(req: Request, env: Env, url: URL, now: number) {
     if (!session) return Response.json({ paid: false })
     const { results } = await env.DB.prepare('SELECT method FROM account_identities WHERE account_id=? ORDER BY created_at')
       .bind(session.id).all<{ method: Method }>()
-    return Response.json({ email: session.email, csrf: session.csrf, paid: !!session.paid, methods: results.map(i => i.method) })
+    return Response.json({ email: session.email, csrf: session.csrf, paid: !!session.paid, methods: results.map(i => i.method),
+      plan: session.paid ? await plan(env.DB, session.id, now) : null })
   }
   if (!session) return empty(401)
   // Even reads are tied to this exact session, including across account switches in another tab.
@@ -183,13 +198,78 @@ async function api(req: Request, env: Env, url: URL, now: number) {
     setCookie(result, loginKey)
     return result
   }
-  if (!session.paid) return empty(403)
+  if (path === '/account' && req.method === 'DELETE') return removeAccount(env, session, now)
+  if (!session.paid && post) return empty(403)
   if (post && path === '/link') {
     const target = url.searchParams.get('method')
     if (target !== null && (!isMethod(target) || target === session.method)) return empty(400)
     return begin(env, now, 'confirm', view, hash, session.method, target ?? undefined)
   }
   return designs(req, env.DB, session.id, now)
+}
+
+/** Where Pro comes from, for the account page. A plan first, then a US$99 license. */
+async function plan(db: Database, account: string, now: number) {
+  const row = await db.prepare(`SELECT source,status,period_end AS periodEnd,will_renew AS willRenew FROM account_plans
+    WHERE account_id=? AND status IN ('active','grace','past_due') AND (period_end IS NULL OR period_end+?>?)
+    ORDER BY period_end IS NULL DESC, period_end DESC LIMIT 1`).bind(account, grace, now)
+    .first<{ source: string; status: string; periodEnd: number | null; willRenew: number | null }>()
+  if (!row) return { source: 'legacy', status: 'active', periodEnd: null, willRenew: null }
+  return { ...row, willRenew: row.willRenew === null ? null : !!row.willRenew }
+}
+
+/**
+ * Deletes the account at once: its sign-in methods, sessions, saved designs and plans
+ * (ON DELETE CASCADE). Order and license records stay in `orders` for the law and for
+ * the perpetual US$99 license. The Auth0 users of its sign-in methods go to a queue.
+ */
+async function removeAccount(env: Env, session: Session, now: number) {
+  const db = env.DB
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO provider_deletions(subject,requested_at)
+      SELECT subject,? FROM account_identities WHERE account_id=?`).bind(now, session.id),
+    db.prepare('DELETE FROM accounts WHERE id=?').bind(session.id),
+  ])
+  await deleteProviderUsers(env)
+  const result = Response.json({ deleted: true })
+  setCookie(result, sessionKey)
+  setCookie(result, loginKey)
+  return result
+}
+
+/** Deletes queued users through the Auth0 Management API. Without its credentials, they wait. */
+async function deleteProviderUsers(env: Env) {
+  if (!env.AUTH0_MGMT_CLIENT_ID || !env.AUTH0_MGMT_CLIENT_SECRET) return
+  const db = env.DB
+  try {
+    const { results } = await db.prepare('SELECT subject FROM provider_deletions ORDER BY requested_at LIMIT 50')
+      .all<{ subject: string }>()
+    if (!results.length) return
+    const response = await fetch(env.AUTH0_ISSUER + '/oauth/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'client_credentials', client_id: env.AUTH0_MGMT_CLIENT_ID,
+        client_secret: env.AUTH0_MGMT_CLIENT_SECRET, audience: env.AUTH0_ISSUER + '/api/v2/' }),
+    })
+    if (!response.ok) return
+    const { access_token: token } = (await response.json()) as { access_token?: string }
+    if (typeof token !== 'string' || !token) return
+    const prefix = env.AUTH0_ISSUER + '/'
+    for (const { subject } of results) {
+      const user = subject.startsWith(prefix) ? subject.slice(prefix.length) : ''
+      let done = !user
+      if (user) {
+        const reply = await fetch(env.AUTH0_ISSUER + '/api/v2/users/' + encodeURIComponent(user), {
+          method: 'DELETE', headers: { Authorization: 'Bearer ' + token },
+        })
+        // 404: already gone, for example after an earlier attempt.
+        done = reply.ok || reply.status === 404
+      }
+      await db.prepare(done ? 'DELETE FROM provider_deletions WHERE subject=?'
+        : 'UPDATE provider_deletions SET attempts=attempts+1 WHERE subject=?').bind(subject).run()
+    }
+  } catch {
+    // The hourly job tries again.
+  }
 }
 
 const seconds = () => Math.floor(Date.now() / 1000)
@@ -220,5 +300,6 @@ export default {
       env.DB.prepare('DELETE FROM account_logins WHERE expires_at<=?').bind(now),
       env.DB.prepare('DELETE FROM account_sessions WHERE expires_at<=?').bind(now),
     ])
+    await deleteProviderUsers(env)
   },
 }

@@ -22,14 +22,14 @@ const apple = { email, sub: 'apple|001234.four', emailVerified: true }
 const sessionCookie = '__Host-retwin'
 const transactionCookie = '__Host-retwin-login'
 type Identity = typeof password
-type Options = { csrf?: string; origin?: string; noMarker?: boolean; body?: string }
+type Options = { csrf?: string; origin?: string; noMarker?: boolean; body?: string; method?: string }
 
 // The hosted fixture applies the real order schema and runs D1 batches atomically.
 // Keep the Worker, redirects, cookies and authorization checks real, replacing
 // only the external authorization-code exchange with a synthetic identity.
-function fixture() {
+function fixture(extra: Record<string, string> = {}) {
   const { db, sqlite } = testDb()
-  const env = { DB: db, ...config }
+  const env = { DB: db, ...config, ...extra }
   const identities = new Map<string, Identity>()
   const exchange = vi.mocked(exchangeCode).mockReset().mockImplementation(async (_, code) => {
     const identity = identities.get(code)
@@ -44,7 +44,7 @@ function fixture() {
     vi.restoreAllMocks()
     expect(network).not.toHaveBeenCalled()
   })
-  for (const file of ['schema', 'designs'])
+  for (const file of ['schema', 'designs', 'plans'])
     sqlite.exec(readFileSync(new URL(`../../fulfillment/accounts/${file}.sql`, import.meta.url), 'utf8'))
   const order = sqlite.prepare(`INSERT INTO orders
     (id, payment_intent, buyer_email, operator_email, status, license_id, operator_id, code, created_at, updated_at)
@@ -54,7 +54,7 @@ function fixture() {
 
   function browser() {
     const cookies = new Map<string, string>()
-    async function request(path: string, { csrf, origin = config.APP_ORIGIN, noMarker, body }: Options = {}) {
+    async function request(path: string, { csrf, origin = config.APP_ORIGIN, noMarker, body, method: verb }: Options = {}) {
       const headers = new Headers()
       const callback = path.startsWith('/callback?')
       if (!callback) {
@@ -64,7 +64,7 @@ function fixture() {
         if (body) headers.set('Content-Type', 'application/json')
       }
       if (cookies.size) headers.set('Cookie', [...cookies].map(pair => pair.join('=')).join('; '))
-      const method = callback || (path === '/designs' && !body) || path === '/session' ? 'GET' : 'POST'
+      const method = verb ?? (callback || (path === '/designs' && !body) || path === '/session' ? 'GET' : 'POST')
       const response = await worker.fetch(new Request(config.ORIGIN + path, { headers, method, body }), env)
       for (const cookie of response.headers.getSetCookie()) {
         const [name, value] = cookie.split(';')[0].split('=')
@@ -106,7 +106,7 @@ function fixture() {
     }
     return { cookies, request, start, callback, session, login }
   }
-  return { sqlite, browser, exchange }
+  return { sqlite, browser, exchange, env }
 }
 
 function authorization(url: string, connection: string | null) {
@@ -294,16 +294,116 @@ it('enforces transaction and session expiry even if the browser keeps old cookie
   expect(await client.session()).toEqual({ paid: false })
 })
 
-it('rechecks paid status before serving designs and rejects a new login after refund', async () => {
+it('keeps an account read-only after a refund: open and delete designs, no saving or linking', async () => {
   const { sqlite, browser } = fixture()
   const client = browser()
   const { csrf } = await client.login()
   expect((await client.request('/designs', { csrf })).status).toBe(200)
   sqlite.exec("UPDATE orders SET status='refunded' WHERE id='order'")
-  expect((await client.request('/designs', { csrf })).status).toBe(403)
+  expect((await client.request('/designs', { csrf })).status).toBe(200)
+  expect((await client.request('/designs', { csrf, body: '{}' })).status).toBe(403)
   expect((await client.request('/link', { csrf })).status).toBe(403)
-  expect(await client.session()).toMatchObject({ paid: false, email })
-  expect(await browser().login()).toEqual({ paid: false })
+  expect(await client.session()).toMatchObject({ paid: false, email, plan: null })
+  // The owner can still sign in, to open, export or delete the account.
+  expect(await browser().login()).toMatchObject({ paid: false, email })
+  // A matching email without an account still gets nothing.
+  sqlite.exec("UPDATE orders SET status='refunded' WHERE id='other'")
+  expect(await browser().login(other)).toEqual({ paid: false })
+})
+
+it('deletes the account, its sign-ins, sessions, plans and saved designs, and keeps the order', async () => {
+  const { sqlite, browser } = fixture()
+  const client = browser(), second = browser()
+  const { csrf } = await client.login()
+  await second.login()
+  const job = newSession('wall', 'Entry')
+  const y = -job.features.site.properties.floorToCenter
+  job.features.layout.properties.lines.push({ id: 'a', label: 'Floor', pts: [[0, y, 0], [1, y, 0]], plane: 'floor', source: 'manual' })
+  expect((await client.request('/designs', { csrf, body: JSON.stringify(portableDesign(job)) })).status).toBe(201)
+  sqlite.exec(`INSERT INTO account_plans(id,account_id,source,external_id,status,period_end,created_at,updated_at)
+    SELECT 'p1',id,'apple','2000001',  'active',NULL,1,1 FROM accounts`)
+
+  expect((await client.request('/account', { method: 'DELETE' })).status).toBe(403)
+  expect((await client.request('/account', { csrf: 'wrong', method: 'DELETE' })).status).toBe(403)
+  const deleted = await client.request('/account', { csrf, method: 'DELETE' })
+  expect(deleted.status).toBe(200)
+  expect(await deleted.json()).toEqual({ deleted: true })
+  expect(client.cookies.has(sessionCookie)).toBe(false)
+
+  const count = (table: string) => Number((sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n)
+  for (const table of ['accounts', 'account_identities', 'account_sessions', 'account_designs', 'account_plans'])
+    expect(count(table), table).toBe(0)
+  expect(count('orders')).toBe(2)
+  // Without Management API credentials, the Auth0 user waits in the queue.
+  expect(sqlite.prepare('SELECT subject FROM provider_deletions').all()).toEqual([{ subject: config.AUTH0_ISSUER + '/' + password.sub }])
+  // Every session of the account ends, including one on another device.
+  expect(await second.session()).toEqual({ paid: false })
+  // The perpetual license can open a new, empty account later.
+  expect(await browser().login()).toMatchObject({ paid: true, email, methods: ['password'] })
+})
+
+it('deletes a read-only account', async () => {
+  const { sqlite, browser } = fixture()
+  const client = browser()
+  const { csrf } = await client.login()
+  sqlite.exec("UPDATE orders SET status='refunded' WHERE id='order'")
+  expect((await client.request('/account', { csrf, method: 'DELETE' })).status).toBe(200)
+  expect(Number((sqlite.prepare('SELECT count(*) AS n FROM accounts').get() as { n: number }).n)).toBe(0)
+})
+
+it('grants Pro from an App Store plan, through the grace period, and read-only after it ends', async () => {
+  const { sqlite, browser } = fixture()
+  const client = browser()
+  await client.login()
+  sqlite.exec("UPDATE orders SET status='refunded' WHERE id='order'")
+  const now = Math.floor(Date.now() / 1000), day = 86400
+  const plan = (status: string, end: number | null) => {
+    sqlite.exec('DELETE FROM account_plans')
+    sqlite.prepare(`INSERT INTO account_plans(id,account_id,source,external_id,status,period_end,will_renew,created_at,updated_at)
+      SELECT 'p1',id,'apple','2000001',?,?,1,1,1 FROM accounts`).run(status, end)
+  }
+  plan('active', now + 30 * day)
+  expect(await client.session()).toMatchObject({ paid: true, plan: { source: 'apple', status: 'active', periodEnd: now + 30 * day, willRenew: true } })
+  plan('active', now - day)
+  expect((await client.session()).paid).toBe(false)
+  plan('grace', now - day)
+  expect(await client.session()).toMatchObject({ paid: true, plan: { status: 'grace' } })
+  plan('grace', now - 17 * day)
+  expect((await client.session()).paid).toBe(false)
+  plan('ended', now + day)
+  expect((await client.session()).paid).toBe(false)
+})
+
+it('deletes the Auth0 users with Management API credentials, and keeps a failed one for the hourly job', async () => {
+  const { sqlite, browser, env } = fixture({ AUTH0_MGMT_CLIENT_ID: 'mgmt', AUTH0_MGMT_CLIENT_SECRET: 'secret' })
+  const client = browser()
+  const { csrf } = await client.login()
+  sqlite.exec(`INSERT INTO provider_deletions(subject,requested_at) VALUES ('${config.AUTH0_ISSUER}/google-oauth2|gone',1)`)
+  const calls: string[] = []
+  let fail = true
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input)
+    calls.push((init?.method ?? 'GET') + ' ' + url)
+    if (url.endsWith('/oauth/token')) {
+      expect(JSON.parse(String(init?.body))).toEqual({ grant_type: 'client_credentials', client_id: 'mgmt',
+        client_secret: 'secret', audience: config.AUTH0_ISSUER + '/api/v2/' })
+      return Response.json({ access_token: 'token' })
+    }
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token')
+    if (url.includes(encodeURIComponent('google-oauth2|gone'))) return new Response(null, { status: 404 })
+    return new Response(null, { status: fail ? 500 : 204 })
+  }))
+  expect((await client.request('/account', { csrf, method: 'DELETE' })).status).toBe(200)
+  expect(calls).toEqual([
+    'POST ' + config.AUTH0_ISSUER + '/oauth/token',
+    'DELETE ' + config.AUTH0_ISSUER + '/api/v2/users/' + encodeURIComponent('google-oauth2|gone'),
+    'DELETE ' + config.AUTH0_ISSUER + '/api/v2/users/' + encodeURIComponent(password.sub),
+  ])
+  expect(sqlite.prepare('SELECT subject,attempts FROM provider_deletions').all())
+    .toEqual([{ subject: config.AUTH0_ISSUER + '/' + password.sub, attempts: 1 }])
+  fail = false
+  await worker.scheduled(undefined, env)
+  expect(sqlite.prepare('SELECT count(*) AS n FROM provider_deletions').get()).toEqual({ n: 0 })
 })
 
 it('revokes the session server-side on logout and returns the fixed provider logout URL', async () => {

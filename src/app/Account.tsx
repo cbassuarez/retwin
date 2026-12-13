@@ -3,6 +3,7 @@ import { Check, ChevronDown, Link2, LogOut, Mail, ArrowLeft } from 'lucide-react
 import { t } from '../i18n'
 import type { SessionThing } from '../lib/session'
 import { accountRequest, leaveForAuth } from './accountClient'
+import { AccountDelete } from './AccountDelete'
 import { AccountDesigns } from './AccountDesigns'
 import { Button } from './ui'
 import '../styles/account.css'
@@ -22,6 +23,7 @@ function notice(status: string) {
   switch (status) {
     case 'verify': return t('Verify your email, then try again.')
     case 'unpaid': return t('No active license was found for this email. Check the operator address on your license.')
+    case 'ended': return t('Pro is not active on this account. Saved designs are read-only.')
     case 'original': return t('Sign in with your original method, then link the other one here.')
     case 'mismatch': return t('The sign-ins did not match. Use the same verified email for both.')
     case 'canceled': return t('Sign-in canceled.')
@@ -55,7 +57,7 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
         const state: Session = await response.json()
         if (signal.aborted) return
         setSession(state)
-        if (state.email && !state.paid) setMessage('unpaid')
+        if (state.email && !state.paid) setMessage('ended')
         else if (!state.email && (status === 'signed-in' || status === 'linked')) setMessage('changed')
       } catch {
         if (!signal.aborted) setMessage('unavailable')
@@ -122,6 +124,7 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
         <button type="button" aria-label={t('Back')} onClick={onClose}><ArrowLeft aria-hidden /></button>
       </header>
       {error && <p className="account-notice" role="alert">{error}</p>}
+      {message === 'deleted' && <p className="account-done" role="status">{t('Your account is deleted. Layouts on this device stay.')}</p>}
       {!session ? message === 'unavailable'
         ? <Button onClick={() => { setMessage('open'); refresh() }}>{t('Try again')}</Button>
         : <p role="status">{t('Loading…')}</p>
@@ -137,12 +140,12 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
           <p>{t('Use the email assigned to your paid Retwin license. You can create a password on the next screen.')}</p>
           <p>{t('With Apple, share your real email instead of hiding it, so it matches your license.')}</p>
         </section> : <>
+          {session.csrf && <AccountDesigns key={session.csrf} current={current} request={request} readOnly={!session.paid}
+            onOpen={async design => {
+              if (!canLeave()) { setMessage('saving'); return }
+              await onOpen(design)
+            }} />}
           {session.paid && session.csrf && <>
-            <AccountDesigns key={session.csrf} current={current} request={request}
-              onOpen={async design => {
-                if (!canLeave()) { setMessage('saving'); return }
-                await onOpen(design)
-              }} />
             <details className="account-methods">
               <summary>{t('Sign-in methods')}<ChevronDown aria-hidden /></summary>
               <ul>{methods.map(method => <li key={method}><Check aria-hidden />
@@ -158,6 +161,8 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
             {message === 'linked' && methods.length === 2 && <p role="status">{t('Both sign-in methods now open the same designs.')}</p>}
             {message === 'linked' && methods.length === 3 && <p role="status">{t('All three sign-in methods now open the same designs.')}</p>}
           </>}
+          {session.csrf && <AccountDelete request={request} disabled={busy}
+            onDeleted={() => { setSession({ paid: false }); setMessage('deleted') }} />}
         </>}
       <footer>
         <a href="./privacy.html#account" target="_blank" rel="noopener noreferrer">{t('Privacy policy')}</a>

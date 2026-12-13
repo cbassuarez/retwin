@@ -100,7 +100,7 @@ Today an account is a verified email with a paid order (`accounts.email UNIQUE`)
 - **An App Store purchase before the account exists.** No email match: at sign-in, the app sends the purchase's signed transaction (`jwsRepresentation`) to the Worker. The Worker verifies it against Apple's certificate chain, then attaches its `originalTransactionId` to the new account. A purchase made while signed in also carries `appAccountToken`. This works with a hidden email.
 - **A team invitation.** The invitation is the seat. Accepting it with any sign-in method creates the account.
 - **The free slot.** It stays on each device (`freeSlot.ts`). Clearing the app's data, or switching between Safari, the Home Screen web app and the App Clip, starts a new slot. This is accepted.
-- **When Pro ends.** The account stays, read-only: sign in, open and export layouts, link methods, delete the account. Nothing new saves to it. Apple's deletion rule still applies.
+- **When Pro ends.** The account stays, read-only: sign in, open and delete saved designs, delete the account. Nothing new saves to it, and no new sign-in method links to it. Apple's deletion rule still applies.
 - **Merging** stays proof-of-both, as in rules 2 and 3.
 
 If accounts stay Pro only, each purchase must create the account: Stripe from the checkout email, and Apple through Sign in with Apple in the same flow. The free slot is then counted in each browser's storage only.
@@ -108,7 +108,7 @@ If accounts stay Pro only, each purchase must create the account: Stripe from th
 ## Work in order
 
 1. Done (3c731c3): the App Clip and the app show no **Buy Pro**, US$99 text or **Enter code** (`webSales()` in `appClip.ts`).
-2. Account deletion in the app, with Apple token revocation.
+2. Account deletion in the app: built (`AccountDelete.tsx`, `DELETE /account` in the account Worker, `plans.sql`). It deletes the account at once and queues its Auth0 users for the Management API. Still open: whether deleting an Auth0 user revokes the Sign in with Apple tokens. Auth0's docs do not say. Accounts must not launch without deletion.
 3. Schema: account emails, entitlements, seats and slots. `accounts.email` stops being the key.
 4. Stripe subscriptions with quantity as seats, the `customer.subscription.*` and `invoice.*` events, and the customer portal. Take the one-time Payment Link down at the switch.
 5. Signed offline codes get an expiry (period end plus a grace period). Legacy codes stay perpetual.

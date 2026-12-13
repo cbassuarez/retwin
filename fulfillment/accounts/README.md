@@ -38,6 +38,19 @@ Before activation:
    build. Leave the flag unset to keep the account entry points off. The Pages
    workflow intentionally does not enable it yet.
 
+Pro plans and account deletion ([plans.sql](plans.sql)):
+
+1. Apply [plans.sql](plans.sql) to `retwin-licenses-live` as an additive migration,
+   before the Worker that reads it. `/health` fails until it is applied.
+   `npx wrangler d1 execute retwin-licenses-live --remote --file fulfillment/accounts/plans.sql`
+2. In Auth0, create a machine-to-machine application for the Auth0 Management API with
+   only the `delete:users` scope. Store its ID and secret as Worker secrets
+   `AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET`. Without them, deleted accounts
+   leave their Auth0 users in `provider_deletions` until the hourly job can delete them.
+3. Ask Auth0 whether deleting a user revokes its Sign in with Apple tokens (Apple asks
+   for revocation on account deletion). If it does not, store Apple's token at sign-in
+   and call Apple's revoke endpoint before the Auth0 deletion.
+
 Focused checks:
 
 ```sh

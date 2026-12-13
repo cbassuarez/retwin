@@ -13,6 +13,8 @@ type Props = {
   current?: SessionThing
   onOpen: (session: SessionThing) => Promise<void>
   request: (path: string, init?: RequestInit) => Promise<Response>
+  /** Without Pro: open and delete saved designs, no new copies. */
+  readOnly?: boolean
 }
 
 const full = () => t('You have 100 saved designs. Delete a copy to make room.')
@@ -27,7 +29,7 @@ function proposedName(session: SessionThing) {
     ? name.slice(0, 120) : t('Untitled layout')
 }
 
-export function AccountDesigns({ current, onOpen, request }: Props) {
+export function AccountDesigns({ current, onOpen, request, readOnly }: Props) {
   const [designs, setDesigns] = useState<Design[]>()
   const [title, setTitle] = useState<{ id: string; value: string }>()
   const [confirming, setConfirming] = useState<string>()
@@ -147,7 +149,7 @@ export function AccountDesigns({ current, onOpen, request }: Props) {
           <RefreshCw aria-hidden />
         </Button>
       </div>
-      {designs && (designs.length >= 100 ? <p>{full()}</p> : layout ? (
+      {designs && !readOnly && (designs.length >= 100 ? <p>{full()}</p> : layout ? (
         <form className="design-save" onSubmit={event => { event.preventDefault(); save() }}>
           <label>
             {t('Design name')}
