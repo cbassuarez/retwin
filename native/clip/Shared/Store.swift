@@ -109,7 +109,7 @@ final class Store: NSObject, WKScriptMessageHandlerWithReply {
         case .pending:
             return "pending"
         case .userCancelled:
-            return "cancelled"
+            return "canceled"
         @unknown default:
             return "failed"
         }

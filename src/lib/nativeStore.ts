@@ -10,7 +10,7 @@
 export type StorePeriod = 'month' | 'year'
 export type StorePlan = { id: string; name: string; description: string; price: string; period: StorePeriod }
 export type StoreStatus = { pro: boolean; product?: string; expires?: number; willRenew?: boolean }
-export type PurchaseResult = 'purchased' | 'pending' | 'cancelled' | 'failed'
+export type PurchaseResult = 'purchased' | 'pending' | 'canceled' | 'failed'
 
 type Handler = { postMessage(message: unknown): Promise<unknown> }
 export type StoreHost = {
@@ -62,7 +62,7 @@ export async function storeStatus(h?: StoreHost) { return readStatus(await call(
 
 export async function buy(id: string, h?: StoreHost): Promise<PurchaseResult> {
   const reply = await call({ type: 'buy', id }, h)
-  return reply === 'purchased' || reply === 'pending' || reply === 'cancelled' ? reply : 'failed'
+  return reply === 'purchased' || reply === 'pending' || reply === 'canceled' ? reply : 'failed'
 }
 
 /** Asks the App Store for this Apple Account's purchases again. */
