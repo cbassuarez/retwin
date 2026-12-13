@@ -15,8 +15,8 @@ import type { ReadingPage } from './paths'
 import type { Line, Reading } from './types'
 
 const example = 'data:text/plain;charset=utf-8,' + encodeURIComponent(exampleRoomObj())
-const sectionLabel: Line = ['On this page','Auf dieser Seite','Sur cette page','このページの内容','En esta página','Nesta página']
-const topLabel: Line = ['Back to top','Nach oben','Haut de page','ページ上部へ','Volver arriba','Voltar ao início']
+const sectionLabel: Line = ['On this page','Auf dieser Seite','Sur cette page','このページの内容','En esta página','Nesta página','In questa pagina','本页内容','이 페이지의 내용']
+const topLabel: Line = ['Back to top','Nach oben','Haut de page','ページ上部へ','Volver arriba','Voltar ao início','Torna su','返回顶部','맨 위로']
 
 function text(line: Line) {
   return say(line).split(/\[\[(.+?)\]\]/g).map((segment, i) =>

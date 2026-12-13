@@ -20,10 +20,10 @@ import { usePageEscape } from './useToolPages'
 import { ChevronLeft, ChevronRight, Download } from './icons'
 import { Smartphone } from 'lucide-react'
 import { fmtLen } from './ui'
-import { appClip, appleTouch, clipLink } from '../lib/appClip'
+import { clipLink, offerClip } from '../lib/appClip'
 import { TransferActions } from './PhoneTransfer'
 import { PhoneCode } from './PhoneCode'
-import { clearTape, wantsTape } from './tapeIntent'
+import { clearTape, wantsCamera, wantsTape } from './tapeIntent'
 import { sourceNotice } from './sourceNotice'
 import '../styles/roomGuide.css'
 
@@ -161,9 +161,11 @@ type EntryProps = CameraTape & Capture & {
 function CameraEntry(props:EntryProps & PickerState) {
   // A layout chosen in the model step opens here at its tape picker.
   const [picking, setPicking] = useState(()=>!!props.direct && !props.tapeReady && wantsTape(props.session.thingId))
-  useEffect(()=>{if(picking){clearTape();props.onPicker?.(true)}},[])// eslint-disable-line react-hooks/exhaustive-deps
+  // In the iPhone app and App Clip, a plan from Safari opens straight into the camera. Its tape is already chosen.
+  const [camera] = useState(()=>!!props.direct && wantsCamera(props.session.thingId))
+  useEffect(()=>{if(camera)clearTape();else if(picking){clearTape();props.onPicker?.(true)}},[])// eslint-disable-line react-hooks/exhaustive-deps
   function pick(open:boolean) {setPicking(open);props.onPicker?.(open)}
-  if (props.tapeReady) return <Preview {...props}/>
+  if (props.tapeReady || camera) return <Preview {...props} tapeReady autoStart={camera}/>
   return <>
     <Mitre disabled={props.disabled} onClick={()=>pick(true)}>{msg('Choose tape')}</Mitre>
     {picking && <TapeGate session={props.session} onClose={()=>pick(false)}>
@@ -177,7 +179,7 @@ function CameraEntry(props:EntryProps & PickerState) {
   </>
 }
 
-function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom}:EntryProps) {
+function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom,autoStart=false}:EntryProps & {autoStart?:boolean}) {
   // Tape can change while the original async XR session stays open.
   const capture = useRef(onRoom)
   capture.current = onRoom
@@ -187,8 +189,14 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
   const preview=unlocked===plan
   const [sending,send]=useState(false)
   // Safari has no WebXR. On iPhone the camera opens in the App Clip, once it exists.
-  const [clip]=useState(()=>!!appClip&&appleTouch())
+  // Inside the App Clip the camera opens in place.
+  const [clip]=useState(offerClip)
+  // A phone has one way in, Preview placement: the same camera, with room tracking where the
+  // phone has it (WebXR, or ARKit in the iPhone app and App Clip) and simulated otherwise.
+  const [phone]=useState(()=>direct&&matchMedia('(pointer: coarse), (max-width: 760px)').matches)
   const [blocked,markBlocked]=useState<Plan>()
+  const tracked=!!xr&&blocked!==plan
+  const single=phone&&(tracked||clip||!!scan)
   const caution=sourceNotice(session)
   const [tapeOnly,showTapeOnly]=useState(false)
   const [studio,showStudio]=useState(false)
@@ -228,6 +236,14 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     return ()=>{ cancelled = true; if (href) URL.revokeObjectURL(href) }
   },[assetKey])
   useEffect(()=>()=>controller.current?.abort(),[])
+  // A camera handoff opens the camera once, when the camera is known to work.
+  // Start after mount: a development remount clears the timer, not the camera.
+  const auto = useRef(autoStart)
+  useEffect(()=>{
+    if (!auto.current || !xr || disabled) return
+    const timer = setTimeout(()=>{auto.current = false;void start()})
+    return ()=>clearTimeout(timer)
+  },[xr,disabled])// eslint-disable-line react-hooks/exhaustive-deps
   async function openClip(){
     if(disabled||busy)return
     setBusy(true)
@@ -253,23 +269,26 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
         : {root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!}
       const room = await placeXR(plan,controls,controller.current.signal,measured)
       if (room) capture.current?.(room)
-    } catch {
+    } catch (e) {
+      console.warn('AR could not start', e)
       markBlocked(plan)
       setError('AR could not start. Check camera permission or use Advanced.')
     } finally { setBusy(false) }
   }
   return <div className="rg-preview">
     {xr===undefined?<p role="status">{msg("Preparing camera…")}</p>:
+     single?<button className="rg-launch crepe crepe-primary" {...paperContact} disabled={busy||disabled}
+       onClick={()=>tracked?void start():clip?void openClip():showStudio(true)}>{busy?msg("Opening camera…"):msg("Preview placement")}</button>:
      xr?<button className="rg-launch crepe crepe-primary" {...paperContact} disabled={busy||disabled} onClick={start}>{busy?msg("Opening camera…"):msg("Open camera")}</button>:null}
     {error && <p role="alert">{msg(error)}</p>}
-    {direct && scan && (xr===false||blocked===plan) && <Mitre secondary={!!xr} disabled={disabled||busy}
+    {!single && direct && scan && (xr===false||blocked===plan) && <Mitre secondary={!!xr} disabled={disabled||busy}
       onClick={()=>showStudio(true)}>{msg('Preview placement')}</Mitre>}
-    {direct&&(xr===false||blocked===plan)&&(clip
+    {!single&&direct&&(xr===false||blocked===plan)&&(clip
       ? <button className="rg-launch crepe crepe-primary" {...paperContact} disabled={busy||disabled} onClick={openClip}>{busy?msg("Opening camera…"):msg("Open camera")}</button>
       : <button className={scan || xr ? "rg-launch rg-field" : "rg-launch crepe crepe-primary"} {...paperContact} disabled={busy||disabled}
           onClick={()=>{onLaunch?.();send(true)}}><Smartphone aria-hidden/>{msg("Send to phone")}</button>)}
     {sending&&<PhoneCode session={session} onClose={()=>send(false)}/>}
-    {!xr&&xr!==undefined&&<details className="rg-unlocked" open={preview}
+    {!phone&&!xr&&xr!==undefined&&<details className="rg-unlocked" open={preview}
       onToggle={e=>{unlock(e.currentTarget.open?plan:undefined);showTapeOnly(false)}}>
       <summary>{msg("Advanced · Unlocked preview")}</summary>
       {preview&&<>

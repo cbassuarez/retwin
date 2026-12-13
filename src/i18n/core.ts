@@ -1,6 +1,6 @@
 // UI messages only. Never pass file contents, notes, names or serialized enums through a dictionary.
-export const launch = ['de', 'fr', 'ja', 'es', 'pt'] as const
-export type Catalog = Record<string, readonly [de: string, fr: string, ja: string, es: string, pt: string]>
+export const launch = ['de', 'fr', 'ja', 'es', 'pt', 'it', 'zh-Hans', 'ko'] as const
+export type Catalog = Record<string, readonly [de: string, fr: string, ja: string, es: string, pt: string, it: string, zh: string, ko: string]>
 export type Values = Record<string, string | number>
 
 // Script is significant for Chinese. A planned locale is never offered as a finished translation.
@@ -17,11 +17,14 @@ export const available = (['en', ...launch] as const).flatMap(code => [...market
 export function matchLocale(tag: string | null | undefined): string | undefined {
   if (!tag) return
   try {
-    const { language, region, baseName } = new Intl.Locale(tag)
+    const locale = new Intl.Locale(tag)
+    const { language, region, baseName } = locale
     if (available.includes(baseName)) return baseName
+    // Devices report zh-TW or zh-HK, not the script. Never give Simplified to a Traditional reader.
+    const base = language === 'zh' ? language + '-' + locale.maximize().script : language
     // A device can report a script as well as a region, e.g. fr-Latn-CA.
-    if (region && available.includes(language + '-' + region)) return language + '-' + region
-    return available.find(code => code.startsWith(language + '-'))
+    if (region && available.includes(base + '-' + region)) return base + '-' + region
+    return available.find(code => code.startsWith(base + '-'))
   } catch { return undefined }
 }
 

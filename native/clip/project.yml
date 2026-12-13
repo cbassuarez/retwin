@@ -13,8 +13,7 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
-    # The site the web view opens. For a test against a dev server on the local
-    # network, build with RETWIN_ORIGIN=http://NAME.local:5179/ RETWIN_HOST=NAME.local.
+    # The site the web view opens. Debug overrides it below.
     RETWIN_ORIGIN: https://retwin.app/
     RETWIN_HOST: retwin.app
     GENERATE_INFOPLIST_FILE: YES
@@ -26,6 +25,16 @@ settings:
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     CODE_SIGN_STYLE: Automatic
+  configs:
+    # Debug opens the development server on this Mac: `npm run dev:phone` at the
+    # repository root. It serves HTTPS with its own certificate, which only Debug
+    # builds trust (ShellController.swift). The Mac's Bonjour name (System
+    # Settings → General → Sharing → Local hostname) stays the same when its
+    # network address changes. Use lowercase.
+    Debug:
+      RETWIN_ORIGIN: https://sebastians-macbook-pro.local:5179/
+      RETWIN_HOST: sebastians-macbook-pro.local
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: Open the retwin development server on this network.
 targets:
   Retwin:
     type: application
@@ -50,3 +59,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.retwin.Clip
         INFOPLIST_FILE: Clip/Info.plist
         CODE_SIGN_ENTITLEMENTS: Clip/RetwinClip.entitlements
+schemes:
+  Retwin:
+    build:
+      targets:
+        Retwin: all
+    run:
+      config: Debug
+      environmentVariables:
+        # The app's first page in an Xcode run: the same example camera as the App Clip's.
+        RETWIN_OPEN: https://retwin.app/c/?camera=example
+    archive:
+      config: Release
+  RetwinClip:
+    build:
+      targets:
+        RetwinClip: all
+    run:
+      config: Debug
+      environmentVariables:
+        # The invocation for an Xcode run. A fresh install has no plan from Safari, so
+        # the development server makes the example room's camera link (exampleCamera.ts).
+        # For your own plan, use ?camera and the #receive= fragment of its phone code link.
+        _XCAppClipURL: https://retwin.app/c/?camera=example
+    archive:
+      config: Release

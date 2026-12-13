@@ -6,6 +6,7 @@
   "description": "Turn a 3D model into a full-scale tape plan, place it in a room and record independent checks.",
   "scripts": {
     "dev": "vite",
+    "dev:phone": "RETWIN_PHONE=1 vite --port 5179 --strictPort",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

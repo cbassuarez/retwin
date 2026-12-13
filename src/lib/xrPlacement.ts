@@ -86,6 +86,11 @@ export class Walk {
   private simulated=false
   private studioDistance=8
   private message(value:string){if(this.hint.textContent!==value)this.hint.textContent=value}
+  // The camera's center glyph asks for more scanning: no floor yet, or not enough clear floor for the plan.
+  private scanning(need?:'floor'|'more'){
+    if(!need)delete this.root.dataset.scan
+    else if(this.root.dataset.scan!==need)this.root.dataset.scan=need
+  }
   private action(value:string){if(this.accept.textContent!==value)this.accept.textContent=value}
   private rollback(){
     if(this.saved){
@@ -230,20 +235,23 @@ export class Walk {
       }
     }
   }
+  /** Real-world depth is in the depth buffer (xrDepth.ts): real objects hide the tape. */
+  occluded=false
   private layerTape(child:Mesh, order:number){
     if(Array.isArray(child.material))return
     const face=child.material
-    face.depthTest=this.twin.hasMask
+    const masked=this.twin.hasMask||this.occluded
+    face.depthTest=masked
     face.depthWrite=false
     child.renderOrder=order
-    if(!this.twin.hasMask||child.children.length)return
+    if(!masked||child.children.length)return
     // Keep a faint outline at occluded pixels. The unobstructed tape stays
     // full strength and the entire run returns as the twin fades away.
     const ghost=face.clone()
     ghost.depthFunc=GreaterDepth
     const behind=new Mesh(child.geometry,ghost)
     behind.renderOrder=order
-    behind.onBeforeRender=()=>{ghost.opacity=face.opacity*(1-.78*this.twin.occlusion)}
+    behind.onBeforeRender=()=>{ghost.opacity=face.opacity*(1-.78*(this.occluded?1:this.twin.occlusion))}
     child.add(behind)
   }
   private styleTape(){
@@ -267,6 +275,7 @@ export class Walk {
     this.saved=undefined
     this.inTray=!!this.input&&this.twin.source!=='empty'
     this.input?.update(undefined,undefined,tr("Finding floor"),false,this.inTray)
+    this.scanning('floor')
     this.tape?.clear()
     this.floorSeenAt=this.seenAt=-Infinity;this.grid.reset()
     this.target=this.proposal=undefined;this.matrix=undefined
@@ -302,6 +311,7 @@ export class Walk {
       this.grid.visible=false
       this.ready=false
       this.input?.update(undefined,undefined,tr("Finding floor"),true,this.inTray)
+      this.scanning('floor')
       this.hint.textContent=tr("Floor height changed. Aim at a clear, level patch.")
       return
     }
@@ -375,6 +385,7 @@ export class Walk {
         this.seenAt=-Infinity
         delete this.root.dataset.snap
         this.input.update(undefined,undefined,tr("Finding floor"),true,this.inTray)
+        this.scanning('floor')
         this.message(tr("Look around, then hold still over a clear floor."))
         return
       }
@@ -388,6 +399,7 @@ export class Walk {
         this.proposal=undefined
         this.mesh.visible=false
         this.input?.update(undefined,undefined,tr("No clear snap"),true,this.inTray)
+        this.scanning('more')
         this.snapAt=time
         return
       }
@@ -416,6 +428,7 @@ export class Walk {
       this.proposal=undefined
       delete this.root.dataset.snap
       this.input?.update(this.matrix,undefined,tr("Floor found"),false,true)
+      this.scanning()
       this.message(tr("Drag up to aim"))
       this.accept.disabled=!snap||!!this.input?.dragging
       return
@@ -425,6 +438,7 @@ export class Walk {
       this.proposal=undefined;this.lastSnap=undefined;this.seenAt=-Infinity
       delete this.root.dataset.snap
       this.input?.update(this.matrix,undefined,tr("No clear snap"),true,tray)
+      this.scanning('more')
       this.message(tr("Scan more floor or drag to a clear space."))
       return
     }
@@ -446,6 +460,7 @@ export class Walk {
     this.mesh.position.copy(center);this.mesh.rotation.y=snap.yaw
     this.mesh.visible=true
     this.input?.update(this.matrix,center,snap.kind==='wall'?tr('Wall snap'):tr('Grid snap'),false,false)
+    this.scanning()
     if(p&&up!==undefined&&up>.98&&Math.abs(p.y-y)<.02&&
        Math.hypot(p.x-center.x,p.z-center.z)<(floors.length?1.25:.45))this.seenAt=time
     const supported=this.simulated||time-this.seenAt<500
@@ -544,6 +559,7 @@ export class Walk {
       this.mesh.position,this.mesh.rotation.y)
   }
   locked(){
+    this.scanning()
     this.grid.visible=false
     this.pointers.clear()
     this.ui.turn.hidden=true

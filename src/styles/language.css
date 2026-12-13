@@ -37,7 +37,9 @@
 .language-choices .language-back { justify-content:flex-start; color:var(--retwin-citron); font-weight:600; }
 .fs-actions .paper-size { order:1; border:1px solid var(--border-strong); padding:6px; min-height:36px; background:white; color:#19212a; }
 .fs-actions .btn { order:2; }
-:lang(ja) { line-break:strict; }
+:lang(ja), :lang(zh-Hans) { line-break:strict; }
+/* Korean puts spaces between words; break there, not inside a word. */
+:lang(ko) { word-break:keep-all; overflow-wrap:break-word; }
 html:not(:lang(en)) .welcome .launch-text h1 { font-size:clamp(30px,4.55vw,72px); line-height:1.08; }
 html:not(:lang(en)) .launch-actions { flex-wrap:wrap; }
 html:not(:lang(en)) .welcome footer { overflow-wrap:anywhere; }

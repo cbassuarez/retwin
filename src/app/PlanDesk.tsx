@@ -29,7 +29,7 @@ import { rememberRoll } from '../lib/label'
 import type { LaneSide,TapeStock } from '../lib/tape'
 import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
 import { useFloorPlanTools } from '../lib/proFeatures'
-import { wantsTape } from './tapeIntent'
+import { wantsCamera, wantsTape } from './tapeIntent'
 
 const SpatialTwin=lazy(()=>import('./SpatialTwin'))
 const DirectCamera=lazy(()=>import('./RoomGuide').then(m=>({default:m.DirectCamera})))
@@ -59,7 +59,7 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial, pages, onAc
   const [orbit, setOrbit]=useState(false)
   // Replacing a roll retires checks made against the old tape. Keep an
   // already open camera mounted until its picker is actually closed.
-  const [cameraOpen, setCameraOpen]=useState(()=>wantsTape(session.thingId))
+  const [cameraOpen, setCameraOpen]=useState(()=>wantsTape(session.thingId)||wantsCamera(session.thingId))
   function saveRoom(room:RoomOutline) {patch(d=>recordRoom(d,room))}
   function setTape(st:TapeStock) {patch(d=>replaceLayoutStock(d,st));rememberRoll(st)}
   function edge(side:LaneSide){

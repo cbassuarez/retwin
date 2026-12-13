@@ -40,8 +40,9 @@ import { KeyPanel } from './panels/KeyPanel'
 import { LinesPanel } from './panels/LinesPanel'
 import { SessionPanel } from './panels/SessionPanel'
 import { PlanDesk } from './PlanDesk'
-import { layoutEvent, requestTape } from './tapeIntent'
+import { layoutEvent, requestCamera, requestTape } from './tapeIntent'
 import { roomGuide } from '../lib/roomGuide'
+import { inShell } from '../lib/appClip'
 import { TagSheet } from './TagSheet'
 import type { OverlayMesh } from './TwinOverlay'
 import { Button, fmtLen, Section, Segmented, StatusCard, type LampState, type LockState } from './ui'
@@ -291,15 +292,19 @@ export default function App() {
     } catch (e) { setSaveError(storageErrorMessage(e)) }
   }, [openSession, refreshList])
 
-  const importSession = async (t: SessionThing) => {
+  // In the iPhone app and App Clip, a received plan opens in the camera. A plan
+  // from Safari on the same phone replaces its earlier copy without asking:
+  // Safari keeps the layout, and the App Clip only runs its camera.
+  const importSession = async (t: SessionThing, handoff: { camera?: boolean; replace?: boolean } = {}) => {
     const copy = await importTransfer(t, session ? [session,...sessions] : sessions, async (id) => !!(await store.getBlob(id)))
     const existing = sessions.find(s => s.thingId === copy.thingId)
     if (existing && (committing.current || (pendingSave.current && session?.thingId === copy.thingId)))
       throw Error(tr("Finish saving this job before replacing it."))
-    if (existing &&
+    if (existing && !handoff.replace &&
       !confirm(tr("Replace this local session with the file? Export the local session first to keep both versions."))) return
     await store.saveSession(copy, existing)
     await refreshList()
+    if (handoff.camera && roomGuide(copy)) requestCamera(copy.thingId)
     await openSession(copy)
   }
 
@@ -460,9 +465,9 @@ export default function App() {
       }}
       onImport={importSession}
       onLayout={openSession}
-      onModel={openModel}
       onNew={(id) => void createSession(id)} />
-      {incoming.hash && <ReceivePlan key={incoming.hash} hash={incoming.hash} ready={ready} onImport={importSession} onClose={incoming.close} />}
+      {incoming.hash && <ReceivePlan key={incoming.hash} hash={incoming.hash} ready={ready} direct={incoming.camera}
+        onImport={plan => importSession(plan, { camera: inShell(), replace: incoming.camera })} onClose={incoming.close} />}
     </PageTurn>
   }
   if (!ready || !session || !scene || !checks) {

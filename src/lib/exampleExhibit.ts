@@ -149,6 +149,21 @@ export function phoneExhibit(session: SessionThing): LiveScan | undefined {
   return {meta, object}
 }
 
+/** Give a wall session the exhibit and its section line, as "Try an example" does.
+ * Its phone plan rebuilds the exhibit on the phone (phoneExhibit). */
+export function setExhibit(session: SessionThing) {
+  const object = new OBJLoader().parse(exhibitOBJ())
+  const mesh = object.children[0] as Mesh
+  const { toKey, wallFit, contours } = placement(object, session.features.site.properties.floorToCenter)
+  const id = uid(scanPrefix), name = fileName.replace(/\.obj$/, '')
+  session.features.twin.properties.scans = [{
+    id, name, visible: true, triangles: mesh.geometry.attributes.position.count / 3, blobs: [], toKey, wallFit, section: { cut },
+  }]
+  session.features.layout.properties.lines = [{
+    id: uid('s'), label: name + ' · 1', plane: 'floor', source: 'twin-section', scanId: id, pts: contours[0],
+  }]
+}
+
 export async function exampleExhibit() {
   const files = [new File([exhibitOBJ()], fileName, { type: 'model/obj' })]
   const { name, object, triangles: count } = await loadScanFiles(files)

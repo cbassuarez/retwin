@@ -1,6 +1,8 @@
 import ARKit
+import AVFoundation
 import UIKit
 import WebKit
+import os
 
 /// The website in a web view, with ARKit's camera view behind it while the
 /// page runs the camera. The app looks and behaves like the Home Screen app.
@@ -14,10 +16,21 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
     private var requested: URL?
     private var loaded = false
     private var notice: UIView?
+    private var retry: UIButton?
+    private static let log = Logger(subsystem: "app.retwin", category: "shell")
 
     override func loadView() {
         let root = UIView()
         root.backgroundColor = UIColor(named: "LaunchBackground")
+        #if DEBUG
+        if Shell.bare {
+            arView.frame = root.bounds
+            arView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            root.addSubview(arView)
+            view = root
+            return
+        }
+        #endif
         arView.isHidden = true
         arView.automaticallyUpdatesLighting = false
 
@@ -25,9 +38,13 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         // App-bound domains keep the site's service worker, so saved work opens offline.
         config.limitsNavigationsToAppBoundDomains = true
         config.allowsInlineMediaPlayback = true
-        let info = "window.__retwinNative=Object.freeze({xr:\(ARWorldTrackingConfiguration.isSupported),clip:\(Shell.isClip),version:1})"
+        let info = "window.__retwinNative=Object.freeze({xr:\(ARWorldTrackingConfiguration.isSupported),clip:\(Shell.isClip),version:1,depth:\(XRBridge.hasDepth)})"
         config.userContentController.addUserScript(WKUserScript(source: info, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(bridge, name: "retwinXR")
+        #if DEBUG
+        config.userContentController.addUserScript(WKUserScript(source: PageLog.relay, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(PageLog(), name: "retwinLog")
+        #endif
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -55,12 +72,29 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         view = root
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["RETWIN_AR_PROBE"] == "capture" {
+            _ = bridge
+            captureProbe.start()
+        } else if Shell.probe {
+            arView.isHidden = false
+            bridge.probe()
+        }
+        #endif
+    }
+
     func open(_ url: URL) {
         guard url != requested else { return }
         requested = url
-        notice?.removeFromSuperview()
-        notice = nil
-        webView.load(URLRequest(url: url))
+        hideNotice()
+        webView.load(Self.request(url))
+    }
+
+    /// A page that does not answer for 20 seconds shows the notice again.
+    private static func request(_ url: URL) -> URLRequest {
+        URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20)
     }
 
     private static func isSite(_ origin: WKSecurityOrigin) -> Bool {
@@ -108,20 +142,85 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         decisionHandler(response.canShowMIMEType ? .allow : .download)
     }
 
+    #if DEBUG
+    /// A Debug build opens the development server (`npm run dev:phone`), which has its own
+    /// certificate. HTTPS makes the page a secure context, and the phone link needs Web Crypto.
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, Shell.origin.scheme == "https",
+              let host = Shell.origin.host?.lowercased(), host != Shell.site, space.host.lowercased() == host,
+              space.port == (Shell.origin.port ?? 443), let trust = space.serverTrust
+        else { return (.performDefaultHandling, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+    #endif
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // A new page cannot own the old camera session.
         bridge.stop()
+        hideNotice()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        #if DEBUG
+        startCapture()
+        #endif
     }
+
+    #if DEBUG
+    private let captureProbe = CaptureProbe()
+
+    /// A Debug run with RETWIN_CAPTURE=1 saves the window to Documents/screen-N.png
+    /// every 4 seconds, and logs what the page sees, so a run can be checked from the Mac.
+    private var capture: Timer?
+    private var shots = 0
+    private func startCapture() {
+        guard capture == nil, ProcessInfo.processInfo.environment["RETWIN_CAPTURE"] == "1" else { return }
+        capture = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.saveScreen() }
+    }
+    private func saveScreen() {
+        guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let file = folder.appendingPathComponent("screen-\(shots % 15).png")
+        try? image.pngData()?.write(to: file)
+        let probe = """
+        (() => { const d = document.createElement('div')
+          d.style.cssText = 'position:fixed;top:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'
+          document.body.append(d); const s = getComputedStyle(d), safe = [s.paddingTop, s.paddingBottom]; d.remove()
+          return JSON.stringify({ href: location.href, lang: navigator.languages, size: [innerWidth, innerHeight, devicePixelRatio, visualViewport?.scale],
+            safe, dark: matchMedia('(prefers-color-scheme: dark)').matches, standalone: matchMedia('(display-mode: standalone)').matches,
+            html: document.documentElement.className, ua: navigator.userAgent,
+            dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.className), text: document.body.innerText.slice(0, 240),
+            overlay: (() => { const o = document.querySelector('[data-native-xr-overlay]'); if (!o) return null
+              const c = getComputedStyle(o), r = o.getBoundingClientRect(), top = o.querySelector('.rc-top')?.getBoundingClientRect()
+              const at = (x, y) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '.' + [...e.classList].join('.') : null }
+              const box = e => { const s = getComputedStyle(e); return [s.position, s.height, s.overflow, s.transform, s.clipPath, s.contain, s.display].join(' ') }
+              return { cls: o.className, parent: o.parentElement?.tagName + '.' + o.parentElement?.className, rect: [r.top, r.bottom, r.height], top: top && [top.top, top.bottom],
+                style: [c.position, c.top, c.bottom, c.height, c.transform, c.clipPath, c.overflow, c.contain, c.zIndex].join(' '),
+                html: box(document.documentElement), body: box(document.body), scroll: [scrollY, document.scrollingElement?.scrollTop],
+                vv: visualViewport && [visualViewport.offsetTop, visualViewport.height, visualViewport.pageTop, visualViewport.scale],
+                vh: [innerHeight, document.documentElement.clientHeight, screen.height], hitTop: at(220, 30), hitMid: at(220, 480), hitBottom: at(220, 935) } })() }) })()
+        """
+        let shot = shots
+        let scroll = webView.scrollView
+        let native = "web \(webView.frame) offset \(scroll.contentOffset) inset \(scroll.contentInset) adjusted \(scroll.adjustedContentInset) size \(scroll.contentSize) zoom \(scroll.zoomScale) ar \(arView.frame) hidden \(arView.isHidden)"
+        webView.evaluateJavaScript(probe) { value, error in
+            Self.log.info("screen-\(shot % 15) #\(shot): \(native, privacy: .public) \((value as? String) ?? error.map { "\($0)" } ?? "", privacy: .public)")
+        }
+        shots += 1
+    }
+    #endif
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let error = error as NSError
         // A navigation this app cancelled, or a download, is not a failure.
         if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
         if error.domain == "WebKitErrorDomain" && error.code == 102 { return }
+        Self.log.error("Could not open \(webView.url?.absoluteString ?? self.requested?.absoluteString ?? "", privacy: .public): \(error.localizedDescription, privacy: .public)")
         if !loaded { showNotice() }
     }
 
@@ -130,7 +229,15 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         webView.reload()
     }
 
+    private func hideNotice() {
+        notice?.removeFromSuperview()
+        notice = nil
+        retry = nil
+    }
+
+    /// The notice stays until a page arrives. Try again waits on it, not on a blank page.
     private func showNotice() {
+        retry?.isEnabled = true
         guard notice == nil else { return }
         let label = UILabel()
         label.text = String(localized: "Connect to the internet to open retwin.")
@@ -141,10 +248,10 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         label.textAlignment = .center
         let retry = UIButton(configuration: .filled(), primaryAction: UIAction(title: String(localized: "Try again")) { [weak self] _ in
             guard let self, let url = self.requested else { return }
-            self.notice?.removeFromSuperview()
-            self.notice = nil
-            self.webView.load(URLRequest(url: url))
+            self.retry?.isEnabled = false
+            self.webView.load(Self.request(url))
         })
+        self.retry = retry
         let stack = UIStackView(arrangedSubviews: [label, retry])
         stack.axis = .vertical
         stack.spacing = 16
@@ -252,3 +359,64 @@ final class ShellController: UIViewController, WKNavigationDelegate, WKUIDelegat
         }
     }
 }
+
+#if DEBUG
+/// Debug builds copy the page's errors and warnings to Xcode's console (category `page`).
+@MainActor
+private final class PageLog: NSObject, WKScriptMessageHandler {
+    static let relay = """
+    (() => {
+      const text = v => { try {
+        if (v && typeof v === 'object' && 'message' in v) return v.name + ': ' + v.message + (v.stack ? '\\n' + v.stack : '')
+        return typeof v === 'object' ? JSON.stringify(v) : String(v)
+      } catch { return String(v) } }
+      const post = (kind, values) => { try { webkit.messageHandlers.retwinLog.postMessage(kind + ' ' + values.map(text).join(' ')) } catch {} }
+      for (const kind of ['error', 'warn']) {
+        const original = console[kind]
+        console[kind] = (...values) => { post(kind, values); original.apply(console, values) }
+      }
+      // The camera's status and hint, as they change.
+      const shown = {}
+      new MutationObserver(() => {
+        for (const name of ['rc-badge', 'rc-hint']) {
+          const text = document.querySelector('.' + name)?.textContent?.trim()
+          if (text && shown[name] !== text) { shown[name] = text; post('ui', [Math.round(performance.now()) + ' ' + name + ': ' + text]) }
+        }
+      }).observe(document, { subtree: true, childList: true, characterData: true })
+      addEventListener('error', e => post('uncaught', [e.error ?? e.message]))
+      addEventListener('unhandledrejection', e => post('rejection', [e.reason]))
+    })()
+    """
+    private static let log = Logger(subsystem: "app.retwin", category: "page")
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let text = message.body as? String { Self.log.error("\(text, privacy: .public)") }
+    }
+}
+#endif
+
+#if DEBUG
+/// The back camera through AVFoundation alone, without ARKit (RETWIN_AR_PROBE=capture).
+private final class CaptureProbe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    private let session = AVCaptureSession()
+    private var produced = false
+    private static let log = Logger(subsystem: "app.retwin", category: "camera")
+
+    func start() {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device) else { return Self.log.error("Capture probe: no camera") }
+        session.addInput(input)
+        let output = AVCaptureVideoDataOutput()
+        output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "capture-probe"))
+        session.addOutput(output)
+        Self.log.info("Capture probe start")
+        DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard !produced else { return }
+        produced = true
+        Self.log.info("Capture probe produced its first frame")
+    }
+}
+#endif

@@ -1,7 +1,7 @@
 import type { Reading } from './types'
 
 export default {
-  title: ['How to use retwin', 'So verwenden Sie retwin', 'Comment utiliser retwin', 'retwin の使い方', 'Cómo usar retwin', 'Como usar o retwin'],
+  title: ['How to use retwin', 'So verwenden Sie retwin', 'Comment utiliser retwin', 'retwin の使い方', 'Cómo usar retwin', 'Como usar o retwin', 'Come usare retwin', '如何使用 retwin', 'retwin 사용 방법'],
   description: [
     'Turn a 3D scan into a full-size floor layout. Try a sample exhibit, place the plan on your phone or by hand, then check the tape against real marks.',
     'Übertragen Sie einen 3D-Scan in Originalgröße auf den Boden. Üben Sie mit einem Exponat, platzieren Sie den Plan und prüfen Sie die Klebelinien.',
@@ -9,6 +9,9 @@ export default {
     '3D スキャンから床に実寸でレイアウトを描く手順です。展示物の例で練習し、スマートフォンまたは手作業で配置して、実際の印とテープの位置を照合します。',
     'Pasa de un escaneo 3D a un trazado a escala real. Prueba la pieza de ejemplo, coloca el plano con el teléfono o a mano y comprueba la cinta.',
     'Transforme um escaneamento 3D em um traçado em tamanho real. Teste a peça de exemplo, posicione a planta pelo celular ou à mão e confira a fita.',
+    'Trasforma una scansione 3D in un layout a pavimento in scala reale. Prova un allestimento di esempio, posiziona lo schema con il telefono o a mano, poi controlla il nastro rispetto a segni reali.',
+    '将 3D 扫描转换为地面上的实际尺寸布局。先试用示例展品，用手机或手动放置方案，然后将胶带与实际标记进行核对。',
+    '3D 스캔을 바닥의 실제 크기 레이아웃으로 바꿉니다. 예시 전시물로 연습하고, 휴대폰이나 손으로 플랜을 배치한 다음, 테이프를 실제 표시와 대조하세요.',
   ],
   intro: [
     'Start with one corner. You can practice on screen without a scan. To mark the floor, bring a roll of masking tape and a tape measure.',
@@ -17,11 +20,14 @@ export default {
     'まずは一つの角から始めましょう。手元にスキャンデータがなくても画面上で練習できます。床に印を付けるときはマスキングテープと巻尺を用意してください。',
     'Empieza por una esquina. Puedes practicar en pantalla sin tener un escaneo. Para marcar el piso, prepara un rollo de cinta adhesiva de pintor y una cinta métrica.',
     'Comece por um canto. Você pode praticar na tela mesmo sem ter um modelo 3D. Para marcar o piso, separe um rolo de fita crepe e uma trena.',
+    'Inizia da un angolo. Puoi esercitarti sullo schermo anche senza una scansione. Per segnare il pavimento, porta un rotolo di nastro di carta e un metro a nastro.',
+    '从一个角开始。没有扫描也可以在屏幕上练习。要在地面上做标记，请准备一卷美纹纸胶带和一把卷尺。',
+    '모서리 하나부터 시작하세요. 스캔이 없어도 화면에서 연습할 수 있습니다. 바닥에 표시하려면 마스킹 테이프 한 롤과 줄자를 준비하세요.',
   ],
   sections: [
     {
       id: 'example',
-      title: ['Place the example exhibit', 'Das Beispielexponat platzieren', 'Placer le modèle fourni', '展示物の例を配置する', 'Coloca la pieza de ejemplo', 'Posicione a peça de exemplo'],
+      title: ['Place the example exhibit', 'Das Beispielexponat platzieren', 'Placer le modèle fourni', '展示物の例を配置する', 'Coloca la pieza de ejemplo', 'Posicione a peça de exemplo', 'Posiziona l’allestimento di esempio', '放置示例展品', '예시 전시물 배치하기'],
       paragraphs: [
         [
           'On the home page, choose [[Try retwin]]. If a previous project appears, choose [[Resume layout]], then [[Upload a 3D file]] and [[Choose a file]]. Then select [[Try an example]].',
@@ -30,6 +36,9 @@ export default {
           'ホームで「[[Try retwin]]」を選びます。前のプロジェクトが表示されている場合は「[[Resume layout]]」を選び、「[[Upload a 3D file]]」と「[[Choose a file]]」を選びます。次に「[[Try an example]]」を選んでください。',
           'En la página de inicio, elige [[Try retwin]]. Si aparece un proyecto anterior, elige [[Resume layout]], luego [[Upload a 3D file]] y [[Choose a file]]. Después selecciona [[Try an example]].',
           'Na página inicial, escolha [[Try retwin]]. Se aparecer um projeto anterior, escolha [[Resume layout]], depois [[Upload a 3D file]] e [[Choose a file]]. Em seguida, selecione [[Try an example]].',
+          'Nella pagina iniziale, scegli [[Try retwin]]. Se compare un progetto precedente, scegli [[Resume layout]], poi [[Upload a 3D file]] e [[Choose a file]]. Quindi seleziona [[Try an example]].',
+          '在首页选择“[[Try retwin]]”。如果出现之前的项目，请选择“[[Resume layout]]”，然后选择“[[Upload a 3D file]]”和“[[Choose a file]]”。接着选择“[[Try an example]]”。',
+          '홈에서 ‘[[Try retwin]]’를 선택하세요. 이전 프로젝트가 나오면 ‘[[Resume layout]]’를 선택한 다음 ‘[[Upload a 3D file]]’와 ‘[[Choose a file]]’을 선택하세요. 그다음 ‘[[Try an example]]’를 선택하세요.',
         ],
         [
           'On a phone, pick your tape before opening the camera. On a computer, the example opens in a preview. Drag the miniature onto the grid and trace its outline.',
@@ -38,12 +47,15 @@ export default {
           'スマートフォンではカメラを開く前にテープを選びます。パソコンではプレビューが開きます。ミニチュアをグリッドにドラッグし、輪郭をなぞります。',
           'En el teléfono, elige la cinta antes de abrir la cámara. En la computadora se abre una vista previa. Arrastra la miniatura a la cuadrícula y sigue su contorno.',
           'No celular, escolha a fita antes de abrir a câmera. No computador, o exemplo abre em uma prévia. Arraste a miniatura para a grade e siga o contorno.',
+          'Sul telefono, scegli il nastro prima di aprire la fotocamera. Sul computer, l’esempio si apre in anteprima. Trascina la miniatura sulla griglia e ricalcane il contorno.',
+          '在手机上，请先选择胶带，再打开相机。在电脑上，示例会以预览方式打开。将缩略模型拖到网格上，并描出它的轮廓。',
+          '휴대폰에서는 카메라를 열기 전에 테이프를 고르세요. 컴퓨터에서는 예시가 미리 보기로 열립니다. 축소 모형을 격자 위로 끌어다 윤곽을 따라 그리세요.',
         ],
       ],
     },
     {
       id: 'file',
-      title: ['Check your own scan', 'Den eigenen Scan prüfen', 'Vérifier votre scan', '自分のスキャンを確認する', 'Revisa tu escaneo', 'Confira seu modelo'],
+      title: ['Check your own scan', 'Den eigenen Scan prüfen', 'Vérifier votre scan', '自分のスキャンを確認する', 'Revisa tu escaneo', 'Confira seu modelo', 'Controlla la tua scansione', '检查你自己的扫描', '내 스캔 확인하기'],
       paragraphs: [
         [
           'Choose [[Open scan]] for a new layout or [[Change scan]] to replace the example. Select a GLB, glTF or OBJ with its companion files, or a ZIP containing one GLB.',
@@ -52,6 +64,9 @@ export default {
           '新規作成では「[[Open scan]]」、サンプルを置き換える場合は「[[Change scan]]」を選びます。GLB、glTF、OBJ のいずれかを関連ファイルと一緒に選ぶか、GLB が 1 個入った ZIP を選びます。',
           'Elige [[Open scan]] para un plano nuevo o [[Change scan]] para sustituir el ejemplo. Selecciona un GLB, glTF u OBJ con sus archivos asociados, o un ZIP con un solo GLB.',
           'Escolha [[Open scan]] para uma planta nova ou [[Change scan]] para substituir o exemplo. Selecione um arquivo GLB, glTF ou OBJ com os arquivos associados, ou um ZIP com um único GLB.',
+          'Scegli [[Open scan]] per un nuovo layout oppure [[Change scan]] per sostituire l’esempio. Seleziona un GLB, glTF od OBJ insieme ai suoi file associati, oppure uno ZIP che contiene un solo GLB.',
+          '新建布局请选择“[[Open scan]]”，替换示例请选择“[[Change scan]]”。选择 GLB、glTF 或 OBJ 及其配套文件，或只含一个 GLB 的 ZIP。',
+          '새 레이아웃은 ‘[[Open scan]]’를, 예시를 바꾸려면 ‘[[Change scan]]’을 선택하세요. GLB, glTF, OBJ를 딸린 파일과 함께 선택하거나 GLB 하나가 든 ZIP을 선택하세요.',
         ],
         [
           'If retwin asks about scale, verify the export units before you continue. Check amber edges against the original room.',
@@ -60,6 +75,9 @@ export default {
           '縮尺の確認を求められたら、先に書き出し時の単位を確認します。オレンジ色の縁は元の部屋と照合してください。',
           'Si retwin te pide confirmar la escala, comprueba primero las unidades de exportación. Compara los bordes de color ámbar con los de la sala original.',
           'Se o retwin pedir para confirmar a escala, confira primeiro as unidades da exportação. Compare as bordas em âmbar com as da sala original.',
+          'Se retwin chiede della scala, verifica le unità di esportazione prima di continuare. Confronta i bordi ambra con la stanza originale.',
+          '如果 retwin 询问比例，请先核实导出单位再继续。将琥珀色的边与原房间进行比较。',
+          'retwin이 축척을 물으면 계속하기 전에 내보내기 단위를 확인하세요. 주황색 가장자리를 원래 방과 대조하세요.',
         ],
         [
           'When available, open [[Check scan dimensions]]. Measure all three distances between the indicated corners in the original room. Enter them in the units shown. Resolve any mismatch before you lay tape.',
@@ -68,12 +86,15 @@ export default {
           '「[[Check scan dimensions]]」が表示されたら開きます。元の部屋で、表示された角を結ぶ 3 区間をすべて測り、画面に示された単位で入力します。差異があれば解消してからテープを貼ります。',
           'Si aparece [[Check scan dimensions]], abre esa opción. Mide las tres distancias entre las esquinas indicadas en la sala original. Introduce los valores en la unidad que aparece en pantalla. Resuelve cualquier discrepancia antes de pegar la cinta.',
           'Se a opção [[Check scan dimensions]] aparecer, abra-a. Na sala original, meça as três distâncias entre os cantos indicados. Insira os valores na unidade exibida. Resolva qualquer divergência antes de aplicar a fita.',
+          'Quando disponibile, apri [[Check scan dimensions]]. Nella stanza originale, misura tutte e tre le distanze tra gli angoli indicati. Inseriscile nelle unità mostrate. Risolvi ogni discrepanza prima di posare il nastro.',
+          '如果有“[[Check scan dimensions]]”，请打开它。在原房间中测量所示各角之间的全部三段距离，按显示的单位输入。贴胶带之前，先解决所有不符之处。',
+          '‘[[Check scan dimensions]]’이 보이면 여세요. 원래 방에서 표시된 모서리 사이의 세 거리를 모두 재고, 표시된 단위로 입력하세요. 테이프를 붙이기 전에 어긋나는 부분을 모두 해결하세요.',
         ],
       ],
     },
     {
       id: 'tape',
-      title: ['Choose which edge to follow', 'Die Bezugskante wählen', 'Choisir le bord à suivre', 'テープの位置を決める', 'Elige qué borde seguir', 'Escolha a borda de referência'],
+      title: ['Choose which edge to follow', 'Die Bezugskante wählen', 'Choisir le bord à suivre', 'テープの位置を決める', 'Elige qué borde seguir', 'Escolha a borda de referência', 'Scegli quale bordo seguire', '选择沿哪条边贴', '따라갈 가장자리 정하기'],
       paragraphs: [
         [
           'Tap a line. Choose [[Center]] to put the middle of the tape on the line. With [[Left]] or [[Right]], one edge follows the line and the full width goes on the side shown.',
@@ -82,6 +103,9 @@ export default {
           '線をタップします。「[[Center]]」ではテープの中央を線に合わせます。「[[Left]]」または「[[Right]]」では片端を線に合わせ、テープの全幅が表示された側に来るように貼ります。',
           'Toca una línea. Elige [[Center]] para centrar la cinta sobre la línea. Con [[Left]] o [[Right]], un borde sigue la línea y todo el ancho de la cinta queda del lado indicado.',
           'Toque em uma linha. Escolha [[Center]] para centralizar a fita sobre a linha. Com [[Left]] ou [[Right]], uma borda acompanha a linha e toda a largura da fita fica do lado indicado.',
+          'Tocca una linea. Scegli [[Center]] per mettere il centro del nastro sulla linea. Con [[Left]] o [[Right]], un bordo segue la linea e tutta la larghezza va dal lato indicato.',
+          '轻点一条线。选择“[[Center]]”可将胶带中线对准这条线。选择“[[Left]]”或“[[Right]]”时，胶带的一侧边缘沿线，整个宽度位于所示一侧。',
+          '선을 탭하세요. ‘[[Center]]’을 선택하면 테이프 가운데가 선에 놓입니다. ‘[[Left]]’ 또는 ‘[[Right]]’을 선택하면 한쪽 가장자리가 선을 따르고 테이프 폭 전체가 표시된 쪽에 놓입니다.',
         ],
         [
           'On your computer, select [[Send to phone]]. On your phone, tap [[Choose tape]]. Match the model, width and color to the roll you have. Tap the roll in the camera view to switch tape without moving the model, even after locking it.',
@@ -90,12 +114,15 @@ export default {
           'パソコンでは「[[Send to phone]]」、スマートフォンでは「[[Choose tape]]」を選びます。手元のテープの製品、幅、色を指定します。位置を固定した後でも、カメラ画面のロールをタップすればモデルを動かさずにテープを変更できます。',
           'En la computadora, elige [[Send to phone]]. En el teléfono, pulsa [[Choose tape]]. Elige el modelo, el ancho y el color de tu cinta. En la vista de cámara, toca el rollo para cambiar la cinta sin mover el modelo, incluso después de fijar su posición.',
           'No computador, selecione [[Send to phone]]. No celular, toque em [[Choose tape]]. Escolha o modelo, a largura e a cor da sua fita. Na visualização da câmera, toque no rolo para trocar a fita sem mover o modelo, mesmo depois de fixar a posição.',
+          'Sul computer, seleziona [[Send to phone]]. Sul telefono, tocca [[Choose tape]]. Abbina modello, larghezza e colore al rotolo che hai. Tocca il rotolo nella vista della fotocamera per cambiare nastro senza spostare il modello, anche dopo averlo bloccato.',
+          '在电脑上选择“[[Send to phone]]”。在手机上轻点“[[Choose tape]]”。选择与你手头胶带卷相符的型号、宽度和颜色。在相机画面中轻点胶带卷，即可在不移动模型的情况下更换胶带，锁定后也可以。',
+          '컴퓨터에서 ‘[[Send to phone]]’를 선택하세요. 휴대폰에서 ‘[[Choose tape]]’을 탭하세요. 가지고 있는 롤에 맞게 모델, 폭, 색상을 고르세요. 카메라 화면에서 롤을 탭하면 모델을 움직이지 않고 테이프를 바꿀 수 있으며, 고정한 뒤에도 됩니다.',
         ],
       ],
     },
     {
       id: 'transfer',
-      title: ['Take the plan to the room', 'Den Plan mitnehmen', 'Emporter le plan sur place', '図面を現場に持っていく', 'Lleva el plano a la sala', 'Leve a planta ao local'],
+      title: ['Take the plan to the room', 'Den Plan mitnehmen', 'Emporter le plan sur place', '図面を現場に持っていく', 'Lleva el plano a la sala', 'Leve a planta ao local', 'Porta lo schema nella stanza', '把方案带到房间', '플랜을 현장으로 가져가기'],
       paragraphs: [
         [
           'Already on your phone? Skip to placement. On a computer, select [[Send to phone]] and scan it with your phone. Check that the codes on both screens match before you tap [[Open layout]].',
@@ -104,6 +131,9 @@ export default {
           'すでにスマートフォンをお使いの場合は配置に進みます。パソコンで「[[Send to phone]]」を選び、スマートフォンで読み取ります。両方の画面のコードが一致することを確認し、「[[Open layout]]」をタップします。',
           '¿Ya estás en el teléfono? Pasa a la colocación. En la computadora, elige [[Send to phone]] y escanea el código con el teléfono. Comprueba que los códigos de ambas pantallas coincidan antes de pulsar [[Open layout]].',
           'Já está no celular? Passe para o posicionamento. No computador, selecione [[Send to phone]] e leia o código com o celular. Confira se os códigos nas duas telas são iguais antes de tocar em [[Open layout]].',
+          'Sei già sul telefono? Passa al posizionamento. Sul computer, seleziona [[Send to phone]] e inquadra il codice con il telefono. Controlla che i codici sui due schermi coincidano prima di toccare [[Open layout]].',
+          '已经在用手机？直接跳到放置步骤。在电脑上选择“[[Send to phone]]”，然后用手机扫码。轻点“[[Open layout]]”之前，请确认两个屏幕上的代码一致。',
+          '이미 휴대폰에서 보고 있나요? 배치 단계로 넘어가세요. 컴퓨터에서 ‘[[Send to phone]]’를 선택하고 휴대폰으로 코드를 스캔하세요. ‘[[Open layout]]’를 탭하기 전에 두 화면의 코드가 같은지 확인하세요.',
         ],
         [
           'If the plan is too large for a QR code, choose [[Download plan]]. Transfer the file to your phone and select [[Import session]] on the home page. The original scan stays on the computer.',
@@ -112,6 +142,9 @@ export default {
           'プランが大きすぎてQRコードに収まらない場合は、「[[Download plan]]」を選びます。ファイルをスマートフォンに転送し、ホームで「[[Import session]]」を選びます。元のスキャンはパソコンに残ります。',
           'Si el plano es demasiado grande para un código QR, elige [[Download plan]]. Transfiere el archivo al teléfono y elige [[Import session]] en la página de inicio. El escaneo original se queda en la computadora.',
           'Se o plano for grande demais para um código QR, escolha [[Download plan]]. Transfira o arquivo para o celular e selecione [[Import session]] na página inicial. O escaneamento original fica no computador.',
+          'Se lo schema è troppo grande per un codice QR, scegli [[Download plan]]. Trasferisci il file sul telefono e seleziona [[Import session]] nella pagina iniziale. La scansione originale resta sul computer.',
+          '如果方案太大，无法放进二维码，请选择“[[Download plan]]”。将文件传到手机上，然后在首页选择“[[Import session]]”。原始扫描会留在电脑上。',
+          '플랜이 너무 커서 QR 코드에 담기지 않으면 ‘[[Download plan]]’를 선택하세요. 파일을 휴대폰으로 옮기고 홈에서 ‘[[Import session]]’를 선택하세요. 원본 스캔은 컴퓨터에 남습니다.',
         ],
         [
           'A paper copy is a Pro floor plan tool. Choose [[Open workspace]] and turn on [[Settings]] → [[Advanced]] → [[Floor plan tools]]. Then choose [[Floor plan]] and [[Field sheet]].',
@@ -120,12 +153,15 @@ export default {
           '印刷は Pro の平面図ツールです。「[[Open workspace]]」を選び、「[[Settings]] → [[Advanced]] → [[Floor plan tools]]」をオンにします。次に「[[Floor plan]]」「[[Field sheet]]」を選びます。',
           'La copia en papel es una herramienta de planta Pro. Elige [[Open workspace]] y activa [[Settings]] → [[Advanced]] → [[Floor plan tools]]. Luego elige [[Floor plan]] y [[Field sheet]].',
           'A cópia em papel é uma ferramenta de planta baixa Pro. Escolha [[Open workspace]] e ative [[Settings]] → [[Advanced]] → [[Floor plan tools]]. Depois escolha [[Floor plan]] e [[Field sheet]].',
+          'La copia su carta è uno strumento Pro per la pianta. Scegli [[Open workspace]] e attiva [[Settings]] → [[Advanced]] → [[Floor plan tools]]. Poi scegli [[Floor plan]] e [[Field sheet]].',
+          '纸质副本属于 Pro 平面图工具。选择“[[Open workspace]]”，并开启“[[Settings]]”→“[[Advanced]]”→“[[Floor plan tools]]”。然后选择“[[Floor plan]]”和“[[Field sheet]]”。',
+          '종이 사본은 Pro 평면도 도구입니다. ‘[[Open workspace]]’를 선택하고 ‘[[Settings]]’ → ‘[[Advanced]]’ → ‘[[Floor plan tools]]’를 켜세요. 그다음 ‘[[Floor plan]]’와 ‘[[Field sheet]]’를 선택하세요.',
         ],
       ],
     },
     {
       id: 'place',
-      title: ['Place the outline at full size', 'Den Umriss in Originalgröße platzieren', 'Placer le tracé à taille réelle', '実寸で配置する', 'Coloca el contorno a escala real', 'Posicione o contorno em tamanho real'],
+      title: ['Place the outline at full size', 'Den Umriss in Originalgröße platzieren', 'Placer le tracé à taille réelle', '実寸で配置する', 'Coloca el contorno a escala real', 'Posicione o contorno em tamanho real', 'Posiziona il contorno in scala reale', '按实际尺寸放置轮廓', '실제 크기로 윤곽 배치하기'],
       paragraphs: [
         [
           'On a supported phone, choose [[Open camera]]. Scan a clear, level floor until the grid appears. Drag the model and turn it with two fingers. It snaps to the grid or a detected wall.',
@@ -134,6 +170,9 @@ export default {
           '対応端末で「[[Open camera]]」を選びます。グリッドが出るまで、物のない水平な床を映します。モデルをドラッグし、2 本の指で回転させます。グリッドまたは検出した壁に吸着します。',
           'En un teléfono compatible, elige [[Open camera]]. Escanea un piso nivelado y despejado hasta ver la cuadrícula. Arrastra el modelo y gíralo con dos dedos. Se ajusta a la cuadrícula o a una pared detectada.',
           'Em um celular compatível, escolha [[Open camera]]. Escaneie um piso nivelado e livre até ver a grade. Arraste o modelo e gire-o com dois dedos. Ele se alinha à grade ou a uma parede detectada.',
+          'Su un telefono supportato, scegli [[Open camera]]. Inquadra un pavimento sgombro e in piano finché non compare la griglia. Trascina il modello e ruotalo con due dita. Si aggancia alla griglia o a una parete rilevata.',
+          '在支持的手机上选择“[[Open camera]]”。扫描一块平整、空旷的地面，直到出现网格。拖动模型，用两根手指旋转它。它会吸附到网格或检测到的墙面。',
+          '지원되는 휴대폰에서 ‘[[Open camera]]’를 선택하세요. 격자가 나타날 때까지 평평하고 비어 있는 바닥을 스캔하세요. 모델을 끌고 두 손가락으로 돌리세요. 격자나 감지된 벽에 맞춰 붙습니다.',
         ],
         [
           'Check the far corners before you tap [[Lock position]]. If the camera cannot start on this device, choose [[Send to phone]] and scan the code with your phone.',
@@ -142,6 +181,9 @@ export default {
           '奥の角を確認してから「[[Lock position]]」をタップします。この端末でカメラが起動しない場合は「[[Send to phone]]」を選び、スマホでコードを読み取ります。',
           'Comprueba las esquinas más alejadas antes de tocar [[Lock position]]. Si la cámara no se inicia en este dispositivo, elige [[Send to phone]] y escanea el código con tu teléfono.',
           'Confira os cantos mais distantes antes de tocar em [[Lock position]]. Se a câmera não iniciar neste dispositivo, escolha [[Send to phone]] e leia o código com o celular.',
+          'Controlla gli angoli lontani prima di toccare [[Lock position]]. Se la fotocamera non si avvia su questo dispositivo, scegli [[Send to phone]] e inquadra il codice con il telefono.',
+          '轻点“[[Lock position]]”之前，请检查远处的角。如果这台设备无法启动相机，请选择“[[Send to phone]]”，然后用手机扫码。',
+          '‘[[Lock position]]’을 탭하기 전에 먼 모서리를 확인하세요. 이 기기에서 카메라가 시작되지 않으면 ‘[[Send to phone]]’를 선택하고 휴대폰으로 코드를 스캔하세요.',
         ],
         [
           'To work by hand, go to the workspace. Open [[Settings]] → [[Advanced]] → [[Placement tools]] and choose [[Advanced · Measure by hand]]. Mark A and B at the spacing shown. Keep them fixed as you measure each point.',
@@ -150,12 +192,15 @@ export default {
           '手作業の場合は、作業画面で「[[Settings]] → [[Advanced]] → [[Placement tools]]」を開き「[[Advanced · Measure by hand]]」を選びます。表示された間隔で A と B に印を付けます。両方の印を動かさずに各点を測ります。',
           'Para trabajar a mano, abre [[Settings]] → [[Advanced]] → [[Placement tools]] en el espacio de trabajo y elige [[Advanced · Measure by hand]]. Marca A y B con la separación indicada. Mantén ambas marcas fijas al medir cada punto.',
           'Para trabalhar à mão, abra [[Settings]] → [[Advanced]] → [[Placement tools]] na área de trabalho e escolha [[Advanced · Measure by hand]]. Marque A e B com a distância indicada entre eles. Mantenha essas marcas fixas ao medir cada ponto.',
+          'Per lavorare a mano, vai nell’area di lavoro. Apri [[Settings]] → [[Advanced]] → [[Placement tools]] e scegli [[Advanced · Measure by hand]]. Segna A e B alla distanza indicata. Tienili fissi mentre misuri ogni punto.',
+          '如需手动操作，请进入工作区。打开“[[Settings]]”→“[[Advanced]]”→“[[Placement tools]]”，然后选择“[[Advanced · Measure by hand]]”。按显示的间距标出 A 和 B，测量每个点时都保持它们不动。',
+          '손으로 작업하려면 작업 공간으로 가세요. ‘[[Settings]]’ → ‘[[Advanced]]’ → ‘[[Placement tools]]’를 열고 ‘[[Advanced · Measure by hand]]’을 선택하세요. 표시된 간격으로 A와 B를 표시하고, 각 점을 재는 동안 움직이지 마세요.',
         ],
       ],
     },
     {
       id: 'verify',
-      title: ['Check the first strip', 'Den ersten Streifen prüfen', 'Vérifier la première bande', '最初のテープを確認する', 'Comprueba la primera tira', 'Confira a primeira tira'],
+      title: ['Check the first strip', 'Den ersten Streifen prüfen', 'Vérifier la première bande', '最初のテープを確認する', 'Comprueba la primera tira', 'Confira a primeira tira', 'Controlla la prima striscia', '检查第一条胶带', '첫 테이프 확인하기'],
       paragraphs: [
         [
           'Use the drawing and a tape measure to mark both ends of the first line independently of the camera. Lay a short strip at one end. Check that the correct edge or center meets the mark.',
@@ -164,6 +209,9 @@ export default {
           'カメラに頼らず、図面と巻尺で最初の線の両端に印を付けます。片方の端にテープを短く貼り、指定した端または中央が印に合っているか確認します。',
           'Usa el dibujo y una cinta métrica para marcar ambos extremos de la primera línea sin guiarte por la cámara. Pega una tira corta en un extremo. Comprueba que el borde correcto o el centro coincida con la marca.',
           'Use o desenho e uma trena para marcar as duas pontas da primeira linha sem depender da câmera. Aplique uma tira curta em uma ponta. Confira se a borda correta ou o centro coincide com a marca.',
+          'Usa il disegno e un metro a nastro per segnare entrambe le estremità della prima linea indipendentemente dalla fotocamera. Posa una striscia corta a un’estremità. Controlla che il bordo giusto o il centro coincida con il segno.',
+          '不依赖相机，用图纸和卷尺标出第一条线的两端。在一端贴一小段胶带，检查正确的边缘或中线是否对准标记。',
+          '카메라와 상관없이 도면과 줄자로 첫 선의 양 끝을 표시하세요. 한쪽 끝에 테이프를 짧게 붙이세요. 올바른 가장자리나 가운데가 표시에 맞는지 확인하세요.',
         ],
         [
           'Follow the line to the second mark. Check a long diagonal across the layout. If a mark misses or the guide drifts, stop. Recheck the scale, floor and placement before you continue.',
@@ -172,12 +220,15 @@ export default {
           '線に沿ってもう一方の印まで貼り、配置全体を横切る長い対角線を確認します。印が合わない場合やガイドがずれた場合は中止し、縮尺、床、配置を再確認してから続けます。',
           'Sigue la línea hasta la segunda marca. Comprueba una diagonal larga del trazado. Si una marca no coincide o la guía se desplaza, detente. Revisa la escala, el piso y la posición antes de continuar.',
           'Siga a linha até a segunda marca. Confira uma diagonal longa do traçado. Se uma marca não coincidir ou a guia se deslocar, pare. Confira a escala, o piso e a posição antes de continuar.',
+          'Segui la linea fino al secondo segno. Controlla una diagonale lunga che attraversa il layout. Se un segno non coincide o la guida si sposta, fermati. Ricontrolla scala, pavimento e posizionamento prima di continuare.',
+          '沿线贴到第二个标记处。检查一条横跨布局的长对角线。如果有标记对不上或引导线漂移，请停下来。继续之前，请重新检查比例、地面和放置。',
+          '선을 따라 두 번째 표시까지 붙이세요. 레이아웃을 가로지르는 긴 대각선을 확인하세요. 표시가 어긋나거나 가이드가 밀리면 멈추세요. 계속하기 전에 축척, 바닥, 배치를 다시 확인하세요.',
         ],
       ],
     },
     {
       id: 'save',
-      title: ['Keep a copy and return your checks', 'Kopie sichern und Messungen zurücksenden', 'Garder une copie et renvoyer les mesures', '控えを保存して測定結果を返す', 'Guarda una copia y devuelve las mediciones', 'Guarde uma cópia e devolva as medições'],
+      title: ['Keep a copy and return your checks', 'Kopie sichern und Messungen zurücksenden', 'Garder une copie et renvoyer les mesures', '控えを保存して測定結果を返す', 'Guarda una copia y devuelve las mediciones', 'Guarde uma cópia e devolva as medições', 'Conserva una copia e restituisci i controlli', '保留副本并交回检查结果', '사본 보관하고 검사 결과 보내기'],
       paragraphs: [
         [
           'The browser saves work on this device. In the workspace, select the project name and choose [[Export]] for a backup. Keep the original 3D files separately.',
@@ -186,6 +237,9 @@ export default {
           'ブラウザはこの端末に作業内容を保存します。作業画面でプロジェクト名を選び、「[[Export]]」でバックアップを作ります。元の 3D ファイルは別に保管してください。',
           'El navegador guarda el trabajo en este dispositivo. En el espacio de trabajo, selecciona el nombre del proyecto y elige [[Export]] para crear una copia de seguridad. Guarda los archivos 3D originales por separado.',
           'O navegador salva o trabalho neste dispositivo. Na área de trabalho, selecione o nome do projeto e escolha [[Export]] para criar uma cópia de segurança. Guarde os arquivos 3D originais separadamente.',
+          'Il browser salva il lavoro su questo dispositivo. Nell’area di lavoro, seleziona il nome del progetto e scegli [[Export]] per un backup. Conserva a parte i file 3D originali.',
+          '浏览器会将工作保存在这台设备上。在工作区中选择项目名称，然后选择“[[Export]]”进行备份。原始 3D 文件请另行保存。',
+          '브라우저는 작업을 이 기기에 저장합니다. 작업 공간에서 프로젝트 이름을 선택하고 ‘[[Export]]’를 선택해 백업하세요. 원본 3D 파일은 따로 보관하세요.',
         ],
         [
           'Write down manual placement readings before you close the panel. The report includes saved tape checks. It omits temporary placement readings.',
@@ -194,6 +248,9 @@ export default {
           'パネルを閉じる前に、配置を手作業で確認した測定値を控えてください。レポートに含まれるのは保存したテープの検査結果だけです。',
           'Anota las medidas manuales de colocación antes de cerrar el panel. Solo se incluyen en el informe las verificaciones de cinta guardadas.',
           'Anote as medidas manuais de posicionamento antes de fechar o painel. Só as verificações de fita salvas entram no relatório.',
+          'Annota le misure di posizionamento manuale prima di chiudere il pannello. Il rapporto include i controlli del nastro salvati, ma non le misure di posizionamento temporanee.',
+          '关闭面板之前，请记下手动放置的读数。报告包含已保存的胶带检查，不包含临时的放置读数。',
+          '패널을 닫기 전에 수동 배치 측정값을 적어 두세요. 보고서에는 저장된 테이프 검사가 들어가지만 임시 배치 측정값은 빠집니다.',
         ],
         [
           'For an imported plan, open [[Session files]] and choose [[Return field report]]. Send the file back to the computer and choose [[Import session]]. The report opens for review. The original plan stays separate.',
@@ -202,6 +259,9 @@ export default {
           '読み込んだ図面では「[[Session files]]」を開き、「[[Return field report]]」を選びます。ファイルをパソコンに送り返し、「[[Import session]]」を選びます。確認用の報告書が開き、元の図面は別に残ります。',
           'Para un plano importado, abre [[Session files]] y elige [[Return field report]]. Envía el archivo a la computadora y elige [[Import session]]. Se abre el informe para revisarlo. El plano original se mantiene aparte.',
           'Para uma planta importada, abra [[Session files]] e escolha [[Return field report]]. Envie o arquivo de volta ao computador e escolha [[Import session]]. O relatório abre para revisão. A planta original permanece separada.',
+          'Per uno schema importato, apri [[Session files]] e scegli [[Return field report]]. Rimanda il file al computer e scegli [[Import session]]. Il rapporto si apre per la revisione. Lo schema originale resta separato.',
+          '对于导入的方案，请打开“[[Session files]]”并选择“[[Return field report]]”。将文件发回电脑，然后选择“[[Import session]]”。报告会打开供审阅，原始方案保持独立。',
+          '가져온 플랜이라면 ‘[[Session files]]’을 열고 ‘[[Return field report]]’을 선택하세요. 파일을 컴퓨터로 다시 보내고 ‘[[Import session]]’를 선택하세요. 보고서가 검토용으로 열리고 원래 플랜은 따로 유지됩니다.',
         ],
       ],
     },
@@ -213,5 +273,8 @@ export default {
     '合格の判定は測定した点だけに当てはまります。切断や穴あけ、材料の発注の前に、重要な寸法をすべて現場で確認してください。',
     'Una comprobación satisfactoria solo cubre los puntos medidos. Verifica todas las dimensiones críticas en el lugar antes de cortar, perforar o pedir materiales.',
     'Uma verificação aprovada vale apenas para os pontos medidos. Confira todas as dimensões críticas no local antes de cortar, furar ou encomendar materiais.',
+    'Un controllo superato riguarda solo i punti che hai misurato. Verifica sul posto ogni quota critica prima di tagliare, forare o ordinare materiali.',
+    '检查通过只说明你测量过的点没有问题。在切割、钻孔或订购材料之前，请在现场核实每个关键尺寸。',
+    '검사를 통과해도 잰 점만 확인된 것입니다. 자르거나 구멍을 뚫거나 자재를 주문하기 전에 중요한 치수를 모두 현장에서 확인하세요.',
   ],
 } satisfies Reading

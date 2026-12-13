@@ -16,7 +16,8 @@ console.log('Language checks', folder)
 const file = join(folder, 'catalog.cjs')
 await build({entryPoints:['src/i18n/index.ts'], bundle:true, platform:'node', outfile:file})
 const messages = Object.assign({}, ...require(file).catalogs)
-const tags = ['de-DE','fr-FR','ja-JP','es-US','pt-BR','en-US']
+// Catalog column order, then English.
+const tags = ['de-DE','fr-FR','ja-JP','es-US','pt-BR','it-CH','zh-Hans-CN','ko-KR','en-US']
 const browser = await chromium.launch({headless:true, executablePath:process.env.PLAYWRIGHT_EXECUTABLE, args:['--enable-unsafe-swiftshader']})
 const errors = []
 const page = await browser.newPage({locale:'en-US', reducedMotion:'reduce', viewport:{width:1320,height:880}})
@@ -34,8 +35,11 @@ const regions = {
   en: ['en-US','en-GB','en-AU','en-CA','en-IE','en-NZ'],
   es: ['es-ES','es-US','es-MX','es-419'],
   fr: ['fr-FR','fr-CA','fr-BE','fr-CH'],
+  it: ['it-IT','it-CH'],
   ja: ['ja-JP'],
+  ko: ['ko-KR'],
   pt: ['pt-BR'],
+  'zh-Hans': ['zh-Hans-CN','zh-Hans-SG'],
 }
 async function inViewport(locator, label) {
   const box = await locator.boundingBox()
@@ -55,7 +59,7 @@ async function closed() {
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
 }
 async function select(tag) {
-  const code = tag.split('-')[0]
+  const code = Object.keys(regions).find(code => regions[code].includes(tag))
   await openMenu()
   if (regions[code].length > 1) {
     const previous = await language()
@@ -96,7 +100,7 @@ async function checkChoices() {
       labels.add(name)
     }
   }
-  assert.equal(labels.size, 19)
+  assert.equal(labels.size, 24)
   await page.keyboard.press('Escape')
   await closed()
 }
@@ -239,7 +243,7 @@ try {
       await inViewport(trigger, tag + ' trigger')
     }
   }
-  console.log('Passed all 19 choices, Back, keyboard, six languages at 320, 390 and 1320 px, reload and device default')
+  console.log('Passed all 24 choices, Back, keyboard, nine languages at 320, 390 and 1320 px, reload and device default')
   await page.goto(new URL('?example=room#start', url).href)
   const button = name => page.getByRole('button',{name,exact:true}).first()
   await page.locator('.sp-model').waitFor()
@@ -269,7 +273,7 @@ try {
     await sheet.getByRole('button',{name:translate('Close'),exact:true}).click()
   }
   assert.deepEqual(errors, [])
-  console.log('Passed in-place language changes in an open metric drawing and six field sheets with persisted A4')
+  console.log('Passed in-place language changes in an open metric drawing and nine field sheets with persisted A4')
 } catch (e) {
   await page.screenshot({path:join(folder,'failed.png')})
   console.log(await page.locator('body').innerText().then(s => s.slice(0,450)))

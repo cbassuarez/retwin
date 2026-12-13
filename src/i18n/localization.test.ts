@@ -8,7 +8,7 @@ import { catalogs } from './index'
 
 const messages: Catalog = Object.assign(Object.create(null), ...catalogs)
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) || []).sort().join()
-const targets = ['de-DE','fr-FR','ja-JP','es-MX','pt-BR']
+const targets = ['de-DE','fr-FR','ja-JP','es-MX','pt-BR','it-IT','zh-Hans-CN','ko-KR']
 
 describe('Retwin language choices', () => {
   it('keeps every supported regional choice, including all non-English options', () => {
@@ -16,9 +16,10 @@ describe('Retwin language choices', () => {
       'en-US', 'en-GB', 'en-AU', 'en-CA', 'en-IE', 'en-NZ',
       'de-DE', 'de-AT', 'de-CH', 'fr-FR', 'fr-CA', 'fr-BE', 'fr-CH',
       'es-ES', 'es-US', 'es-MX', 'es-419', 'pt-BR', 'ja-JP',
+      'it-IT', 'it-CH', 'zh-Hans-CN', 'zh-Hans-SG', 'ko-KR',
     ].sort())
     for (const tag of available) expect(resolveLocale([tag])).toBe(tag)
-    expect(resolveLocale(['not a locale', 'it-IT', 'fr-CA'])).toBe('fr-CA')
+    expect(resolveLocale(['not a locale', 'nl-NL', 'fr-CA'])).toBe('fr-CA')
     expect(resolveLocale(['zh-Hant'])).toBe('en-US')
   })
 
@@ -26,15 +27,29 @@ describe('Retwin language choices', () => {
     expect(resolveLocale(['fr-Latn-CA', 'en-US'])).toBe('fr-CA')
     expect(resolveLocale(['en-Latn-GB-u-nu-latn', 'de-AT'])).toBe('en-GB')
     expect(resolveLocale(['es-419', 'fr-CA'])).toBe('es-419')
-    expect(resolveLocale(['ko-KR', 'pt-PT', 'en-US'])).toBe('pt-BR')
+    expect(resolveLocale(['pl-PL', 'pt-PT', 'en-US'])).toBe('pt-BR')
+    expect(resolveLocale(['it-SM', 'en-US'])).toBe('it-IT')
+    expect(resolveLocale(['ko', 'en-US'])).toBe('ko-KR')
     expect(resolveLocale([])).toBe('en-US')
-    expect(matchLocale('it-IT')).toBeUndefined()
+    expect(matchLocale('nl-NL')).toBeUndefined()
+  })
+
+  it('gives Simplified Chinese only to readers of Simplified Chinese', () => {
+    expect(resolveLocale(['zh-CN'])).toBe('zh-Hans-CN')
+    expect(resolveLocale(['zh-SG'])).toBe('zh-Hans-SG')
+    expect(resolveLocale(['zh'])).toBe('zh-Hans-CN')
+    expect(resolveLocale(['zh-Hans-HK'])).toBe('zh-Hans-CN')
+    // Traditional readers move on to their next preference instead.
+    expect(resolveLocale(['zh-TW', 'ja-JP'])).toBe('ja-JP')
+    expect(resolveLocale(['zh-HK', 'en-GB'])).toBe('en-GB')
+    expect(resolveLocale(['zh-Hant-TW'])).toBe('en-US')
+    expect(translate(messages, 'zh-Hans-CN', 'Tape')).toBe('胶带')
     expect(matchLocale('bad locale')).toBeUndefined()
   })
 
   it.each([
     { saved:null, search:'', languages:['ja-JP','en-US'], lang:'ja-JP', source:'device' },
-    { saved:'invalid tag', search:'?lang=it-IT', languages:['it-IT','de-CH'], lang:'de-CH', source:'device' },
+    { saved:'invalid tag', search:'?lang=nl-NL', languages:['nl-NL','de-CH'], lang:'de-CH', source:'device' },
     { saved:'fr-BE', search:'?lang=invalid', languages:['es-MX'], lang:'fr-BE', source:'saved' },
     { saved:'fr-CH', search:'?lang=ja', languages:['es-MX'], lang:'ja-JP', source:'link' },
     { saved:null, search:'', languages:undefined, lang:'fr-CA', source:'device' },
@@ -95,8 +110,8 @@ describe('Retwin language choices', () => {
   })
 
   it('distinguishes the measuring tool, material, guide, tag and registration reference', () => {
-    const tools = [/Maßband/i, /mètre ruban/i, /巻尺/, /cinta métrica/i, /trena/i]
-    const adhesive = [/Klebeband/i, /ruban adhésif/i, /テープ/, /cinta adhesiva/i, /fita adesiva/i]
+    const tools = [/Maßband/i, /mètre ruban/i, /巻尺/, /cinta métrica/i, /trena/i, /metro a nastro/i, /卷尺/, /줄자/]
+    const adhesive = [/Klebeband/i, /ruban adhésif/i, /テープ/, /cinta adhesiva/i, /fita adesiva/i, /nastro adesivo/i, /胶带/, /테이프/]
     for (const [key, row] of Object.entries(messages)) {
       if (/tape measure\b|tape readings|spacing with a tape\./i.test(key)) {
         row.forEach((text, i) => expect(text, key).toMatch(tools[i]))
@@ -141,6 +156,23 @@ describe('Retwin language choices', () => {
       expect(warning).toContain('Center {id}')
       expect(warning).toContain('25,4 mm')
       expect(warning).toContain('50 mm')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
+  })
+
+  // Regions of one language share the words but not always the decimal separator.
+  it.each([
+    ['it-IT', '2015,00 mm'], ['it-CH', '2015.00 mm'], ['de-CH', '2015.00 mm'], ['fr-CH', '2015,00 mm'],
+    ['es-ES', '2015,00 mm'], ['es-MX', '2015.00 mm'], ['zh-Hans-CN', '2015.00 mm'], ['ko-KR', '2015.00 mm'],
+  ])('shows %s field dimensions as %s', async (tag, shown) => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('location', new URL('https://retwin.test/?lang=' + tag))
+    try {
+      vi.resetModules()
+      const { displayMeasure } = await import('./index')
+      expect(displayMeasure('2015.00 mm')).toBe(shown)
     } finally {
       vi.unstubAllGlobals()
       vi.resetModules()

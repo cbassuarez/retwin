@@ -163,6 +163,24 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
         </div>
       </div>
       <p className="rc-local">{t('Unanchored preview.')}</p>
+      {/* Shown while the camera needs more of the room. The hint says what to do. */}
+      <div className="rc-scan" aria-hidden="true">
+        <svg viewBox="0 0 112 112" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+          <g className="rc-scan-floor">
+            <path d="M14 76 56 56 98 76 56 96Z"/>
+            <path className="rc-scan-grid" stroke="var(--rc-blue)" d="M35 66 77 86M77 66 35 86"/>
+          </g>
+          <g className="rc-scan-reach" stroke="var(--rc-blue)" strokeWidth="2.4">
+            <path d="M8 70 3 76l5 6M104 70l5 6-5 6M50 50l6-5 6 5M50 102l6 5 6-5"/>
+          </g>
+          <g className="rc-scan-phone">
+            <path className="rc-scan-ray" stroke="var(--rc-blue)" strokeDasharray="2.5 4" d="M56 48v26"/>
+            <rect x="45" y="13" width="22" height="35" rx="4" fill="var(--rc-tool)"/>
+            <path d="M52 42h8"/>
+            <circle cx="50.5" cy="18.5" r="1.6" fill="currentColor" stroke="none"/>
+          </g>
+        </svg>
+      </div>
       {(simulated || caution) && <div className="rc-notices">
         {simulated && <div className="rc-sim-label">
           <p className="rc-simulation">{t('Simulation only. No room tracking.')}</p>

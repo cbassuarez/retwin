@@ -20,7 +20,7 @@ export function say(line: Line) {
   return lang === -1 ? translate({}, tag, line[0]) : line[lang + 1]
 }
 
-export const blogTitle: Line = ['From plan to floor','Vom Plan auf den Boden','Du plan au sol','図面から実寸へ','Del plano al piso','Da planta ao piso']
+export const blogTitle: Line = ['From plan to floor','Vom Plan auf den Boden','Du plan au sol','図面から実寸へ','Del plano al piso','Da planta ao piso','Dalla pianta al pavimento','从平面图到地面','도면에서 바닥으로']
 export const blogIntro: Line = [
   'Try the layout on the floor. Check the scan against the room. Find out what to change while it still takes just a strip of tape.',
   'Probieren Sie den Entwurf auf dem Boden aus. Vergleichen Sie den Scan mit dem Raum. Jetzt genügt noch ein Streifen Klebeband, um etwas zu ändern.',
@@ -28,11 +28,14 @@ export const blogIntro: Line = [
   '床でレイアウトを試し、スキャンと実際の部屋を照合します。テープを貼り直すだけで済むうちに、変更点を見つけましょう。',
   'Prueba la distribución en el piso y compara el escaneo con la habitación. Descubre qué cambiar cuando todavía basta con mover una tira de cinta adhesiva.',
   'Teste o layout no piso e compare a digitalização com o ambiente. Descubra o que mudar enquanto ainda basta mover uma tira de fita adesiva.',
+  'Prova il layout sul pavimento. Confronta la scansione con la stanza. Scopri cosa cambiare finché basta spostare una striscia di nastro adesivo.',
+  '在地面上试一试布局，并将扫描与房间进行比较。趁着只需挪动一条胶带的时候，找出需要修改的地方。',
+  '바닥에서 레이아웃을 시험해 보고 스캔을 실제 방과 비교하세요. 테이프 한 줄만 옮기면 되는 지금, 바꿀 점을 찾아보세요.',
 ]
 export const topic: Record<Post, Line> = {
-  walkthrough:['Floor plans','Grundrisse','Plans au sol','間取り図','Planos de planta','Plantas baixas'],
-  model:['3D models','3D-Modelle','Modèles 3D','3Dモデル','Modelos 3D','Modelos 3D'],
-  scan:['Room scans','Raumscans','Scans de pièces','部屋のスキャン','Escaneos de habitaciones','Digitalização de ambientes'],
+  walkthrough:['Floor plans','Grundrisse','Plans au sol','間取り図','Planos de planta','Plantas baixas','Piante','平面图','평면도'],
+  model:['3D models','3D-Modelle','Modèles 3D','3Dモデル','Modelos 3D','Modelos 3D','Modelli 3D','3D 模型','3D 모델'],
+  scan:['Room scans','Raumscans','Scans de pièces','部屋のスキャン','Escaneos de habitaciones','Digitalização de ambientes','Scansioni di stanze','房间扫描','방 스캔'],
 }
 
 // Social images are snapshots of the English documents, even for a translated visit.

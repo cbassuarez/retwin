@@ -8,6 +8,9 @@ export default {
     '部屋に 3D モデルを実寸で表示する方法',
     'Cómo ver un modelo 3D a escala real en tu habitación',
     'Como ver um modelo 3D em tamanho real no seu ambiente',
+    'Come vedere un modello 3D in scala reale nella tua stanza',
+    '如何在房间里按实际尺寸查看 3D 模型',
+    '방에서 3D 모델을 실제 크기로 보는 방법',
   ],
   description: [
     'View a GLB, glTF or OBJ in your room. Check the scale, place it with AR on a supported phone or mark the outline on the floor by hand.',
@@ -16,6 +19,9 @@ export default {
     'GLB、glTF、OBJ を部屋に実寸で表示する方法です。縮尺を確かめ、対応スマートフォンの AR または手作業で床に輪郭を描きます。',
     'Visualiza un GLB, glTF u OBJ en tu habitación. Verifica la escala y marca el contorno en el piso con realidad aumentada o a mano.',
     'Veja um GLB, glTF ou OBJ no ambiente. Confira a escala e marque o contorno no piso com realidade aumentada ou à mão.',
+    'Visualizza un GLB, glTF od OBJ nella tua stanza. Controlla la scala, posizionalo con l’AR su un telefono supportato oppure segna a mano il contorno sul pavimento.',
+    '在房间中查看 GLB、glTF 或 OBJ。检查比例，然后在支持的手机上用 AR 放置，或手动在地面上标出轮廓。',
+    '방에서 GLB, glTF, OBJ를 보세요. 축척을 확인한 다음 지원되는 휴대폰의 AR로 배치하거나 바닥에 윤곽을 직접 표시하세요.',
   ],
   intro: [
     'To see a single object in your room, open it in an AR viewer and aim at the floor. To walk the outline with retwin, use a 3D file that includes the floor and walls. Check a known dimension before placing it.',
@@ -24,13 +30,16 @@ export default {
     '単体の物を部屋に置いて見るには、ARビューアで開き、カメラを床に向けます。retwinで輪郭に沿って歩くには、床と壁を含む3Dファイルを使います。配置する前に既知の寸法を確認してください。',
     'Para ver un solo objeto en tu habitación, ábrelo en un visor de realidad aumentada y apunta al piso. Para recorrer el contorno con retwin, usa un archivo 3D que incluya el piso y las paredes. Verifica una medida conocida antes de colocarlo.',
     'Para ver um objeto no ambiente, abra-o em um visualizador de realidade aumentada e aponte a câmera para o piso. Para percorrer o contorno com o retwin, use um arquivo 3D com piso e paredes. Confira uma medida conhecida antes de posicionar o modelo.',
+    'Per vedere un singolo oggetto nella stanza, aprilo in un visualizzatore AR e inquadra il pavimento. Per percorrere il contorno con retwin, usa un file 3D che includa pavimento e pareti. Controlla una dimensione nota prima di posizionarlo.',
+    '要在房间里查看单个物体，请在 AR 查看器中打开它，并将手机对准地面。要用 retwin 沿轮廓行走，请使用包含地面和墙面的 3D 文件。放置之前，先核对一个已知尺寸。',
+    '방에서 물건 하나를 보려면 AR 뷰어에서 열고 바닥을 비추세요. retwin으로 윤곽을 따라 걸으려면 바닥과 벽이 포함된 3D 파일을 사용하세요. 배치하기 전에 알고 있는 치수 하나를 확인하세요.',
   ],
   sections: [
     {
       id: 'viewer',
       title: [
         'Do you need a view or an outline?', 'Ansicht oder Bodenmarkierung?', 'Une vue ou un tracé au sol ?',
-        '画面で見るか、床に印を付けるか', '¿Quieres verlo o marcar el contorno?', 'Você quer visualizar ou marcar o contorno?',
+        '画面で見るか、床に印を付けるか', '¿Quieres verlo o marcar el contorno?', 'Você quer visualizar ou marcar o contorno?', 'Ti serve una vista o un contorno?', '需要的是画面还是轮廓？', '화면으로 볼까요, 윤곽을 표시할까요?',
       ],
       paragraphs: [
         [
@@ -40,6 +49,9 @@ export default {
           '入口から見た印象を確かめるだけなら、シンプルな AR ビューアで十分な場合があります。両手を空けて周囲を歩きたいときは、床に輪郭を残しましょう。',
           'Para ver el modelo desde la puerta puede bastar un visor de RA. Si quieres caminar a su alrededor con las manos libres, marca el contorno en el piso.',
           'Para ver o modelo da porta, um visualizador de RA pode bastar. Se quiser circular ao redor dele com as mãos livres, marque o contorno no piso.',
+          'Un visualizzatore AR può mostrarti la vista dalla porta. Per girare intorno al modello a mani libere, segna il suo contorno sul pavimento.',
+          'AR 查看器可以让你看到从门口望去的样子。如果想空着双手绕模型走一圈，请在地面上标出它的轮廓。',
+          'AR 뷰어로 문간에서 본 모습을 확인할 수 있습니다. 두 손을 자유롭게 하고 모델 주위를 걸으려면 바닥에 윤곽을 표시하세요.',
         ],
         [
           'Retwin traces edges relative to the floor in your file. Check the outline from above. If the top overhangs a narrow base, which edge limits your space?',
@@ -48,6 +60,9 @@ export default {
           'retwin は 3D ファイルから床と輪郭に使える縁を探します。提案された輪郭を上から確認してください。底部が細くても上部が大きく張り出すことがあります。必要な空間を決めるのがどの縁かを見極めます。',
           'Retwin busca el piso y los bordes que puede trazar en tu archivo 3D. Revisa el contorno propuesto desde arriba. La parte superior puede sobresalir de una base estrecha. Decide qué borde determina el espacio que necesitas.',
           'O retwin procura o piso e as bordas que consegue traçar no arquivo 3D. Confira o contorno proposto visto de cima. A parte superior pode ultrapassar uma base estreita. Decida qual borda define o espaço necessário.',
+          'Retwin traccia i bordi rispetto al pavimento del tuo file. Controlla il contorno dall’alto. Se la parte superiore sporge da una base stretta, quale bordo limita il tuo spazio?',
+          'Retwin 会根据文件中的地面描出边线。请从上方检查轮廓。如果顶部比狭窄的底座突出很多，哪条边才是限制空间的那条？',
+          'Retwin은 파일 속 바닥을 기준으로 가장자리를 그립니다. 위에서 윤곽을 확인하세요. 좁은 받침 위로 윗부분이 튀어나와 있다면, 어느 가장자리가 공간을 제한하나요?',
         ],
       ],
     },
@@ -55,7 +70,7 @@ export default {
       id: 'export',
       title: [
         'Choose a file your phone can open', 'Eine passende Datei für das Smartphone wählen', 'Choisir un fichier adapté au téléphone',
-        'スマートフォンで開けるファイルを選ぶ', 'Elige un archivo que puedas abrir en el teléfono', 'Escolha um arquivo que abra no celular',
+        'スマートフォンで開けるファイルを選ぶ', 'Elige un archivo que puedas abrir en el teléfono', 'Escolha um arquivo que abra no celular', 'Scegli un file che il telefono possa aprire', '选择手机能打开的文件', '휴대폰에서 열 수 있는 파일 고르기',
       ],
       paragraphs: [
         [
@@ -65,6 +80,9 @@ export default {
           '書き出し設定を選べる場合は、メートル単位で Y 軸を上にし、必要なデータを一つの GLB にまとめます。そのファイルをスマートフォンに送り、retwin で「[[Open scan]]」を選びます。GLB が 1 個入った ZIP も使えます。',
           'Si puedes elegir cómo exportar, guarda todo en un solo GLB en metros con el eje Y hacia arriba. Transfiere ese archivo al teléfono. En retwin, elige [[Open scan]]. También sirve un ZIP con un solo GLB.',
           'Se puder configurar a exportação, salve tudo em um único GLB em metros com o eixo Y para cima. Transfira esse arquivo para o celular. No retwin, escolha [[Open scan]]. Um ZIP com um único GLB também funciona.',
+          'Esporta un GLB autonomo in metri, con l’asse Y verso l’alto. In retwin sul telefono, scegli [[Open scan]]. Funziona anche uno ZIP che contiene un solo GLB.',
+          '导出一个独立的 GLB，单位为米，Y 轴朝上。在手机上的 retwin 中选择“[[Open scan]]”。只含一个 GLB 的 ZIP 也可以。',
+          '미터 단위, Y축 위쪽으로 모든 데이터가 담긴 GLB 하나를 내보내세요. 휴대폰의 retwin에서 ‘[[Open scan]]’를 선택하세요. GLB 하나가 든 ZIP도 됩니다.',
         ],
         [
           'Missing files? Select the model and its companion files together. Look for .bin files and images with glTF, or .mtl files and textures with OBJ.',
@@ -73,6 +91,9 @@ export default {
           'glTF が読み込めない場合は、対応する .bin ファイルと画像を探します。OBJ では .mtl ファイルとテクスチャを確認します。モデルと関連ファイルをまとめて選んでください。',
           'Si no se carga el glTF, busca el archivo .bin y las imágenes asociadas. Para un OBJ, busca el archivo .mtl y las texturas. Selecciona el modelo y sus archivos asociados a la vez.',
           'Se o glTF não carregar, procure o arquivo .bin e as imagens correspondentes. Para um OBJ, confira se há um arquivo .mtl e texturas. Selecione o modelo e os arquivos associados de uma só vez.',
+          'Mancano dei file? Seleziona insieme il modello e i suoi file associati: i file .bin e le immagini per glTF, oppure i file .mtl e le texture per OBJ.',
+          '缺少文件？请同时选择模型及其配套文件。glTF 需要 .bin 文件和图片，OBJ 需要 .mtl 文件和纹理。',
+          '파일이 빠졌나요? 모델과 딸린 파일을 함께 선택하세요. glTF는 .bin 파일과 이미지를, OBJ는 .mtl 파일과 텍스처를 찾으세요.',
         ],
       ],
     },
@@ -80,7 +101,7 @@ export default {
       id: 'scale',
       title: [
         'Test the size before you place it', 'Die Größe vor dem Platzieren prüfen', 'Vérifier la taille avant le placement',
-        '配置する前に大きさを確かめる', 'Comprueba el tamaño antes de colocar el modelo', 'Confira o tamanho antes de posicionar o modelo',
+        '配置する前に大きさを確かめる', 'Comprueba el tamaño antes de colocar el modelo', 'Confira o tamanho antes de posicionar o modelo', 'Verifica la dimensione prima di posizionarlo', '放置前先检查尺寸', '배치하기 전에 크기 확인하기',
       ],
       paragraphs: [
         [
@@ -90,6 +111,9 @@ export default {
           '例えば図面上で二つの角の間が 1200 mm なら、メートル単位で書き出したモデルでは 1.2 m になります。1200 m と表示されたら、書き出しの単位を確認します。モデルを近づけたり遠ざけたりしても縮尺は直りません。',
           'Supón que el dibujo indica 1200 mm entre dos esquinas. En un modelo exportado en metros, esa distancia debe ser de 1,2 m. Si indica 1200 m, comprueba las unidades de exportación. Acercar o alejar el modelo no corrige la escala.',
           'Suponha que o desenho indique 1200 mm entre dois cantos. Em um modelo exportado em metros, a mesma distância deve ser de 1,2 m. Se aparecerem 1200 m, confira as unidades de exportação. Aproximar ou afastar o modelo não corrige a escala.',
+          'In un modello con la scala corretta, una distanza di 1200 mm sul disegno misura 1,2 m. Se leggi 1200 m, controlla le unità di esportazione. Spostare il modello non può correggerne la scala.',
+          '在比例正确的模型中，图纸上标注 1200 mm 的距离应为 1.2 m。如果显示 1200 m，请检查导出单位。移动模型无法修正比例。',
+          '축척이 올바른 모델에서는 도면에 1200mm로 적힌 거리가 1.2m입니다. 1200m로 나오면 내보내기 단위를 확인하세요. 모델을 옮긴다고 축척이 고쳐지지는 않습니다.',
         ],
         [
           'For a unitless OBJ, verify the export settings before confirming meters. For a room scan, use [[Check scan dimensions]] when available. Measure all three spans. One wall can match while another stretches.',
@@ -98,6 +122,9 @@ export default {
           '単位情報のない OBJ では、メートルで書き出したと分かっている場合だけ承認します。部屋のスキャンで「[[Check scan dimensions]]」が表示されたら、元の部屋で 3 区間を測りましょう。一つの壁の長さが合っていても、別の方向に伸びていることがあります。',
           'Si el OBJ no indica unidades, confirma los metros solo si conoces la configuración de exportación. Para un escaneo de una habitación, usa [[Check scan dimensions]] si aparece. Mide los tres tramos en la habitación original. Una pared puede medir lo correcto y el escaneo estar estirado en otra dirección.',
           'Para um OBJ sem unidade, confirme metros apenas se souber como ele foi exportado. Ao escanear um ambiente, use [[Check scan dimensions]] se a opção aparecer. Meça os três trechos no ambiente original. Mesmo que uma parede tenha o comprimento certo, o modelo pode estar esticado em outra direção.',
+          'Per un OBJ senza unità, verifica le impostazioni di esportazione prima di confermare i metri. Per la scansione di una stanza, usa [[Check scan dimensions]] quando disponibile. Misura tutte e tre le distanze: una parete può coincidere mentre un’altra risulta allungata.',
+          '对于没有单位的 OBJ，请先核实导出设置，再确认使用米。对于房间扫描，如果有“[[Check scan dimensions]]”，请使用它。三段距离都要测量。一面墙吻合，另一面墙也可能被拉长。',
+          '단위가 없는 OBJ는 미터로 확정하기 전에 내보내기 설정을 확인하세요. 방 스캔이라면 ‘[[Check scan dimensions]]’이 보일 때 사용하세요. 세 구간을 모두 재세요. 한 벽이 맞아도 다른 벽은 늘어나 있을 수 있습니다.',
         ],
       ],
     },
@@ -105,7 +132,7 @@ export default {
       id: 'floor',
       title: [
         'Take the outline off the screen', 'Den Umriss auf den Boden übertragen', 'Passer de l’écran au sol',
-        '画面の輪郭を床に写す', 'Pasa el contorno de la pantalla al piso', 'Leve o contorno da tela para o piso',
+        '画面の輪郭を床に写す', 'Pasa el contorno de la pantalla al piso', 'Leve o contorno da tela para o piso', 'Porta il contorno fuori dallo schermo', '把轮廓从屏幕搬到地面', '화면 속 윤곽을 바닥으로',
       ],
       paragraphs: [
         [
@@ -115,6 +142,9 @@ export default {
           '「[[Open camera]]」が表示されたら選び、グリッドが出るまで物のない水平な床を映します。モデルをドラッグし、2 本の指で回転すると、グリッドまたは検出した壁に吸着します。奥の端を確認してから「[[Lock position]]」を選びます。',
           'Elige [[Open camera]] si aparece. Escanea un piso nivelado y despejado hasta ver la cuadrícula. Arrastra el modelo y gíralo con dos dedos. Se ajusta a la cuadrícula o a una pared detectada. Comprueba el extremo más alejado antes de elegir [[Lock position]].',
           'Escolha [[Open camera]] se a opção aparecer. Escaneie um piso nivelado e livre até ver a grade. Arraste o modelo e gire-o com dois dedos. Ele se alinha à grade ou a uma parede detectada. Confira a extremidade mais distante antes de escolher [[Lock position]].',
+          'Scegli [[Open camera]] se disponibile. Inquadra un pavimento sgombro e in piano. Trascina il modello per spostarlo. Ruotalo con due dita. Si aggancia alla griglia o a una parete rilevata. Controlla l’estremità opposta prima di scegliere [[Lock position]].',
+          '如果有“[[Open camera]]”，请选择它。扫描一块平整、空旷的地面。拖动模型可移动它，用两根手指可旋转它。它会吸附到网格或检测到的墙面。选择“[[Lock position]]”之前，请先检查远端。',
+          '‘[[Open camera]]’가 보이면 선택하세요. 평평하고 비어 있는 바닥을 스캔하세요. 모델을 끌어서 옮기고 두 손가락으로 돌리세요. 격자나 감지된 벽에 맞춰 붙습니다. ‘[[Lock position]]’을 선택하기 전에 먼 쪽 끝을 확인하세요.',
         ],
         [
           'No camera option? In the workspace, choose [[Settings]] → [[Advanced]] → [[Placement tools]], then [[Advanced · Measure by hand]]. Mark A and B as shown. Measure each corner from those fixed points. Use [[Quick Look preview]] for visual review only.',
@@ -123,6 +153,9 @@ export default {
           'カメラの選択肢がなければ、作業画面で「[[Settings]] → [[Advanced]] → [[Placement tools]]」を開き、「[[Advanced · Measure by hand]]」を選びます。表示された間隔で A と B に印を付け、この 2 点を固定して各角の位置を求めます。「[[Quick Look preview]]」は見た目の確認専用です。',
           '¿No aparece la opción de cámara? En el espacio de trabajo, abre [[Settings]] → [[Advanced]] → [[Placement tools]] y elige [[Advanced · Measure by hand]]. Marca A y B con la separación indicada. Usa esos puntos fijos para localizar cada esquina. Si aparece [[Quick Look preview]], úsalo solo como vista previa.',
           'Sem opção de câmera? Na área de trabalho, abra [[Settings]] → [[Advanced]] → [[Placement tools]] e escolha [[Advanced · Measure by hand]]. Marque A e B com a distância indicada. Use esses pontos fixos para localizar cada canto. Se aparecer [[Quick Look preview]], use apenas para ver o modelo.',
+          'Nessuna opzione fotocamera? Nell’area di lavoro, scegli [[Settings]] → [[Advanced]] → [[Placement tools]], poi [[Advanced · Measure by hand]]. Segna A e B come indicato. Misura ogni angolo da quei punti fissi. Usa [[Quick Look preview]] solo per un controllo visivo.',
+          '没有相机选项？请在工作区中选择“[[Settings]]”→“[[Advanced]]”→“[[Placement tools]]”，然后选择“[[Advanced · Measure by hand]]”。按图示标出 A 和 B，再从这两个固定点测量每个角。“[[Quick Look preview]]”仅用于目视检查。',
+          '카메라 옵션이 없나요? 작업 공간에서 ‘[[Settings]]’ → ‘[[Advanced]]’ → ‘[[Placement tools]]’를 연 다음 ‘[[Advanced · Measure by hand]]’을 선택하세요. 표시된 대로 A와 B를 표시하고, 이 고정점에서 각 모서리까지 재세요. ‘[[Quick Look preview]]’는 눈으로 확인하는 데만 쓰세요.',
         ],
         [
           'Mark both ends of a long edge with masking tape. Check the distance between marks and from each mark to a fixed wall. If either check fails, stop and review scale and position.',
@@ -131,6 +164,9 @@ export default {
           '長い辺の両端にマスキングテープを短く貼ります。印の間隔と、それぞれの印から固定された壁までの距離を測ります。どちらかが合わなければ中止し、縮尺と位置を再確認してください。',
           'Pega una tira corta de cinta adhesiva de pintor en cada extremo de un borde largo. Mide la distancia entre las marcas y de cada marca a una pared fija. Si algo no coincide, detente y revisa la escala y la posición.',
           'Cole uma tira curta de fita crepe em cada ponta de uma borda longa. Meça a distância entre as marcas e de cada marca até uma parede fixa. Se alguma medida não coincidir, pare e reveja a escala e a posição.',
+          'Segna entrambe le estremità di un bordo lungo con del nastro di carta. Controlla la distanza tra i segni e da ciascun segno a una parete fissa. Se uno dei due controlli non torna, fermati e rivedi scala e posizione.',
+          '用美纹纸胶带标出一条长边的两端。检查两个标记之间的距离，以及每个标记到固定墙面的距离。只要有一项不符，就停下来，重新检查比例和位置。',
+          '긴 가장자리 양 끝을 마스킹 테이프로 표시하세요. 표시 사이의 거리와 각 표시에서 고정된 벽까지의 거리를 확인하세요. 하나라도 맞지 않으면 멈추고 축척과 위치를 다시 확인하세요.',
         ],
       ],
     },
@@ -142,5 +178,8 @@ export default {
     'スマートフォンを置き、実際に通る経路を歩いてみましょう。テープが壁に最も近い場所で、モデルの幅が最も広くなる高さの空きも確認します。',
     'Deja el teléfono y recorre el trayecto que te interesa. Donde la cinta quede más cerca de la pared, comprueba el espacio a la altura de la parte más ancha del modelo.',
     'Deixe o celular de lado e percorra o caminho que você pretende usar. Onde a fita ficar mais perto da parede, confira o espaço na altura da parte mais larga do modelo.',
+    'Appoggia il telefono e percorri il tragitto. Nel punto più stretto, controlla lo spazio all’altezza della parte più larga del modello.',
+    '放下手机，沿路线走一遍。在最窄的地方，按模型最宽部分的高度检查空间是否足够。',
+    '휴대폰을 내려놓고 동선을 걸어 보세요. 가장 좁은 곳에서는 모델의 가장 넓은 부분 높이에서 공간을 확인하세요.',
   ],
 } satisfies Reading

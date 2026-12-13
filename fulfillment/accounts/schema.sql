@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS account_identities (
   subject TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  method TEXT NOT NULL CHECK(method IN ('google','password')),
+  method TEXT NOT NULL CHECK(method IN ('google','password','apple')),
   created_at INTEGER NOT NULL,
   UNIQUE(account_id, method)
 ) STRICT;

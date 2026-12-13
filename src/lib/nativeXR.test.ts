@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { installNativeXR, RigidTransform, type NativeFrame } from './nativeXR'
 
-function host(xr = true) {
+function host(xr = true, depth = false) {
   const postMessage = vi.fn()
   const h = {
     navigator: {} as { xr?: any },
-    __retwinNative: { xr, clip: true, version: 1 },
+    __retwinNative: { xr, clip: true, version: 1, depth },
     webkit: { messageHandlers: { retwinXR: { postMessage } } },
     WebGLRenderingContext: class {},
     WebGL2RenderingContext: class {},
@@ -19,8 +19,8 @@ const proj = [1.5, 0, 0, 0, 0, .7, 0, 0, 0, 0, -1, -1, 0, 0, -.2, 0]
 const hit = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -2, 0, 0, 1]
 const frame = (extra: Partial<NativeFrame> = {}): NativeFrame => ({ state: 'normal', view, proj, ...extra })
 
-async function start(features: { requiredFeatures?: string[]; optionalFeatures?: string[] } = {}) {
-  const t = host()
+async function start(features: { requiredFeatures?: string[]; optionalFeatures?: string[]; depthSensing?: object } = {}, depth = false) {
+  const t = host(true, depth)
   expect(installNativeXR(t.h)).toBe(true)
   const session = await t.h.navigator.xr.requestSession('immersive-ar', features)
   const step = (data: NativeFrame) => new Promise<any>(resolve => {
@@ -62,8 +62,49 @@ describe('native WebXR bridge', () => {
     const { session, sent, h } = await start({ requiredFeatures: ['hit-test'], optionalFeatures: ['anchors', 'camera-access', 'plane-detection'] })
     expect(session.enabledFeatures).toEqual(['viewer', 'local', 'hit-test', 'anchors', 'plane-detection'])
     expect(session.renderState).not.toHaveProperty('layers')
-    expect(sent()).toEqual([{ type: 'start', planes: true }])
+    expect(sent()).toEqual([{ type: 'start', planes: true, depth: false }])
     await expect(h.navigator.xr.requestSession('immersive-ar')).rejects.toThrow('already running')
+  })
+
+  it('passes LiDAR depth as CPU depth information', async () => {
+    const depthSensing = { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] }
+    // Without LiDAR, or for GPU depth, depth sensing stays off.
+    const plain = await start({ optionalFeatures: ['depth-sensing'], depthSensing })
+    expect(plain.session.enabledFeatures).not.toContain('depth-sensing')
+    expect(plain.session.depthUsage).toBeUndefined()
+    const gpu = await start({ optionalFeatures: ['depth-sensing'], depthSensing: { usagePreference: ['gpu-optimized'] } }, true)
+    expect(gpu.session.enabledFeatures).not.toContain('depth-sensing')
+
+    const { session, sent, h, step } = await start({ optionalFeatures: ['depth-sensing'], depthSensing }, true)
+    expect(session.enabledFeatures).toContain('depth-sensing')
+    expect(session.depthUsage).toBe('cpu-optimized')
+    expect(session.depthDataFormat).toBe('luminance-alpha')
+    expect(sent()).toEqual([{ type: 'start', planes: false, depth: true }])
+    // The page hides the feature from three.js, which would read GPU depth (xrDepth.ts).
+    Object.defineProperty(session, 'enabledFeatures', { value: ['viewer', 'local'] })
+    // The depth is read during the frame, like a WebXR frame callback.
+    const read = (data: NativeFrame) => new Promise<any>(resolve => {
+      session.requestAnimationFrame((_: number, f: any) => resolve(f.getDepthInformation({})))
+      h.__retwinXR.frame(data)
+    })
+    expect(await read(frame())).toBeNull()
+    // 2×2 map: 1 m, 2 m on top; unknown, 3.5 m below. The view is turned a quarter for the map.
+    const values = new Uint16Array([1000, 2000, 0, 3500])
+    const mm = Buffer.from(values.buffer).toString('base64')
+    const m = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1]
+    const depth = await read(frame({ depth: { w: 2, h: 2, mm, m } }))
+    expect([depth.width, depth.height, depth.rawValueToMeters]).toEqual([2, 2, .001])
+    expect(Array.from(new Uint16Array(depth.data))).toEqual([1000, 2000, 0, 3500])
+    close(depth.normDepthBufferFromNormView.matrix, m)
+    // View (0.1, 0.1) is map (0.9, 0.1): the top right value.
+    expect(depth.getDepthInMeters(.1, .1)).toBe(2)
+    expect(depth.getDepthInMeters(.9, .9)).toBe(0)
+    expect(() => depth.getDepthInMeters(1.2, 0)).toThrow(RangeError)
+    // Frames without new depth keep the last map. A malformed map is dropped.
+    expect(await read(frame())).toBe(depth)
+    expect(await read(frame({ depth: { w: 3, h: 2, mm, m } }))).toBeNull()
+    const ended = await step(frame())
+    expect(() => ended.getDepthInformation({})).toThrow('not active')
   })
 
   it('reports the camera pose and projection, and loses the pose with tracking', async () => {

@@ -1,8 +1,8 @@
 # Retwin languages and field terminology
 
-Retwin uses US English as its source and serves German, French, Japanese, Spanish and Brazilian Portuguese. The web picker offers 19 regional choices plus the device default. The language names appear in their own languages. The regional choices share translations within each language. A regional tag does not imply an independent review for that market.
+Retwin uses US English as its source and serves German, French, Japanese, Spanish, Brazilian Portuguese, Italian, Simplified Chinese and Korean. The web picker offers 24 regional choices plus the device default. The language names appear in their own languages. The regional choices share translations within each language. A regional tag does not imply an independent review for that market.
 
-The Blueprint picker lists each language once. Choose a language with an arrow to see its regions. Select a region to apply it, or go back to keep the current choice. Japanese and Brazilian Portuguese apply immediately. The language code in the heading shows the active locale, even while browsing other regions.
+The Blueprint picker lists each language once. Choose a language with an arrow to see its regions. Select a region to apply it, or go back to keep the current choice. Japanese, Korean and Brazilian Portuguese apply immediately. The language code in the heading shows the active locale, even while browsing other regions.
 
 | Language | Available web regions |
 | --- | --- |
@@ -12,24 +12,31 @@ The Blueprint picker lists each language once. Choose a language with an arrow t
 | 日本語 | Japan |
 | Español | Spain, Mexico, US, Latin America |
 | Português | Brazil |
+| Italiano | Italy, Switzerland |
+| 简体中文 | Mainland China, Singapore |
+| 한국어 | South Korea |
+
+Regions of one language differ in formatting, not wording. Switzerland writes 2015.5 in German and Italian, while Germany and Italy write 2015,5. Canadian French writes dates year first.
+
+Script decides Chinese. A device set to `zh-CN`, `zh-SG` or plain `zh` gets Simplified Chinese. A device set to `zh-TW`, `zh-HK` or `zh-Hant` is not served Simplified text. Retwin moves on to that reader's next preferred language, then US English.
 
 The web and installed app start in **Device language** mode. Retwin follows the browser’s ordered language preferences, keeps the primary language’s regional variant when available, and tries the next preferred language if the primary language is unavailable. US English is the final fallback and the default for static HTML without JavaScript. A device language change updates the open app in place.
 
 Selecting a language saves an override on that device. A supported link such as `?lang=fr-CA#start` takes temporary precedence. Unsupported links and invalid saved settings are ignored. Selecting **Device language** clears both overrides and resumes automatic updates. Inferred choices are never saved.
 
-The [locale registry](../src/i18n/core.ts) also reserves Italian, Korean, Dutch, Polish and both Simplified and Traditional Chinese. They need translations and field review before they appear in the picker. The iOS and Android companions use their own app or device language settings.
+The [locale registry](../src/i18n/core.ts) also reserves Dutch, Polish and Traditional Chinese. They need translations and field review before they appear in the picker. The Italian, Simplified Chinese and Korean text has not yet had a fluent field review. The iOS and Android companions use their own app or device language settings.
 
 Keep the project's units and dimensions independent of the language. Display decimal marks without thousands separators. Preserve the exact names, manufacturers, notes, IDs and geometry in a handoff. The paper menu affects the field sheet only. Verify printed reference tags with a ruler. Language availability does not establish regional prices, tax treatment, contractual terms or checkout readiness.
 
 ## Terms that change meaning on site
 
-| Meaning | Deutsch | Français | 日本語 | Español | Português (Brasil) |
-| --- | --- | --- | --- | --- | --- |
-| Adhesive tape | Klebeband | ruban adhésif | テープ | cinta adhesiva | fita adesiva |
-| Tape measure | Maßband | mètre ruban | 巻尺 | cinta métrica | trena |
-| Mark with tape | mit Klebeband markieren | tracer avec du ruban adhésif | テープで印を付ける | marcar con cinta adhesiva | marcar com fita adesiva |
-| Reference geometry | Referenz | repère | 基準 | referencia | referência |
-| Printed tag | gedruckter Marker | balise imprimée | 印刷したタグ | marcador impreso | marcador impresso |
+| Meaning | Deutsch | Français | 日本語 | Español | Português (Brasil) | Italiano | 简体中文 | 한국어 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Adhesive tape | Klebeband | ruban adhésif | テープ | cinta adhesiva | fita adesiva | nastro adesivo | 胶带 | 테이프 |
+| Tape measure | Maßband | mètre ruban | 巻尺 | cinta métrica | trena | metro a nastro | 卷尺 | 줄자 |
+| Mark with tape | mit Klebeband markieren | tracer avec du ruban adhésif | テープで印を付ける | marcar con cinta adhesiva | marcar com fita adesiva | segnare con il nastro | 用胶带标记 | 테이프로 표시 |
+| Reference geometry | Referenz | repère | 基準 | referencia | referência | riferimento | 基准 | 기준 |
+| Printed tag | gedruckter Marker | balise imprimée | 印刷したタグ | marcador impreso | marcador impresso | marcatore stampato | 打印标签 | 인쇄한 태그 |
 
 Use the full name of the material at first mention. In a roll or color selector the shorter name can work. When a person must check a dimension, name the measuring tool. For placement, identify the edge or center of the tape and its position relative to the solid guide. A dashed line shows another edge. Preserve all stop instructions, tolerances and limits on the meaning of a pass.
 

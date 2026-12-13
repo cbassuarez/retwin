@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct ShellApp: App {
     /// The App Clip waits for its invocation URL. The app opens the start page, like the Home Screen app.
-    @State private var address: URL? = Shell.isClip ? nil : Shell.origin
+    @State private var address: URL? = Shell.isClip || Shell.probe ? nil : Shell.start
 
     var body: some Scene {
         WindowGroup {
@@ -18,7 +18,7 @@ struct ShellApp: App {
                 .task {
                     // Without an invocation (for example from the App Library), show the start page.
                     try? await Task.sleep(for: .seconds(1))
-                    if address == nil { address = Shell.origin }
+                    if address == nil && !Shell.probe { address = Shell.origin }
                 }
         }
     }

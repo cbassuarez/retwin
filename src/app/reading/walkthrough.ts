@@ -8,6 +8,9 @@ export default {
     '間取り図を実寸で床に再現して歩く方法',
     'Cómo recorrer un plano a escala real',
     'Como percorrer uma planta em tamanho real',
+    'Come percorrere una pianta in scala reale',
+    '如何按实际尺寸走一遍平面图',
+    '평면도를 실제 크기로 걸어 보는 방법',
   ],
   description: [
     'Compare floor tape, projection and phone AR. Transfer a plan to the floor, walk a route and check the marks against the original dimensions.',
@@ -16,6 +19,9 @@ export default {
     '床用テープ、プロジェクター、スマートフォンの AR を比較。図面を床に写し、実際に歩いて動線を試し、元の寸法と照合する方法を紹介します。',
     'Compara la cinta adhesiva, la proyección y la realidad aumentada en el teléfono. Traza el plano en el piso, recórrelo y verifica las medidas.',
     'Compare fita adesiva, projeção e realidade aumentada no celular. Marque a planta no piso, teste um trajeto e confira as medidas originais.',
+    'Nastro a pavimento, proiezione o AR sul telefono a confronto. Riporta una pianta sul pavimento, percorri un tragitto e controlla i segni rispetto alle quote originali.',
+    '比较地面胶带、投影和手机 AR。将平面图转移到地面上，走一遍路线，并将标记与原始尺寸进行核对。',
+    '바닥 테이프, 프로젝션, 휴대폰 AR을 비교합니다. 도면을 바닥에 옮기고, 동선을 걸어 보고, 표시를 원래 치수와 대조하세요.',
   ],
   intro: [
     'Use floor tape and a dimensioned drawing for one tight turn. Project several layouts onto the floor for a group review. To try a 3D model in the actual room, use phone-based augmented reality (AR).',
@@ -24,6 +30,9 @@ export default {
     '出入り口や狭い曲がり角を一つ試すなら、床用テープと寸法入りの図面で十分です。複数の案をみんなで比べるなら、床に図面を投影します。3D モデルを実際の部屋で試したいときは、スマートフォンの拡張現実（AR）から始めましょう。',
     'Para probar una puerta o un giro estrecho, usa cinta adhesiva para piso y un plano con medidas. Para comparar varias distribuciones en grupo, proyecta el plano sobre el piso. Si tienes un modelo 3D y quieres probarlo en la habitación real, empieza con la realidad aumentada (RA) del teléfono.',
     'Para testar uma porta ou uma curva apertada, use fita adesiva para piso e uma planta com medidas. Para comparar várias distribuições em grupo, projete a planta no piso. Se você tem um modelo 3D e quer testá-lo no próprio ambiente, comece pela realidade aumentada (RA) no celular.',
+    'Per una sola curva stretta, usa nastro adesivo a pavimento e un disegno quotato. Per valutare in gruppo più layout, proiettali sul pavimento. Per provare un modello 3D nella stanza reale, usa la realtà aumentata (AR) sul telefono.',
+    '只需测试一个狭窄转角时，用地面胶带和标注尺寸的图纸即可。要和大家一起比较多个布局时，把它们投影到地面上。要在真实房间里试用 3D 模型，请使用手机上的增强现实（AR）。',
+    '좁은 모퉁이 하나를 시험할 때는 바닥 테이프와 치수가 적힌 도면이면 충분합니다. 여러 레이아웃을 함께 검토하려면 바닥에 투사하세요. 실제 방에서 3D 모델을 시험하려면 휴대폰 증강 현실(AR)을 사용하세요.',
   ],
   sections: [
     {
@@ -35,6 +44,9 @@ export default {
         '誰が線を見るかで選ぶ',
         '¿Quién necesita ver las líneas?',
         'Quem precisa ver as linhas?',
+        'Chi deve vedere le linee?',
+        '谁需要看到这些线？',
+        '누가 선을 봐야 하나요?',
       ],
       paragraphs: [
         [
@@ -44,6 +56,9 @@ export default {
           'テープなら、スマートフォンをしまっても線が残ります。誰でも両手を空けて同じ道を歩けます。必要な数本の線の位置を図面から割り出せるなら、ソフトは不要です。',
           'La cinta se queda en su sitio cuando guardas el teléfono. Cualquiera puede hacer el recorrido con las manos libres. Si el plano te permite ubicar los pocos bordes que necesitas, puedes hacerlo sin programas.',
           'A fita fica no lugar quando você guarda o celular. Qualquer pessoa pode fazer o trajeto com as mãos livres. Se a planta permite localizar as poucas bordas de que você precisa, dá para fazer o teste sem software.',
+          'Con il nastro hai entrambe le mani libere durante il percorso. Se riesci a individuare i bordi dal disegno, puoi fare a meno del software.',
+          '用胶带的话，走动时双手都是空的。如果能从图纸上确定边线的位置，就不需要软件。',
+          '테이프를 쓰면 걸어 볼 때 두 손이 자유롭습니다. 도면에서 가장자리 위치를 찾을 수 있다면 소프트웨어는 필요 없습니다.',
         ],
         [
           'Projection gives everyone the same view. Clear enough floor for the image. Check a known length near each end of the projection.',
@@ -52,6 +67,9 @@ export default {
           '投影なら全員が同じ案を同時に見られます。画像全体が収まるように床を空けてください。案を比べる前に、投影範囲の両端付近でそれぞれ寸法がわかっている区間を測ります。',
           'Con una proyección, todos ven la misma versión a la vez. Necesitas suficiente espacio libre en el piso para la imagen. Antes de comparar opciones, verifica una distancia conocida cerca de cada extremo de la proyección.',
           'Com a projeção, todos veem a mesma versão ao mesmo tempo. Você precisa de espaço livre no piso para a imagem inteira. Antes de comparar as opções, confira uma medida conhecida perto de cada extremidade da projeção.',
+          'La proiezione offre a tutti la stessa vista. Libera abbastanza pavimento per l’immagine. Controlla una lunghezza nota vicino a ciascuna estremità della proiezione.',
+          '投影能让每个人看到同样的画面。请为画面空出足够的地面，并在投影两端附近各核对一段已知长度。',
+          '프로젝션은 모두에게 같은 화면을 보여 줍니다. 이미지가 들어갈 만큼 바닥을 비우세요. 투사 범위 양 끝 근처에서 알고 있는 길이를 각각 확인하세요.',
         ],
         [
           'AR shows proposed edges alongside existing walls on the phone screen. For a group walkthrough, mark the corners with tape first.',
@@ -60,6 +78,9 @@ export default {
           'スマートフォンの AR では、計画した輪郭を既存の壁と一緒に確認できます。重ねた線が見えるのは端末の画面上です。全員で歩く前に、角をテープで示しておきます。',
           'La RA del teléfono permite ver los bordes propuestos junto a las paredes existentes. Quien sostiene el teléfono ve las líneas en pantalla. Para hacer el recorrido en grupo, marca primero las esquinas con cinta adhesiva.',
           'Com a RA do celular, você vê as bordas previstas junto às paredes existentes. Quem segura o celular vê as linhas na tela. Para percorrer o espaço em grupo, marque primeiro os cantos com fita adesiva.',
+          'L’AR mostra sullo schermo del telefono i bordi previsti accanto alle pareti esistenti. Per un percorso di gruppo, segna prima gli angoli con il nastro.',
+          'AR 会在手机屏幕上将规划的边线与现有墙面一起显示。若要多人一起走，请先用胶带标出各个角。',
+          'AR은 휴대폰 화면에서 계획한 가장자리를 기존 벽과 함께 보여 줍니다. 여럿이 함께 걸어 보려면 먼저 모서리를 테이프로 표시하세요.',
         ],
       ],
     },
@@ -72,6 +93,9 @@ export default {
         '図面を床に写す',
         'Pasa el plano al piso',
         'Transfira a planta para o piso',
+        'Riporta la pianta sul pavimento',
+        '将平面图转移到地面',
+        '도면을 바닥에 옮기기',
       ],
       paragraphs: [
         [
@@ -81,6 +105,9 @@ export default {
           '紙や PDF の図面では、記載された寸法を使います。図面と現地の両方で特定できる固定点を二つ選びます。両方の点から距離を測り、最初の角の位置を決めます。仕上がり面を示すのがテープのどちらの端か、印を付けます。',
           'Si tienes un plano en papel o PDF, usa las medidas escritas. Elige dos puntos fijos que puedas identificar en el plano y en la habitación. Mide desde ambos para ubicar la primera esquina. Señala qué borde de la cinta representa la cara terminada.',
           'Se a planta estiver em papel ou PDF, use as medidas indicadas. Escolha dois pontos fixos que você consiga identificar na planta e no ambiente. Meça a partir dos dois pontos para localizar o primeiro canto. Indique qual borda da fita representa a face acabada.',
+          'Usa le quote scritte su una pianta cartacea o in PDF. Scegli due punti fissi presenti sia nella pianta sia nella stanza. Misura da entrambi per individuare il primo angolo. Segna quale bordo del nastro rappresenta la superficie finita.',
+          '使用纸质平面图或 PDF 上标注的尺寸。选择平面图和房间中都有的两个固定点，从这两个点分别测量，确定第一个角的位置。标明胶带的哪一侧边缘代表完成面。',
+          '종이 도면이나 PDF에 적힌 치수를 사용하세요. 도면과 방에 모두 있는 고정점 두 개를 고르세요. 두 점에서 각각 재서 첫 모서리의 위치를 정하세요. 테이프의 어느 가장자리가 마감면인지 표시하세요.',
         ],
         [
           'Retwin turns a 3D export such as GLB, glTF or OBJ into lines you can mark on the floor. A flat PDF alone will not work. Choose [[Try retwin]], then [[Open scan]]. To practice without a file, choose [[Try an example]].',
@@ -89,6 +116,9 @@ export default {
           'Retwin は既存の 3D モデルから、床に写せる線を作ります。GLB、glTF、OBJ などの形式で書き出した 3D ファイルが必要です。平面図の PDF だけでは使えません。「[[Try retwin]]」から「[[Open scan]]」を選びます。手元にファイルがない場合は「[[Try an example]]」で練習できます。',
           'Retwin convierte un modelo 3D existente en líneas que puedes marcar en el piso. Necesitas una exportación 3D en un formato como GLB, glTF u OBJ. Un PDF en dos dimensiones por sí solo no sirve. Elige [[Try retwin]] y luego [[Open scan]]. Para practicar sin archivo, elige [[Try an example]].',
           'O retwin transforma um modelo 3D existente em linhas que você pode marcar no piso. É preciso exportar o modelo em um formato 3D como GLB, glTF ou OBJ. Um PDF em duas dimensões por si só não serve. Escolha [[Try retwin]] e depois [[Open scan]]. Para praticar sem arquivo, escolha [[Try an example]].',
+          'Retwin trasforma un’esportazione 3D, come GLB, glTF od OBJ, in linee da segnare sul pavimento. Un PDF piatto da solo non basta. Scegli [[Try retwin]], poi [[Open scan]]. Per esercitarti senza un file, scegli [[Try an example]].',
+          'Retwin 能将 GLB、glTF 或 OBJ 等 3D 导出文件转换为可在地面上标出的线。仅有平面 PDF 是不行的。选择“[[Try retwin]]”，然后选择“[[Open scan]]”。如果没有文件想先练习，请选择“[[Try an example]]”。',
+          'Retwin은 GLB, glTF, OBJ 같은 3D 내보내기 파일을 바닥에 표시할 수 있는 선으로 바꿉니다. 평면 PDF만으로는 안 됩니다. ‘[[Try retwin]]’를 선택한 다음 ‘[[Open scan]]’를 선택하세요. 파일 없이 연습하려면 ‘[[Try an example]]’를 선택하세요.',
         ],
         [
           'On a compatible phone, choose [[Open camera]] when available. Aim at the floor until the grid appears. Drag the model into position. Check the corners against your own marks before you follow the lines.',
@@ -97,6 +127,9 @@ export default {
           '対応するスマートフォンで「[[Open camera]]」が表示されたら選びます。グリッドが現れるまで床を映し、モデルをドラッグして位置を合わせます。線をたどる前に、角の位置を自分で付けた印と照合します。',
           'En un teléfono compatible, elige [[Open camera]] si aparece esa opción. Apunta al piso hasta que veas la cuadrícula. Arrastra el modelo a su posición. Compara las esquinas con tus propias marcas antes de seguir las líneas.',
           'Em um celular compatível, escolha [[Open camera]] se a opção aparecer. Aponte para o piso até a grade aparecer. Arraste o modelo para a posição desejada. Compare os cantos com suas próprias marcas antes de seguir as linhas.',
+          'Su un telefono compatibile, scegli [[Open camera]] quando disponibile. Inquadra il pavimento finché non compare la griglia. Trascina il modello in posizione. Controlla gli angoli rispetto ai tuoi segni prima di seguire le linee.',
+          '在兼容的手机上，如果出现“[[Open camera]]”，请选择它。将手机对准地面，直到出现网格。拖动模型到合适位置。沿线走之前，先将各个角与你自己做的标记进行核对。',
+          '호환되는 휴대폰에서 ‘[[Open camera]]’가 보이면 선택하세요. 격자가 나타날 때까지 바닥을 비추세요. 모델을 끌어 자리를 잡으세요. 선을 따라가기 전에 모서리를 직접 해 둔 표시와 대조하세요.',
         ],
       ],
     },
@@ -109,6 +142,9 @@ export default {
         '同じ道を二度歩く',
         'Haz el mismo recorrido dos veces',
         'Faça o mesmo trajeto duas vezes',
+        'Percorri due volte lo stesso tragitto',
+        '同一路线走两遍',
+        '같은 동선을 두 번 걷기',
       ],
       paragraphs: [
         [
@@ -118,6 +154,9 @@ export default {
           '入り口から反対側まで歩き、引き返します。次に、運ぶ予定の物と同じ幅の空き箱を持って歩きます。最初に箱の向きを変えたり、歩幅を変えたりした場所に印を付けます。',
           'Empieza en la entrada. Camina hasta el otro extremo y regresa. Repite el recorrido con una caja vacía del mismo ancho que el objeto que vas a mover. Marca el primer lugar donde tengas que girar la caja o cambiar el paso.',
           'Comece na entrada. Caminhe até o outro lado e volte. Repita o trajeto com uma caixa vazia da mesma largura do objeto que pretende transportar. Marque o primeiro lugar em que precisar girar a caixa ou mudar o passo.',
+          'Cammina dall’ingresso fino al lato opposto e torna indietro. Ripeti con una scatola vuota larga quanto l’oggetto che pensi di spostare. Segna il punto in cui per la prima volta ruoti la scatola o cambi passo.',
+          '从入口走到另一侧再走回来。然后拿着一个与要搬运物品同宽的空箱子再走一遍。在你第一次需要转动箱子或改变步幅的地方做个标记。',
+          '입구에서 반대편까지 걸어갔다가 돌아오세요. 옮길 물건과 폭이 같은 빈 상자를 들고 다시 걸으세요. 처음으로 상자를 돌리거나 보폭을 바꾼 곳을 표시하세요.',
         ],
         [
           'A floor line is easy to step over. At the tightest turn, ask someone to hold a piece of cardboard upright along that line. Try the turn again. Does the box clear the corner at the height you carry it?',
@@ -126,6 +165,9 @@ export default {
           '床の線は簡単にまたげます。一番狭い曲がり角で、誰かに線に沿って段ボールの板を垂直に立ててもらいます。もう一度曲がってみてください。いつもの高さで箱を持ったまま、角にぶつからずに通れますか。',
           'Es fácil pasar por encima de una línea en el piso. En el giro más estrecho, pídele a alguien que sostenga una lámina de cartón en vertical sobre esa línea. Vuelve a girar. ¿Pasa la caja por la esquina a la altura a la que la llevas?',
           'É fácil passar por cima de uma linha no piso. Na curva mais apertada, peça a alguém que segure uma placa de papelão na vertical sobre a linha. Faça a curva de novo. A caixa passa pela quina na altura em que você a carrega?',
+          'Una linea sul pavimento si scavalca facilmente. Nella curva più stretta, chiedi a qualcuno di tenere un pezzo di cartone in verticale lungo quella linea. Riprova la curva. La scatola supera l’angolo all’altezza a cui la porti?',
+          '地面上的线很容易跨过去。在最窄的转角处，请人沿着那条线竖着拿一块纸板，再转一次弯。按你平时搬运的高度，箱子能顺利绕过这个角吗？',
+          '바닥의 선은 쉽게 넘어갈 수 있습니다. 가장 좁은 모퉁이에서 누군가에게 그 선을 따라 골판지를 세워 들어 달라고 하세요. 다시 돌아 보세요. 평소 드는 높이에서 상자가 모서리에 닿지 않고 지나가나요?',
         ],
       ],
     },
@@ -138,6 +180,9 @@ export default {
         '位置合わせに使わなかった点で確かめる',
         'Verifica un punto que no usaste para colocar el plano',
         'Confira um ponto que ficou de fora do posicionamento',
+        'Controlla un punto che non hai mai usato per il posizionamento',
+        '核对一个从未用于放置的点',
+        '배치에 쓰지 않은 점으로 확인하기',
       ],
       paragraphs: [
         [
@@ -147,6 +192,9 @@ export default {
           '離れた角を一つ選びます。元の図面と巻尺だけでその位置を求め、床に付けた印とレイアウトを比べます。合わなければ作業を止め、ファイルの単位、縮尺、向きを確認します。一つのずれを直そうと図面全体を動かすと、反対側がずれることがあります。',
           'Elige una esquina lejana. Ubícala por separado con una cinta métrica y el plano original. Compara esa marca con el trazado. Si no coinciden, detente y revisa las unidades del archivo, la escala y la orientación. Mover todo el plano para ocultar una diferencia puede trasladar el error al otro extremo.',
           'Escolha um canto distante. Localize-o de forma independente com uma trena e o desenho original. Compare a marca com o traçado. Se não coincidirem, pare e confira as unidades do arquivo, a escala e a orientação. Deslocar toda a planta para esconder uma diferença pode levar o erro para a outra ponta.',
+          'Individua un angolo lontano in modo indipendente, con un metro a nastro e il disegno originale. Se il segno non coincide con il layout, fermati. Controlla le unità del file, la scala e l’orientamento. Spostare tutta la pianta può trasferire l’errore all’altra estremità.',
+          '用卷尺和原始图纸独立确定一个远处的角。如果标记与布局不符，请停下来，检查文件的单位、比例和方向。整体移动平面图可能会把误差转移到另一端。',
+          '줄자와 원래 도면으로 먼 모서리 하나의 위치를 따로 찾으세요. 표시가 레이아웃과 맞지 않으면 멈추세요. 파일의 단위, 축척, 방향을 확인하세요. 도면 전체를 옮기면 오차가 반대쪽 끝으로 옮겨 갈 수 있습니다.',
         ],
       ],
     },
@@ -158,5 +206,8 @@ export default {
     '歩いてみると、動きにくい場所がわかります。レイアウトを決める前に、重要な寸法はすべて現地で確認してください。',
     'Recorre el espacio para detectar dónde cuesta moverse. Verifica cada medida importante en el lugar antes de decidir la distribución.',
     'Percorra o espaço para descobrir onde fica difícil se movimentar. Confira todas as medidas importantes no local antes de decidir a distribuição.',
+    'Usa il percorso per scoprire dove i movimenti diventano scomodi. Verifica sul posto ogni quota critica prima di confermare il layout.',
+    '走一遍，就能发现哪里行动不便。在确定布局之前，请在现场核实每个关键尺寸。',
+    '걸어 보면 움직이기 불편한 곳을 찾을 수 있습니다. 레이아웃을 확정하기 전에 중요한 치수는 모두 현장에서 확인하세요.',
   ],
 } satisfies Reading

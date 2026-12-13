@@ -16,7 +16,7 @@ import { sourceNotice } from './sourceNotice'
 import { contrastScore, sampleLimit } from '../lib/splatContrast'
 import studioImage from '../styles/camera-studio.jpg'
 import '../styles/cameraPreview.css'
-import { appClip, appleTouch, clipLink } from '../lib/appClip'
+import { clipLink, offerClip } from '../lib/appClip'
 
 type Subject={plan:RoomGuide;scan:NonNullable<SpatialOverlay['scan']>;floorY:number;visualBounds?:SpatialOverlay['visualBounds']}
 export function visualCloud(scan:LiveScan):Subject|null{
@@ -157,7 +157,8 @@ function CameraPreview({onLaunch,onRoom,subject,onClose,caution,tapeSession,onSt
   const [failed,setFailed]=useState(false)
   const [xrFailed,setXRFailed]=useState(false)
   // Safari has no WebXR. On iPhone the camera opens in the App Clip, once it exists.
-  const [clip]=useState(()=>!!appClip&&appleTouch())
+  // Inside the App Clip the camera opens in place.
+  const [clip]=useState(offerClip)
   const [tooLarge,setTooLarge]=useState(false)
   // A live stock replacement has already been validated in the current
   // walk. Recreate it only when the scan, reference frame or paths change.

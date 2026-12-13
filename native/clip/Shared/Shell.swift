@@ -11,6 +11,29 @@ enum Shell {
         return url
     }()
     static let isClip = Bundle.main.object(forInfoDictionaryKey: "NSAppClip") != nil
+    /// A Debug run with RETWIN_AR_PROBE=1 starts ARKit at launch and loads no page.
+    /// It tells an ARKit problem on the device from a problem with the page.
+    #if DEBUG
+    /// RETWIN_AR_PROBE=bare also leaves out the web view, and =capture runs a plain
+    /// camera capture instead of ARKit.
+    static let probe = ["1", "bare", "capture"].contains(ProcessInfo.processInfo.environment["RETWIN_AR_PROBE"] ?? "")
+    static let bare = ["bare", "capture"].contains(ProcessInfo.processInfo.environment["RETWIN_AR_PROBE"] ?? "")
+    #else
+    static let probe = false
+    static let bare = false
+    #endif
+    /// The app's first page. A Debug run of the app can name one in its scheme
+    /// (RETWIN_OPEN), the way an invocation names the App Clip's.
+    static var start: URL {
+        #if DEBUG
+        if let value = ProcessInfo.processInfo.environment["RETWIN_OPEN"], let url = URL(string: value),
+           let page = page(for: url) { return page }
+        #endif
+        return origin
+    }
+    /// The site's public host. App Clip invocations and universal links always use it,
+    /// also in a Debug build that opens a development server.
+    static let site = "retwin.app"
     static let accounts = "accounts.retwin.app"
     static let issuer = "retwin.us.auth0.com"
     /// The App Clip's invocation path. The page itself is the site's start page.
@@ -24,12 +47,23 @@ enum Shell {
         url.scheme == origin.scheme && url.host?.lowercased() == origin.host?.lowercased() && url.port == origin.port
     }
 
-    /// The page for an invocation or a universal link, or nil for another site.
+    /// The page for an invocation or a universal link, or nil for another site. The
+    /// query and the fragment carry the plan and the camera mark, so both stay.
     static func page(for url: URL) -> URL? {
-        guard sameSite(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let base = origin.path.hasSuffix("/") ? origin.path : origin.path + "/"
-        if parts.path == base + "c" || parts.path.hasPrefix(base + clipPath) { parts.path = base }
-        return parts.url
+        let local = sameSite(url)
+        guard local || (url.scheme == "https" && url.host?.lowercased() == site),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              var page = URLComponents(url: origin, resolvingAgainstBaseURL: false) else { return nil }
+        let base = page.path.hasSuffix("/") ? page.path : page.path + "/"
+        // The public site has its start page at the root.
+        let root = local ? base : "/"
+        guard parts.path.hasPrefix(root) || parts.path + "/" == root else { return nil }
+        var rest = String(parts.path.dropFirst(min(root.count, parts.path.count)))
+        if rest == "c" || rest.hasPrefix(clipPath) { rest = "" }
+        page.path = base + rest
+        page.percentEncodedQuery = parts.percentEncodedQuery
+        page.percentEncodedFragment = parts.percentEncodedFragment
+        return page.url
     }
 
     static func route(_ url: URL) -> Route {

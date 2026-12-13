@@ -8,7 +8,7 @@ import { useStandalone } from './install'
 import { Mitre } from './Mitre'
 import { useBrowserLayoutEffect } from './motion'
 import { About } from './About'
-import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { GuideIcon } from './GuideIcon'
 import { type SessionThing } from '../lib/session'
 import { AboutGrid, HomeDrawing } from './SectionDrawing'
@@ -17,7 +17,6 @@ import { languageQuery, locale, t } from '../i18n'
 
 import type { OnLayout } from './Setup'
 const Setup = lazy(() => import('./Setup'))
-const ModelPicker = lazy(() => import('./ModelPicker'))
 
 export function Brand({ marketing = false, href = '#home' }: { marketing?: boolean; href?: string }) {
   return (
@@ -68,7 +67,6 @@ export function Welcome({
   onResume,
   onImport,
   onLayout,
-  onModel,
 }: {
   page: string
   ready:boolean
@@ -81,8 +79,6 @@ export function Welcome({
   onLayout: OnLayout
   onResume: () => void
   onImport: (s: SessionThing) => Promise<void>
-  /** Opens a saved layout at its tape picker. */
-  onModel: (s: SessionThing) => void
 }) {
   const language = locale()
   const [first, second, last] = t('Tape your 3D files\nin physical space\nusing').split('\n')
@@ -99,7 +95,6 @@ export function Welcome({
     aria-label={t('Account')} title={t('Account')} onClick={onAccount}>
     <GuideIcon name="account" /><span>{t('Account')}</span>
   </button>
-  const [models, showModels] = useState(false)
   const start = page === 'start'
   const about = page === 'about'
   const standalone = useStandalone()
@@ -161,15 +156,8 @@ export function Welcome({
                 {recent?.attributes.handoff?.kind === 'report' ? (
                   <Mitre onClick={onResume}>{t('Review report')}</Mitre>
                 ) : (
-                  // The model step, then tape, then the camera. With nothing saved there is
-                  // nothing to choose, so the link opens setup. It also opens setup in a new tab.
-                  <Mitre href="#start" onClick={(e: MouseEvent<HTMLAnchorElement>) => {
-                    if (!recent || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
-                    e.preventDefault()
-                    showModels(true)
-                  }}>
-                    {recent ? t('Resume layout') : t('Try retwin')}
-                  </Mitre>
+                  // Straight to setup's first page, Bring in a scan.
+                  <Mitre href="#start">{recent ? t('Resume layout') : t('Try retwin')}</Mitre>
                 )}
                 <Mitre secondary href={guide || '#about'}><GuideIcon name="book" />{t('About')}</Mitre>
               </div>
@@ -178,10 +166,6 @@ export function Welcome({
               <InstallAction hasPlans={!!recent || !ready || !!storageError} />
             </div>
             <HomeDrawing />
-            {models && <Suspense fallback={null}>
-              <ModelPicker sessions={sessions} recent={recent} onClose={() => showModels(false)}
-                onChoose={s => { showModels(false); onModel(s) }} />
-            </Suspense>}
           </div>
         )}
       </main>

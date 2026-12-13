@@ -8,7 +8,8 @@ type Language = 'en' | typeof launch[number]
 type Region = typeof markets[Language][number]
 
 const names = {
-  de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', ja: '日本語', pt: 'Português',
+  de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français', it: 'Italiano',
+  ja: '日本語', ko: '한국어', pt: 'Português', 'zh-Hans': '简体中文',
 } satisfies Record<Language, string>
 const languages = Object.keys(names) as Language[]
 const regions: Record<Region, string> = {
@@ -17,19 +18,23 @@ const regions: Record<Region, string> = {
   'de-DE': 'Deutschland', 'de-AT': 'Österreich', 'de-CH': 'Schweiz',
   'es-ES': 'España', 'es-US': 'EE. UU.', 'es-MX': 'México', 'es-419': 'Latinoamérica',
   'fr-FR': 'France', 'fr-CA': 'Canada', 'fr-BE': 'Belgique', 'fr-CH': 'Suisse',
-  'ja-JP': '日本', 'pt-BR': 'Brasil',
+  'it-IT': 'Italia', 'it-CH': 'Svizzera', 'ja-JP': '日本', 'ko-KR': '대한민국', 'pt-BR': 'Brasil',
+  'zh-Hans-CN': '中国大陆', 'zh-Hans-SG': '新加坡',
 }
 
 function shortRegion(tag: Region) {
   if (tag === 'en-GB') return 'UK'
   if (tag === 'es-419') return 'LatAm'
-  return tag.split('-')[1]
+  return tag.slice(tag.lastIndexOf('-') + 1)
 }
+
+// zh-Hans-CN belongs to zh-Hans, not zh.
+const languageOf = (tag: Region) => languages.find(code => (markets[code] as readonly string[]).includes(tag)) ?? 'en'
 
 export function LanguageMenu() {
   const preference = useSyncExternalStore(subscribeLanguage, languagePreference, languagePreference)
   const tag = preference.tag as Region
-  const language = tag.split('-')[0] as Language
+  const language = languageOf(tag)
   const [open, show] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()

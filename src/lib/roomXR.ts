@@ -4,9 +4,10 @@ import { HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { XRRoom } from './xrRoom'
 import { projectRoom } from './roomDrawing'
 import { Walk, type SpatialOverlay } from './xrPlacement'
-import { FloorAim, direction, type Hit } from './floorAim'
+import { FloorAim, direction, planeFloor, type DetectedPlane, type Hit } from './floorAim'
 import { anchorShift, controlIssue, controlLimit, fitControl, witnessIndices } from './roomControl'
 import { disposeRoom, roomMesh } from './roomMesh'
+import { DepthOcclusion, depthRequest, hideDepthFromThree } from './xrDepth'
 import type { RoomGuide } from './roomGuide'
 
 const frameLimit = 350
@@ -18,6 +19,15 @@ function tracked(p: XRPose | null | undefined): p is XRPose {
     [position.x, position.y, position.z].every(Number.isFinite)
 }
 
+function detectedPlanes(frame: XRFrame, space: XRReferenceSpace) {
+  const found: DetectedPlane[] = []
+  for (const plane of frame.detectedPlanes ?? []) {
+    const pose = frame.getPose(plane.planeSpace, space)
+    if (tracked(pose)) found.push({ matrix: pose.transform.matrix, polygon: plane.polygon, label: plane.semanticLabel })
+  }
+  return found
+}
+
 export type XRControls = { root: HTMLElement; accept: HTMLButtonElement; reset: HTMLButtonElement; exit: HTMLButtonElement; hint: HTMLElement; spatial?:SpatialOverlay }
 
 // Call directly from a tap. DOM overlay keeps the explicit accept button out
@@ -26,9 +36,13 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
   const {root, accept, reset, exit, hint} = controls
   const overlay=!measured ? controls.spatial : undefined
   const session = await navigator.xr!.requestSession('immersive-ar', {
-    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:overlay?['anchors','camera-access','plane-detection']:['anchors','plane-detection'], domOverlay:{root},
-  })
+    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:overlay?['anchors','camera-access','plane-detection','depth-sensing']:['anchors','plane-detection'], domOverlay:{root},
+    ...(overlay ? { depthSensing: depthRequest } : {}),
+  } as XRSessionInit)
   if (signal.aborted) { await session.end(); return }
+  // Real objects in front of the grid and tape hide them.
+  const occlusion = hideDepthFromThree(session) && session.depthUsage === 'cpu-optimized' && session.depthDataFormat
+    ? new DepthOcclusion(session.depthDataFormat) : undefined
   let watchdog: ReturnType<typeof setTimeout> | undefined
   let stopping = false
   let renderer: WebGLRenderer | undefined
@@ -103,6 +117,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     renderer?.setAnimationLoop(null)
     walk?.dispose()
     renderer?.dispose()
+    occlusion?.dispose()
     disposeRoom(mesh)
     root.classList.remove('running')
     accept.onclick = reset.onclick = exit.onclick = null
@@ -125,7 +140,9 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     if (!source || !space) throw Error('No floor tracking')
     const scene = new Scene(), camera = new PerspectiveCamera()
     scene.add(mesh,new HemisphereLight(0xffffff,0xffffff,2.8))
+    if(occlusion)scene.add(occlusion.mesh)
     if(overlay)walk=new Walk(plan,root,overlay,mesh,hint,accept,session,renderer,scene)
+    if(walk&&occlusion)walk.occluded=true
     space.addEventListener('reset',clear)
     session.addEventListener('visibilitychange',clear)
     accept.onclick = () => {
@@ -157,16 +174,24 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     }
     root.classList.add('running')
     clear()
+    // Tracking has started, and has since been lost.
+    let seen = false, lost = false
     function update(time: number, frame: XRFrame) {
       const pose = frame.getViewerPose(space!)
       const validTime = Number.isFinite(time) && time >= 0 && time > lastFrame
-      if (!validTime || time - lastFrame > frameLimit || !tracked(pose) || session.visibilityState !== 'visible') {
-        clear()
+      if (!validTime || (seen && time - lastFrame > frameLimit) || !tracked(pose) || session.visibilityState !== 'visible') {
         if (validTime) lastFrame = time
+        // A camera that is still starting keeps its first instruction.
+        if (!seen) return
+        clear()
+        lost = true
         hint.textContent = msg("Find the floor again. Move slowly in good light.")
         return
       }
       lastFrame = time
+      seen = true
+      // Back to the first instruction, which asks to hold still over the floor.
+      if (lost) { lost = false; clear() }
       let baseYaw = 0, position: Hit | null = origin
       if (anchor) {
         const base = frame.getPose(anchor.anchorSpace,space!)
@@ -213,8 +238,10 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       }
       if (pending) return
       const floor = frame.getHitTestResults(source!)[0]?.getPose(space!)
-      const stable = aim.observe(time, tracked(floor) ? floor.transform.position : null,
-        floor?.transform.matrix[5] ?? 0, pose.transform.position)
+      const at = tracked(floor) ? floor.transform.position : null, up = floor?.transform.matrix[5] ?? 0
+      // Marks need a steady aim. Placement can also start from a detected floor plane.
+      const stable = aim.observe(time, at, up, pose.transform.position) ??
+        (walk && at ? planeFloor(at, up, pose.transform.position, detectedPlanes(frame, space!)) : null)
       const heading = position && stable ? direction(position,stable) : null
       const pressed = performance.now() - capturedAt < 180
       capturedAt = -Infinity
@@ -302,6 +329,12 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       try {
         update(time,frame)
         walk?.tick()
+        if (occlusion) {
+          const view = frame.getViewerPose(space!)?.views[0]
+          let depth: XRCPUDepthInformation | null | undefined
+          try { depth = view && frame.getDepthInformation(view) } catch { depth = undefined }
+          occlusion.update(depth, view, view && session.renderState.baseLayer?.getViewport(view) || undefined)
+        }
         display.render(scene,camera)
         walk?.magnify(display.domElement)
       } catch { stop() }

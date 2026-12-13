@@ -32,6 +32,34 @@ export class FloorAim {
   }
 }
 
+/** Labels of horizontal planes that are not the floor. */
+export const notFloor = /table|chair|couch|seat|desk|bed|shelf|sofa|counter|cabinet|ceiling/i
+
+export type DetectedPlane = { matrix: ArrayLike<number>; polygon: readonly { x: number; z: number }[]; label?: string }
+
+/** A floor hit on a plane the device has detected is a steady floor reading already:
+ * the device has fused many frames into the plane. A hand-held aim never holds as
+ * still as FloorAim needs, so placement accepts this reading too. */
+export function planeFloor(hit: Hit, up: number, eye: Hit, planes: readonly DetectedPlane[]): Hit | null {
+  if (![hit.x, hit.y, hit.z, up, eye.x, eye.y, eye.z].every(Number.isFinite) ||
+      up < .98 || eye.y - hit.y < .65 || Math.hypot(eye.x-hit.x, eye.z-hit.z) > 3) return null
+  for (const plane of planes) {
+    const m = plane.matrix
+    if (m[5] < .98 || plane.polygon.length < 3 || notFloor.test(plane.label ?? '')) continue
+    // The hit in the plane's own space. Its Y axis is the plane normal.
+    const dx = hit.x-m[12], dy = hit.y-m[13], dz = hit.z-m[14]
+    const x = m[0]*dx+m[1]*dy+m[2]*dz, y = m[4]*dx+m[5]*dy+m[6]*dz, z = m[8]*dx+m[9]*dy+m[10]*dz
+    if (Math.abs(y) > .01) continue
+    let inside = false
+    for (let i = 0, j = plane.polygon.length-1; i < plane.polygon.length; j = i++) {
+      const a = plane.polygon[i], b = plane.polygon[j]
+      if ((a.z > z) !== (b.z > z) && x < (b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x) inside = !inside
+    }
+    if (inside) return { x: hit.x, y: hit.y, z: hit.z }
+  }
+  return null
+}
+
 export function direction(center: Hit, right: Hit) {
   const dx = right.x-center.x, dz = right.z-center.z
   const span = Math.hypot(dx,dz)

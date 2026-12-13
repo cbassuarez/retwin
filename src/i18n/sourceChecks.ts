@@ -2,216 +2,288 @@ import type { Catalog } from './core'
 
 // German, French, Japanese, Spanish and Brazilian Portuguese.
 export default {
-  "Inspect floor heights": ["Bodenhöhen prüfen", "Examiner les niveaux du sol", "床の高さを確認", "Revisar alturas del piso", "Verificar alturas do piso"],
-  "Height above or below the estimated floor": ["Höhe über oder unter dem geschätzten Bodenniveau", "Hauteur au-dessus ou au-dessous du niveau estimé du sol", "推定した床面からの高低差", "Altura por encima o por debajo del nivel estimado del piso", "Altura acima ou abaixo do nível estimado do piso"],
+  "Inspect floor heights": ["Bodenhöhen prüfen", "Examiner les niveaux du sol", "床の高さを確認", "Revisar alturas del piso", "Verificar alturas do piso", "Esamina le altezze del pavimento", "查看地面高度", "바닥 높이 확인"],
+  "Height above or below the estimated floor": ["Höhe über oder unter dem geschätzten Bodenniveau", "Hauteur au-dessus ou au-dessous du niveau estimé du sol", "推定した床面からの高低差", "Altura por encima o por debajo del nivel estimado del piso", "Altura acima ou abaixo do nível estimado do piso", "Altezza sopra o sotto il pavimento stimato", "相对估算地面的高低差", "추정 바닥면 기준 높낮이"],
   "Each square covers {size} per side. Blank areas lack reliable samples.": [
     "Jedes Feld hat eine Seitenlänge von {size}. Für leere Bereiche fehlen verlässliche Messwerte.",
     "Chaque case mesure {size} de côté. Les zones vides manquent de données fiables.",
     "各マスの一辺は {size} です。空白の部分は信頼できる測定値が不足しています。",
     "Cada cuadro mide {size} de lado. Faltan datos fiables en las zonas en blanco.",
-    "Cada quadrado mede {size} de lado. Faltam dados confiáveis nas áreas em branco."
+    "Cada quadrado mede {size} de lado. Faltam dados confiáveis nas áreas em branco.",
+    "Ogni quadrato misura {size} per lato. Le aree vuote non hanno campioni affidabili.",
+    "每个方格边长 {size}。空白区域缺少可靠的采样。",
+    "각 칸의 한 변은 {size}입니다. 빈 영역은 신뢰할 수 있는 샘플이 부족합니다."
   ],
   "Tap a square or use the arrow keys to move the selected point.": [
     "Tippen Sie auf ein Feld oder verschieben Sie den ausgewählten Punkt mit den Pfeiltasten.",
     "Touchez une case ou utilisez les flèches du clavier pour déplacer le point sélectionné.",
     "マスをタップするか、矢印キーで選択した点を移動します。",
     "Toca un cuadro o usa las teclas de flecha para mover el punto seleccionado.",
-    "Toque em um quadrado ou use as teclas de seta para mover o ponto selecionado."
+    "Toque em um quadrado ou use as teclas de seta para mover o ponto selecionado.",
+    "Tocca un quadrato o usa i tasti freccia per spostare il punto selezionato.",
+    "轻点方格或使用方向键移动所选的点。",
+    "칸을 탭하거나 화살표 키로 선택한 점을 옮기세요."
   ],
-  "Floor point {point}": ["Bodenpunkt {point}", "Point {point} au sol", "床の点 {point}", "Punto {point} del piso", "Ponto {point} do piso"],
-  "The scan puts B {distance} higher than A.": ["Im Scan liegt B um {distance} höher als A.", "Sur le scan, B se situe {distance} au-dessus de A.", "スキャンでは B は A より {distance} 高い位置にあります。", "En el escaneo, B está {distance} por encima de A.", "Na digitalização, B fica {distance} acima de A."],
-  "The scan puts B {distance} lower than A.": ["Im Scan liegt B um {distance} tiefer als A.", "Sur le scan, B se situe {distance} au-dessous de A.", "スキャンでは B は A より {distance} 低い位置にあります。", "En el escaneo, B está {distance} por debajo de A.", "Na digitalização, B fica {distance} abaixo de A."],
-  "The scan puts both points at the same height.": ["Im Scan liegen beide Punkte auf gleicher Höhe.", "Sur le scan, les deux points sont à la même hauteur.", "スキャンでは両方の点が同じ高さにあります。", "En el escaneo, ambos puntos están a la misma altura.", "Na digitalização, os dois pontos estão na mesma altura."],
+  "Floor point {point}": ["Bodenpunkt {point}", "Point {point} au sol", "床の点 {point}", "Punto {point} del piso", "Ponto {point} do piso", "Punto {point} del pavimento", "地面点 {point}", "바닥 점 {point}"],
+  "The scan puts B {distance} higher than A.": ["Im Scan liegt B um {distance} höher als A.", "Sur le scan, B se situe {distance} au-dessus de A.", "スキャンでは B は A より {distance} 高い位置にあります。", "En el escaneo, B está {distance} por encima de A.", "Na digitalização, B fica {distance} acima de A.", "Nella scansione B è {distance} più in alto di A.", "扫描显示 B 比 A 高 {distance}。", "스캔에서는 B가 A보다 {distance} 높습니다."],
+  "The scan puts B {distance} lower than A.": ["Im Scan liegt B um {distance} tiefer als A.", "Sur le scan, B se situe {distance} au-dessous de A.", "スキャンでは B は A より {distance} 低い位置にあります。", "En el escaneo, B está {distance} por debajo de A.", "Na digitalização, B fica {distance} abaixo de A.", "Nella scansione B è {distance} più in basso di A.", "扫描显示 B 比 A 低 {distance}。", "스캔에서는 B가 A보다 {distance} 낮습니다."],
+  "The scan puts both points at the same height.": ["Im Scan liegen beide Punkte auf gleicher Höhe.", "Sur le scan, les deux points sont à la même hauteur.", "スキャンでは両方の点が同じ高さにあります。", "En el escaneo, ambos puntos están a la misma altura.", "Na digitalização, os dois pontos estão na mesma altura.", "Nella scansione i due punti sono alla stessa altezza.", "扫描显示两个点高度相同。", "스캔에서는 두 점의 높이가 같습니다."],
   "Measure down from one level line to the floor at A and B. Check for a step or an object first.": [
     "Messen Sie bei A und B von derselben waagerechten Linie senkrecht zum Boden. Prüfen Sie zuerst, ob dort eine Stufe oder ein Gegenstand ist.",
     "En A et en B, mesurez la distance verticale entre une même ligne horizontale et le sol. Vérifiez d’abord qu’il n’y a ni marche ni objet.",
     "水平な基準線を 1 本引き、A と B でその線から床までの距離を垂直に測ります。先に段差や物がないか確認してください。",
     "En A y B, mide verticalmente desde la misma línea horizontal hasta el piso. Primero comprueba si hay un escalón o algún objeto.",
-    "Em A e B, meça na vertical da mesma linha de nível até o piso. Antes, confira se há algum degrau ou objeto."
+    "Em A e B, meça na vertical da mesma linha de nível até o piso. Antes, confira se há algum degrau ou objeto.",
+    "In A e in B misura verso il basso da una stessa linea orizzontale fino al pavimento. Prima controlla che non ci siano gradini o oggetti.",
+    "在 A 和 B 处，从同一条水平线向下量到地面。请先确认没有台阶或物体。",
+    "같은 수평선에서 A와 B의 바닥까지 수직으로 재세요. 먼저 단차나 물건이 없는지 확인하세요."
   ],
-  "Drop to {point}": ["Höhe über {point}", "Hauteur jusqu’à {point}", "基準線から {point} まで", "Altura hasta {point}", "Altura até {point}"],
+  "Drop to {point}": ["Höhe über {point}", "Hauteur jusqu’à {point}", "基準線から {point} まで", "Altura hasta {point}", "Altura até {point}", "Dislivello fino a {point}", "到 {point} 的落差", "{point}까지의 높이"],
   "The scan and your readings differ by {distance}. Rescan both areas and the wall base from another direction.": [
     "Der Höhenunterschied weicht um {distance} ab. Scannen Sie beide Bereiche und den unteren Teil der Wand aus einer anderen Richtung erneut.",
     "Le dénivelé mesuré diffère de {distance} de celui du scan. Scannez à nouveau les deux zones et le pied du mur depuis un autre angle.",
     "スキャンと実測の高低差に {distance} のずれがあります。両方のエリアと壁の下端を別の方向から再スキャンしてください。",
     "El desnivel medido difiere en {distance} del escaneo. Vuelve a escanear ambas zonas y la base de la pared desde otra dirección.",
-    "O desnível medido difere em {distance} do indicado na digitalização. Digitalize novamente as duas áreas e a base da parede de outro ângulo."
+    "O desnível medido difere em {distance} do indicado na digitalização. Digitalize novamente as duas áreas e a base da parede de outro ângulo.",
+    "La scansione e le tue misure differiscono di {distance}. Scansiona di nuovo entrambe le aree e la base della parete da un’altra direzione.",
+    "扫描结果与你的读数相差 {distance}。请从另一个方向重新扫描这两个区域和墙脚。",
+    "스캔과 측정값이 {distance} 차이 납니다. 두 영역과 벽 아래쪽을 다른 방향에서 다시 스캔하세요."
   ],
   "These two areas agree within {limit}. The rest of the floor still needs a check.": [
     "Für diese beiden Bereiche weicht der Scan höchstens {limit} von der Messung ab. Prüfen Sie auch den übrigen Boden.",
     "Pour ces deux zones, l’écart ne dépasse pas {limit}. Il faut encore vérifier le reste du sol.",
     "この 2 か所では実測とのずれが {limit} 以内です。床のほかの部分も確認してください。",
     "En estas dos zonas, la diferencia no supera {limit}. Aún falta comprobar el resto del piso.",
-    "Nessas duas áreas, a diferença não passa de {limit}. Ainda falta conferir o restante do piso."
+    "Nessas duas áreas, a diferença não passa de {limit}. Ainda falta conferir o restante do piso.",
+    "Queste due aree coincidono entro {limit}. Il resto del pavimento va ancora controllato.",
+    "这两个区域的偏差在 {limit} 以内。其余地面仍需检查。",
+    "이 두 영역은 {limit} 이내로 일치합니다. 나머지 바닥도 확인해야 합니다."
   ],
   "There is too little clear floor here. Rescan the base of the walls from another direction.": [
     "Hier ist zu wenig Boden frei sichtbar. Scannen Sie den unteren Teil der Wände aus einer anderen Richtung erneut.",
     "On voit trop peu de sol dégagé ici. Scannez à nouveau le pied des murs depuis un autre angle.",
     "ここでは床が十分に見えていません。壁の下端を別の方向から再スキャンしてください。",
     "Aquí se ve muy poco piso despejado. Vuelve a escanear la base de las paredes desde otra dirección.",
-    "Há pouca área livre do piso visível aqui. Digitalize novamente a base das paredes de outro ângulo."
+    "Há pouca área livre do piso visível aqui. Digitalize novamente a base das paredes de outro ângulo.",
+    "Qui c’è troppo poco pavimento libero. Scansiona di nuovo la base delle pareti da un’altra direzione.",
+    "此处可见的空旷地面太少。请从另一个方向重新扫描墙脚。",
+    "여기에는 보이는 빈 바닥이 너무 적습니다. 벽 아래쪽을 다른 방향에서 다시 스캔하세요."
   ],
-  "Keep the two points in different squares.": ["Setzen Sie die beiden Punkte in unterschiedliche Felder.", "Placez les deux points dans des cases différentes.", "2 つの点は別々のマスに置いてください。", "Coloca los dos puntos en cuadros distintos.", "Mantenha os dois pontos em quadrados diferentes."],
-  "The selected square has too few floor samples.": ["Für dieses Feld gibt es zu wenige Bodenmesswerte.", "La case sélectionnée contient trop peu de mesures du sol.", "選択したマスは床の測定値が不足しています。", "El cuadro seleccionado tiene muy pocas mediciones del piso.", "Não há medições suficientes do piso no quadrado selecionado."],
-  "From {point} to the outline": ["Von {point} zum Umriss", "De {point} au contour", "{point} から輪郭まで", "De {point} al contorno", "De {point} até o contorno"],
-  "Clear floor readings": ["Bodenmesswerte löschen", "Effacer les mesures du sol", "床の測定値を消去", "Borrar mediciones del piso", "Limpar medições do piso"],
+  "Keep the two points in different squares.": ["Setzen Sie die beiden Punkte in unterschiedliche Felder.", "Placez les deux points dans des cases différentes.", "2 つの点は別々のマスに置いてください。", "Coloca los dos puntos en cuadros distintos.", "Mantenha os dois pontos em quadrados diferentes.", "Metti i due punti in quadrati diversi.", "请将两个点放在不同的方格中。", "두 점을 서로 다른 칸에 두세요."],
+  "The selected square has too few floor samples.": ["Für dieses Feld gibt es zu wenige Bodenmesswerte.", "La case sélectionnée contient trop peu de mesures du sol.", "選択したマスは床の測定値が不足しています。", "El cuadro seleccionado tiene muy pocas mediciones del piso.", "Não há medições suficientes do piso no quadrado selecionado.", "Il quadrato selezionato ha troppo pochi campioni del pavimento.", "所选方格的地面采样太少。", "선택한 칸에 바닥 샘플이 너무 적습니다."],
+  "From {point} to the outline": ["Von {point} zum Umriss", "De {point} au contour", "{point} から輪郭まで", "De {point} al contorno", "De {point} até o contorno", "Da {point} al contorno", "从 {point} 到轮廓", "{point}에서 윤곽까지"],
+  "Clear floor readings": ["Bodenmesswerte löschen", "Effacer les mesures du sol", "床の測定値を消去", "Borrar mediciones del piso", "Limpar medições do piso", "Cancella le misure del pavimento", "清除地面读数", "바닥 측정값 지우기"],
   "The readings stay here. They do not change the plan or verify placement.": [
     "Die Messwerte bleiben hier. Sie ändern den Plan nicht und bestätigen die Platzierung nicht.",
     "Ces mesures restent ici. Elles ne modifient pas le plan et ne valident pas le positionnement.",
     "測定値はこの画面だけで使われます。プランは変更されず、配置も検証されません。",
     "Las medidas se quedan aquí. No cambian el plano ni verifican la colocación.",
-    "As medidas ficam apenas aqui. Não alteram a planta nem verificam o posicionamento."
+    "As medidas ficam apenas aqui. Não alteram a planta nem verificam o posicionamento.",
+    "Le misure restano qui. Non modificano lo schema né verificano il posizionamento.",
+    "读数仅保留在此处，不会更改方案，也不能验证放置。",
+    "측정값은 여기에만 남습니다. 플랜을 바꾸거나 배치를 검증하지 않습니다."
   ],
   "Using a phone scan? Open {check} to compare three distances with the original room. A diagonal can reveal a stretch that one wall misses.": [
     "Sie verwenden einen Smartphone-Scan? Vergleichen Sie unter {check} drei Strecken mit den Maßen im ursprünglichen Raum. Eine Diagonale kann eine Verzerrung aufdecken, die an einer einzelnen Wand unbemerkt bleibt.",
     "Vous avez scanné la pièce avec un téléphone ? Ouvrez {check} pour comparer trois distances avec celles de la pièce d’origine. Une diagonale peut révéler un étirement invisible sur un seul mur.",
     "スマートフォンでスキャンしましたか？「{check}」で元の部屋の実測値と 3 つの距離を比較できます。壁 1 面ではわからない伸びに、対角線を測ると気づくことがあります。",
     "¿Escaneaste la sala con el teléfono? Abre {check} y compara tres distancias con las de la sala original. Una diagonal puede revelar un estiramiento que no se aprecia al medir una sola pared.",
-    "Usou o celular para digitalizar o ambiente? Abra {check} para comparar três distâncias com as do ambiente original. Uma diagonal pode revelar um alongamento que passa despercebido ao medir uma única parede."
+    "Usou o celular para digitalizar o ambiente? Abra {check} para comparar três distâncias com as do ambiente original. Uma diagonal pode revelar um alongamento que passa despercebido ao medir uma única parede.",
+    "Usi una scansione fatta con il telefono? Apri {check} per confrontare tre distanze con la stanza originale. Una diagonale può rivelare una deformazione che una sola parete non mostra.",
+    "使用的是手机扫描吗？打开“{check}”，将三段距离与原始房间进行比较。对角线可以发现单面墙测不出的拉伸变形。",
+    "휴대폰으로 스캔했나요? ‘{check}’을(를) 열어 세 거리를 원래 방과 비교하세요. 대각선으로 벽 하나만으로는 놓치는 늘어짐을 찾을 수 있습니다."
   ],
-  "Preview only": ["Nur Vorschau", "Aperçu uniquement", "プレビュー専用", "Solo vista previa", "Apenas prévia"],
-  "Check scan dimensions": ["Scanmaße prüfen", "Vérifier les dimensions du scan", "スキャンの寸法を確認", "Verificar medidas del escaneo", "Conferir medidas da digitalização"],
+  "Preview only": ["Nur Vorschau", "Aperçu uniquement", "プレビュー専用", "Solo vista previa", "Apenas prévia", "Solo anteprima", "仅供预览", "미리 보기 전용"],
+  "Check scan dimensions": ["Scanmaße prüfen", "Vérifier les dimensions du scan", "スキャンの寸法を確認", "Verificar medidas del escaneo", "Conferir medidas da digitalização", "Controlla le dimensioni della scansione", "检查扫描尺寸", "스캔 치수 확인"],
   "Measure between the marked corners in the original room, {height} above the floor.": [
     "Messen Sie im ursprünglichen Raum zwischen den markierten Ecken, {height} über dem Boden.",
     "Dans la pièce d’origine, mesurez la distance entre les angles marqués à {height} au-dessus du sol.",
     "元の部屋で、床から {height} の高さで印を付けたコーナー間の距離を測ってください。",
     "En la sala original, mide la distancia entre las esquinas marcadas a {height} del piso.",
-    "No ambiente original, meça a distância entre os cantos marcados a {height} do piso."
+    "No ambiente original, meça a distância entre os cantos marcados a {height} do piso.",
+    "Nella stanza originale, misura tra gli angoli segnati a {height} dal pavimento.",
+    "在原始房间中，在离地 {height} 的高度测量标记角点之间的距离。",
+    "원래 방에서 바닥으로부터 {height} 높이에서 표시된 모서리 사이를 재세요."
   ],
-  "Scan": ["Scan", "Scan", "スキャン", "Escaneo", "Digitalização"],
-  "Measured": ["Gemessen", "Mesuré", "実測", "Medido", "Medido"],
-  "Difference": ["Abweichung", "Écart", "差", "Diferencia", "Diferença"],
-  "Choose two more corners for a diagonal check.": ["Wählen Sie zwei weitere Ecken, um die Diagonale zu prüfen.", "Choisissez deux autres angles pour vérifier la diagonale.", "対角線を確認するため、さらに 2 つのコーナーを選んでください。", "Elige dos esquinas más para comprobar la diagonal.", "Escolha mais dois cantos para conferir a diagonal."],
-  "Measure all three spans to check for distortion.": ["Messen Sie alle drei Strecken, um Verzerrungen zu erkennen.", "Mesurez les trois distances pour détecter une déformation.", "3 区間すべてを測り、ひずみがないか確認してください。", "Mide las tres distancias para detectar distorsiones.", "Meça as três distâncias para detectar distorções."],
-  "These spans agree within {limit}. Check the remaining corners and floor separately.": ["Die Abweichung beträgt bei diesen Strecken höchstens {limit}. Prüfen Sie die übrigen Ecken und den Boden separat.", "L’écart sur ces distances ne dépasse pas {limit}. Vérifiez séparément les autres angles et le sol.", "測った区間の差は {limit} 以内です。残りのコーナーと床は別途確認してください。", "La diferencia en estas distancias no supera {limit}. Verifica las demás esquinas y el piso por separado.", "A diferença nessas distâncias não passa de {limit}. Confira os demais cantos e o piso separadamente."],
-  "The scan and your measurements disagree. Confirm the corners and units before you tape.": ["Der Scan weicht von Ihren Messungen ab. Prüfen Sie vor dem Abkleben die Ecken und Einheiten.", "Le scan et vos mesures diffèrent. Vérifiez les angles et les unités avant de poser le ruban.", "スキャンと実測値が一致しません。テープを貼る前にコーナーと単位を確認してください。", "El escaneo y tus medidas no coinciden. Confirma las esquinas y las unidades antes de pegar la cinta.", "A digitalização e suas medidas não coincidem. Confira os cantos e as unidades antes de aplicar a fita."],
-  "One scale cannot fit all three spans. Check the corners and scan the room again from another direction.": ["Kein einheitlicher Maßstab passt zu allen drei Strecken. Prüfen Sie die Ecken und scannen Sie den Raum aus einer anderen Richtung erneut.", "Aucune échelle unique ne convient aux trois distances. Vérifiez les angles et scannez à nouveau la pièce depuis une autre direction.", "同じ縮尺では 3 区間すべてが一致しません。コーナーを確認し、別の方向から部屋をスキャンし直してください。", "Una sola escala no sirve para las tres distancias. Verifica las esquinas y vuelve a escanear la sala desde otra dirección.", "Uma única escala não serve para as três distâncias. Confira os cantos e digitalize o ambiente de novo a partir de outra direção."],
-  "Check the file units. The same scale change could fit all three spans. Verify another length before you resize the file.": ["Prüfen Sie die Einheiten der Datei. Eine einheitliche Maßstabsänderung könnte alle drei Strecken in Einklang bringen. Prüfen Sie eine weitere Länge, bevor Sie das Modell skalieren.", "Vérifiez les unités du fichier. Un même changement d’échelle pourrait convenir aux trois distances. Vérifiez une autre longueur avant de redimensionner le modèle.", "ファイルの単位を確認してください。同じ縮尺変更で 3 区間とも一致する可能性があります。縮尺を変える前に、もう 1 区間の長さを確認してください。", "Verifica las unidades del archivo. Un mismo cambio de escala podría ajustar las tres distancias. Comprueba otra longitud antes de cambiar el tamaño del modelo.", "Confira as unidades do arquivo. Um único ajuste de escala pode servir para as três distâncias. Confira mais um comprimento antes de redimensionar o modelo."],
-  "The three measurements cannot form a triangle. Check the numbers and corners.": ["Die drei Messwerte ergeben kein Dreieck. Prüfen Sie die Werte und die Ecken.", "Ces trois mesures ne peuvent pas former un triangle. Vérifiez les valeurs et les angles.", "この 3 つの測定値では三角形ができません。数値とコーナーを確認してください。", "Las tres medidas no forman un triángulo. Verifica los valores y las esquinas.", "As três medidas não formam um triângulo. Confira os valores e os cantos."],
-  "Check these distances in the original room. This does not change the plan.": ["Prüfen Sie diese Strecken im ursprünglichen Raum. Der Plan bleibt unverändert.", "Vérifiez ces distances dans la pièce d’origine. Le plan reste inchangé.", "元の部屋でこの距離を確認してください。図面は変更されません。", "Comprueba estas distancias en la sala original. El plano no cambia.", "Confira essas distâncias no ambiente original. A planta permanece igual."],
-  "Clear measurements": ["Messwerte löschen", "Effacer les mesures", "測定値を消去", "Borrar medidas", "Limpar medidas"],
-  "Enter a positive length in {units}.": ["Geben Sie eine positive Länge in {units} ein.", "Saisissez une longueur positive en {units}.", "{units} 単位で 0 より大きい長さを入力してください。", "Ingresa una longitud positiva en {units}.", "Insira um comprimento positivo em {units}."],
-  "Source measurements disagree. Preview only.": ["Die Maße im ursprünglichen Raum weichen ab. Nur Vorschau.", "Les mesures de la pièce d’origine divergent. Aperçu seulement.", "元の部屋の実測値と一致しません。プレビュー専用です。", "Las medidas de la sala original no coinciden. Solo vista previa.", "As medidas do ambiente original não coincidem. Apenas prévia."],
-  "Source measurements incomplete. Preview only.": ["Die Messungen im ursprünglichen Raum sind unvollständig. Nur Vorschau.", "Les mesures de la pièce d’origine sont incomplètes. Aperçu seulement.", "元の部屋の測定が完了していません。プレビュー専用です。", "Faltan medidas de la sala original. Solo vista previa.", "Faltam medidas do ambiente original. Apenas prévia."],
-  "Largest sampled gap between edges": ["Größter Kantenabstand an den Prüfpunkten", "Écart maximal relevé entre les bords", "サンプル点での端同士の最大距離", "Mayor separación entre bordes en los puntos de muestra", "Maior distância entre bordas nos pontos de amostragem"],
-  "At least {length}": ["Mindestens {length}", "Au moins {length}", "{length} 以上", "Al menos {length}", "Pelo menos {length}"],
-  "Floor height difference": ["Höhenunterschied der Böden", "Écart de hauteur du sol", "床の高さの差", "Diferencia de altura del piso", "Diferença de altura do piso"],
-  "The two scans differ. Check the highlighted edges against the original room.": ["Die beiden Scans weichen voneinander ab. Prüfen Sie die markierten Kanten im ursprünglichen Raum.", "Les deux scans diffèrent. Vérifiez les bords en surbrillance dans la pièce d’origine.", "2 つのスキャンが一致しません。強調表示した端を元の部屋で確認してください。", "Los dos escaneos difieren. Comprueba los bordes resaltados en la sala original.", "As duas digitalizações diferem. Confira as bordas destacadas no ambiente original."],
-  "Tap a marked point to replace it, then choose another corner.": ["Tippen Sie auf den zu ersetzenden Punkt und wählen Sie eine andere Ecke.", "Touchez le point marqué à remplacer, puis choisissez un autre angle.", "変更する印付きの点をタップし、別のコーナーを選んでください。", "Toca el punto marcado que quieras sustituir y elige otra esquina.", "Toque no ponto marcado que deseja substituir e escolha outro canto."],
-  "Move point {point}": ["Punkt {point} verschieben", "Déplacer le point {point}", "点 {point} を移動", "Mover el punto {point}", "Mover o ponto {point}"],
-  "Choose a corner for {point}": ["Ecke für {point} wählen", "Choisir un angle pour {point}", "{point} のコーナーを選択", "Elegir una esquina para {point}", "Escolher um canto para {point}"],
-  "Source check": ["Originalmaße prüfen", "Contrôle des mesures d’origine", "元の寸法を確認", "Verificar medidas originales", "Conferir medidas originais"],
+  "Scan": ["Scan", "Scan", "スキャン", "Escaneo", "Digitalização", "Scansione", "扫描", "스캔"],
+  "Measured": ["Gemessen", "Mesuré", "実測", "Medido", "Medido", "Misurato", "实测", "실측"],
+  "Difference": ["Abweichung", "Écart", "差", "Diferencia", "Diferença", "Differenza", "差值", "차이"],
+  "Choose two more corners for a diagonal check.": ["Wählen Sie zwei weitere Ecken, um die Diagonale zu prüfen.", "Choisissez deux autres angles pour vérifier la diagonale.", "対角線を確認するため、さらに 2 つのコーナーを選んでください。", "Elige dos esquinas más para comprobar la diagonal.", "Escolha mais dois cantos para conferir a diagonal.", "Scegli altri due angoli per controllare la diagonale.", "再选择两个角点以检查对角线。", "대각선을 확인하려면 모서리 두 개를 더 선택하세요."],
+  "Measure all three spans to check for distortion.": ["Messen Sie alle drei Strecken, um Verzerrungen zu erkennen.", "Mesurez les trois distances pour détecter une déformation.", "3 区間すべてを測り、ひずみがないか確認してください。", "Mide las tres distancias para detectar distorsiones.", "Meça as três distâncias para detectar distorções.", "Misura tutte e tre le distanze per verificare eventuali deformazioni.", "测量全部三段距离以检查是否变形。", "세 구간을 모두 재서 왜곡이 있는지 확인하세요."],
+  "These spans agree within {limit}. Check the remaining corners and floor separately.": ["Die Abweichung beträgt bei diesen Strecken höchstens {limit}. Prüfen Sie die übrigen Ecken und den Boden separat.", "L’écart sur ces distances ne dépasse pas {limit}. Vérifiez séparément les autres angles et le sol.", "測った区間の差は {limit} 以内です。残りのコーナーと床は別途確認してください。", "La diferencia en estas distancias no supera {limit}. Verifica las demás esquinas y el piso por separado.", "A diferença nessas distâncias não passa de {limit}. Confira os demais cantos e o piso separadamente.", "Queste distanze coincidono entro {limit}. Controlla separatamente gli angoli restanti e il pavimento.", "这些距离的偏差在 {limit} 以内。请另行检查其余角点和地面。", "이 구간들은 {limit} 이내로 일치합니다. 나머지 모서리와 바닥은 따로 확인하세요."],
+  "The scan and your measurements disagree. Confirm the corners and units before you tape.": ["Der Scan weicht von Ihren Messungen ab. Prüfen Sie vor dem Abkleben die Ecken und Einheiten.", "Le scan et vos mesures diffèrent. Vérifiez les angles et les unités avant de poser le ruban.", "スキャンと実測値が一致しません。テープを貼る前にコーナーと単位を確認してください。", "El escaneo y tus medidas no coinciden. Confirma las esquinas y las unidades antes de pegar la cinta.", "A digitalização e suas medidas não coincidem. Confira os cantos e as unidades antes de aplicar a fita.", "La scansione e le tue misure non coincidono. Verifica gli angoli e le unità prima di posare il nastro.", "扫描结果与你的测量值不一致。贴胶带前请确认角点和单位。", "스캔과 측정값이 일치하지 않습니다. 테이프를 붙이기 전에 모서리와 단위를 확인하세요."],
+  "One scale cannot fit all three spans. Check the corners and scan the room again from another direction.": ["Kein einheitlicher Maßstab passt zu allen drei Strecken. Prüfen Sie die Ecken und scannen Sie den Raum aus einer anderen Richtung erneut.", "Aucune échelle unique ne convient aux trois distances. Vérifiez les angles et scannez à nouveau la pièce depuis une autre direction.", "同じ縮尺では 3 区間すべてが一致しません。コーナーを確認し、別の方向から部屋をスキャンし直してください。", "Una sola escala no sirve para las tres distancias. Verifica las esquinas y vuelve a escanear la sala desde otra dirección.", "Uma única escala não serve para as três distâncias. Confira os cantos e digitalize o ambiente de novo a partir de outra direção.", "Nessuna scala unica va bene per tutte e tre le distanze. Controlla gli angoli e scansiona di nuovo la stanza da un’altra direzione.", "没有一个比例能同时符合三段距离。请检查角点，并从另一个方向重新扫描房间。", "하나의 축척으로 세 구간을 모두 맞출 수 없습니다. 모서리를 확인하고 다른 방향에서 방을 다시 스캔하세요."],
+  "Check the file units. The same scale change could fit all three spans. Verify another length before you resize the file.": ["Prüfen Sie die Einheiten der Datei. Eine einheitliche Maßstabsänderung könnte alle drei Strecken in Einklang bringen. Prüfen Sie eine weitere Länge, bevor Sie das Modell skalieren.", "Vérifiez les unités du fichier. Un même changement d’échelle pourrait convenir aux trois distances. Vérifiez une autre longueur avant de redimensionner le modèle.", "ファイルの単位を確認してください。同じ縮尺変更で 3 区間とも一致する可能性があります。縮尺を変える前に、もう 1 区間の長さを確認してください。", "Verifica las unidades del archivo. Un mismo cambio de escala podría ajustar las tres distancias. Comprueba otra longitud antes de cambiar el tamaño del modelo.", "Confira as unidades do arquivo. Um único ajuste de escala pode servir para as três distâncias. Confira mais um comprimento antes de redimensionar o modelo.", "Controlla le unità del file. Lo stesso cambio di scala potrebbe andare bene per tutte e tre le distanze. Verifica un’altra lunghezza prima di ridimensionare il file.", "请检查文件单位。同一个比例调整可能同时符合三段距离。调整文件尺寸前，请再核实一段长度。", "파일 단위를 확인하세요. 같은 축척 변경으로 세 구간이 모두 맞을 수 있습니다. 파일 크기를 바꾸기 전에 다른 길이도 확인하세요."],
+  "The three measurements cannot form a triangle. Check the numbers and corners.": ["Die drei Messwerte ergeben kein Dreieck. Prüfen Sie die Werte und die Ecken.", "Ces trois mesures ne peuvent pas former un triangle. Vérifiez les valeurs et les angles.", "この 3 つの測定値では三角形ができません。数値とコーナーを確認してください。", "Las tres medidas no forman un triángulo. Verifica los valores y las esquinas.", "As três medidas não formam um triângulo. Confira os valores e os cantos.", "Le tre misure non possono formare un triangolo. Controlla i numeri e gli angoli.", "这三个测量值无法构成三角形。请检查数值和角点。", "세 측정값으로는 삼각형을 만들 수 없습니다. 숫자와 모서리를 확인하세요."],
+  "Check these distances in the original room. This does not change the plan.": ["Prüfen Sie diese Strecken im ursprünglichen Raum. Der Plan bleibt unverändert.", "Vérifiez ces distances dans la pièce d’origine. Le plan reste inchangé.", "元の部屋でこの距離を確認してください。図面は変更されません。", "Comprueba estas distancias en la sala original. El plano no cambia.", "Confira essas distâncias no ambiente original. A planta permanece igual.", "Controlla queste distanze nella stanza originale. Lo schema non cambia.", "请在原始房间中核对这些距离。这不会更改方案。", "원래 방에서 이 거리들을 확인하세요. 플랜은 바뀌지 않습니다."],
+  "Clear measurements": ["Messwerte löschen", "Effacer les mesures", "測定値を消去", "Borrar medidas", "Limpar medidas", "Cancella le misure", "清除测量值", "측정값 지우기"],
+  "Enter a positive length in {units}.": ["Geben Sie eine positive Länge in {units} ein.", "Saisissez une longueur positive en {units}.", "{units} 単位で 0 より大きい長さを入力してください。", "Ingresa una longitud positiva en {units}.", "Insira um comprimento positivo em {units}.", "Inserisci una lunghezza positiva in {units}.", "请输入以 {units} 为单位的正数长度。", "{units} 단위로 0보다 큰 길이를 입력하세요."],
+  "Source measurements disagree. Preview only.": ["Die Maße im ursprünglichen Raum weichen ab. Nur Vorschau.", "Les mesures de la pièce d’origine divergent. Aperçu seulement.", "元の部屋の実測値と一致しません。プレビュー専用です。", "Las medidas de la sala original no coinciden. Solo vista previa.", "As medidas do ambiente original não coincidem. Apenas prévia.", "Le misure della stanza originale non coincidono. Solo anteprima.", "与原始房间的测量值不一致。仅供预览。", "원래 방의 측정값과 일치하지 않습니다. 미리 보기 전용입니다."],
+  "Source measurements incomplete. Preview only.": ["Die Messungen im ursprünglichen Raum sind unvollständig. Nur Vorschau.", "Les mesures de la pièce d’origine sont incomplètes. Aperçu seulement.", "元の部屋の測定が完了していません。プレビュー専用です。", "Faltan medidas de la sala original. Solo vista previa.", "Faltam medidas do ambiente original. Apenas prévia.", "Misure della stanza originale incomplete. Solo anteprima.", "原始房间的测量不完整。仅供预览。", "원래 방의 측정이 완료되지 않았습니다. 미리 보기 전용입니다."],
+  "Largest sampled gap between edges": ["Größter Kantenabstand an den Prüfpunkten", "Écart maximal relevé entre les bords", "サンプル点での端同士の最大距離", "Mayor separación entre bordes en los puntos de muestra", "Maior distância entre bordas nos pontos de amostragem", "Distanza massima rilevata tra i bordi", "采样到的边之间最大间距", "샘플링된 모서리 간 최대 간격"],
+  "At least {length}": ["Mindestens {length}", "Au moins {length}", "{length} 以上", "Al menos {length}", "Pelo menos {length}", "Almeno {length}", "至少 {length}", "최소 {length}"],
+  "Floor height difference": ["Höhenunterschied der Böden", "Écart de hauteur du sol", "床の高さの差", "Diferencia de altura del piso", "Diferença de altura do piso", "Differenza di altezza del pavimento", "地面高度差", "바닥 높이 차이"],
+  "The two scans differ. Check the highlighted edges against the original room.": ["Die beiden Scans weichen voneinander ab. Prüfen Sie die markierten Kanten im ursprünglichen Raum.", "Les deux scans diffèrent. Vérifiez les bords en surbrillance dans la pièce d’origine.", "2 つのスキャンが一致しません。強調表示した端を元の部屋で確認してください。", "Los dos escaneos difieren. Comprueba los bordes resaltados en la sala original.", "As duas digitalizações diferem. Confira as bordas destacadas no ambiente original.", "Le due scansioni differiscono. Controlla i bordi evidenziati nella stanza originale.", "两次扫描不一致。请在原始房间中核对高亮的边。", "두 스캔이 다릅니다. 강조 표시된 모서리를 원래 방에서 확인하세요."],
+  "Tap a marked point to replace it, then choose another corner.": ["Tippen Sie auf den zu ersetzenden Punkt und wählen Sie eine andere Ecke.", "Touchez le point marqué à remplacer, puis choisissez un autre angle.", "変更する印付きの点をタップし、別のコーナーを選んでください。", "Toca el punto marcado que quieras sustituir y elige otra esquina.", "Toque no ponto marcado que deseja substituir e escolha outro canto.", "Tocca un punto segnato per sostituirlo, poi scegli un altro angolo.", "轻点一个已标记的点进行替换，然后选择另一个角点。", "표시된 점을 탭해 바꾼 다음 다른 모서리를 선택하세요."],
+  "Move point {point}": ["Punkt {point} verschieben", "Déplacer le point {point}", "点 {point} を移動", "Mover el punto {point}", "Mover o ponto {point}", "Sposta il punto {point}", "移动点 {point}", "점 {point} 이동"],
+  "Choose a corner for {point}": ["Ecke für {point} wählen", "Choisir un angle pour {point}", "{point} のコーナーを選択", "Elegir una esquina para {point}", "Escolher um canto para {point}", "Scegli un angolo per {point}", "为 {point} 选择角点", "{point}의 모서리 선택"],
+  "Source check": ["Originalmaße prüfen", "Contrôle des mesures d’origine", "元の寸法を確認", "Verificar medidas originales", "Conferir medidas originais", "Controllo delle misure originali", "原始尺寸检查", "원래 치수 확인"],
   "Scale adjusted from A–B. Preview only.": [
     "Maßstab anhand von A–B angepasst. Nur Vorschau.",
     "Échelle ajustée d’après A–B. Aperçu uniquement.",
     "A–B を基に縮尺を調整しました。プレビュー専用です。",
     "Escala ajustada según A–B. Solo vista previa.",
-    "Escala ajustada com base em A–B. Apenas prévia."
+    "Escala ajustada com base em A–B. Apenas prévia.",
+    "Scala corretta in base ad A–B. Solo anteprima.",
+    "已根据 A–B 调整比例。仅供预览。",
+    "A–B를 기준으로 축척을 조정했습니다. 미리 보기 전용입니다."
   ],
-  "Adjust scale using A–B": ["Maßstab an A–B anpassen", "Ajuster l’échelle d’après A–B", "A–B を基に縮尺を調整", "Ajustar escala según A–B", "Ajustar escala com base em A–B"],
+  "Adjust scale using A–B": ["Maßstab an A–B anpassen", "Ajuster l’échelle d’après A–B", "A–B を基に縮尺を調整", "Ajustar escala según A–B", "Ajustar escala com base em A–B", "Correggi la scala in base ad A–B", "根据 A–B 调整比例", "A–B로 축척 조정"],
   "A–B would scale the whole model by ×{factor}. Retwin checks A–C and B–C separately. The original file stays unchanged.": [
     "Mit A–B würde das gesamte Modell auf das {factor}-Fache skaliert. Retwin prüft A–C und B–C einzeln. Die Originaldatei bleibt unverändert.",
     "Avec A–B, toutes les dimensions du modèle seraient multipliées par {factor}. Retwin vérifie A–C et B–C séparément. Le fichier d’origine reste intact.",
     "A–B を基にすると、モデル全体の寸法が {factor} 倍になります。Retwin は A–C と B–C を個別に確認します。元のファイルは変わりません。",
     "Con A–B, todas las dimensiones del modelo se multiplicarían por {factor}. Retwin comprueba A–C y B–C por separado. El archivo original no cambia.",
-    "Com A–B, todas as dimensões do modelo seriam multiplicadas por {factor}. O Retwin confere A–C e B–C separadamente. O arquivo original não muda."
+    "Com A–B, todas as dimensões do modelo seriam multiplicadas por {factor}. O Retwin confere A–C e B–C separadamente. O arquivo original não muda.",
+    "Con A–B tutto il modello verrebbe scalato di ×{factor}. Retwin controlla A–C e B–C separatamente. Il file originale non cambia.",
+    "按 A–B 调整会将整个模型缩放 ×{factor}。Retwin 会分别检查 A–C 和 B–C。原始文件保持不变。",
+    "A–B를 기준으로 하면 모델 전체가 ×{factor}배로 조정됩니다. Retwin은 A–C와 B–C를 따로 확인합니다. 원본 파일은 바뀌지 않습니다."
   ],
-  "Restore file scale": ["Dateimaßstab wiederherstellen", "Rétablir l’échelle du fichier", "ファイルの縮尺に戻す", "Restaurar la escala del archivo", "Restaurar escala do arquivo"],
+  "Restore file scale": ["Dateimaßstab wiederherstellen", "Rétablir l’échelle du fichier", "ファイルの縮尺に戻す", "Restaurar la escala del archivo", "Restaurar escala do arquivo", "Ripristina la scala del file", "恢复文件比例", "파일 축척으로 복원"],
   "The outline or corners changed at this height. Keep the original scale and check the room again.": [
     "Auf dieser Höhe haben sich der Umriss oder die Ecken geändert. Behalten Sie den ursprünglichen Maßstab bei und prüfen Sie den Raum erneut.",
     "À cette hauteur, le contour ou les angles ont changé. Gardez l’échelle d’origine et vérifiez à nouveau la pièce.",
     "この高さでは輪郭またはコーナーが変わりました。元の縮尺のまま、部屋をもう一度確認してください。",
     "A esta altura cambió el contorno o la posición de las esquinas. Mantén la escala original y vuelve a comprobar la sala.",
-    "Nesta altura, o contorno ou a posição dos cantos mudou. Mantenha a escala original e confira o ambiente de novo."
+    "Nesta altura, o contorno ou a posição dos cantos mudou. Mantenha a escala original e confira o ambiente de novo.",
+    "A questa altezza il contorno o gli angoli sono cambiati. Mantieni la scala originale e controlla di nuovo la stanza.",
+    "在此高度，轮廓或角点发生了变化。请保持原始比例并重新检查房间。",
+    "이 높이에서 윤곽이나 모서리가 바뀌었습니다. 원래 축척을 유지하고 방을 다시 확인하세요."
   ],
   "Check another length and the floor before taping.": [
     "Prüfen Sie vor dem Abkleben eine weitere Länge und den Boden.",
     "Vérifiez une autre longueur et le sol avant de poser le ruban adhésif.",
     "テープを貼る前に、別の区間の長さと床を確認してください。",
     "Comprueba otra longitud y el piso antes de pegar la cinta adhesiva.",
-    "Confira outra medida e o piso antes de aplicar a fita adesiva."
+    "Confira outra medida e o piso antes de aplicar a fita adesiva.",
+    "Prima di posare il nastro, controlla un’altra lunghezza e il pavimento.",
+    "贴胶带前，请再核实一段长度并检查地面。",
+    "테이프를 붙이기 전에 다른 길이와 바닥을 확인하세요."
   ],
-  "Check another distance": ["Weitere Strecke prüfen", "Vérifier une autre distance", "別の区間の距離を確認", "Comprobar otra distancia", "Conferir outra distância"],
+  "Check another distance": ["Weitere Strecke prüfen", "Vérifier une autre distance", "別の区間の距離を確認", "Comprobar otra distancia", "Conferir outra distância", "Controlla un’altra distanza", "核实另一段距离", "다른 거리 확인"],
   "Measure straight from {start} to {end} in the original room, {height} above the floor. Choose a clear path and enter your reading before you compare.": [
     "Messen Sie im ursprünglichen Raum {height} über dem Boden in gerader Linie von {start} bis {end}. Wählen Sie eine Strecke ohne Hindernisse und geben Sie den Messwert vor dem Vergleich ein.",
     "Dans la pièce d’origine, mesurez en ligne droite de {start} à {end}, à {height} au-dessus du sol. Choisissez un trajet sans obstacle et saisissez votre mesure avant de comparer.",
     "元の部屋で、床から {height} の高さで {start} から {end} までの直線距離を測ってください。途中に障害物のない区間を選び、比較する前に実測値を入力してください。",
     "En la sala original, mide en línea recta de {start} a {end}, a {height} del piso. Elige un tramo sin obstáculos e ingresa tu medida antes de comparar.",
-    "No ambiente original, meça em linha reta de {start} até {end}, a {height} do piso. Escolha um trecho sem obstáculos e insira a medida antes de comparar."
+    "No ambiente original, meça em linha reta de {start} até {end}, a {height} do piso. Escolha um trecho sem obstáculos e insira a medida antes de comparar.",
+    "Nella stanza originale, misura in linea retta da {start} a {end}, a {height} dal pavimento. Scegli un percorso libero e inserisci la misura prima di confrontare.",
+    "在原始房间中，在离地 {height} 的高度，沿直线测量从 {start} 到 {end} 的距离。选择无遮挡的路径，并在比较前输入读数。",
+    "원래 방에서 바닥으로부터 {height} 높이에서 {start}부터 {end}까지 직선으로 재세요. 막힘 없는 경로를 고르고 비교하기 전에 측정값을 입력하세요."
   ],
   "Point {point} is also on the original triangle.": [
     "Punkt {point} liegt auch auf dem ursprünglichen Dreieck.",
     "Le point {point} se trouve aussi sur le triangle d’origine.",
     "点 {point} は元の三角形上にもあります。",
     "El punto {point} también está en el triángulo original.",
-    "O ponto {point} também faz parte do triângulo original."
+    "O ponto {point} também faz parte do triângulo original.",
+    "Anche il punto {point} si trova sul triangolo originale.",
+    "点 {point} 也位于原始三角形上。",
+    "점 {point}도 원래 삼각형 위에 있습니다."
   ],
-  "Try another pair": ["Anderes Punktpaar wählen", "Essayer une autre paire de points", "別の組み合わせを試す", "Probar otro par de puntos", "Testar outro par de pontos"],
-  "Compare distance": ["Strecke vergleichen", "Comparer la distance", "距離を比較", "Comparar distancia", "Comparar distância"],
+  "Try another pair": ["Anderes Punktpaar wählen", "Essayer une autre paire de points", "別の組み合わせを試す", "Probar otro par de puntos", "Testar outro par de pontos", "Prova un’altra coppia", "尝试另一组点", "다른 쌍 시도"],
+  "Compare distance": ["Strecke vergleichen", "Comparer la distance", "距離を比較", "Comparar distancia", "Comparar distância", "Confronta la distanza", "比较距离", "거리 비교"],
   "This reading is saved with the plan. It never changes the scale.": [
     "Dieser Messwert wird mit dem Plan gespeichert. Er ändert den Maßstab nicht.",
     "Cette mesure est enregistrée avec le plan. Elle ne modifie jamais l’échelle.",
     "この実測値はプランと一緒に保存されます。この値で縮尺が変わることはありません。",
     "Esta medida se guarda con el plano. Nunca modifica la escala.",
-    "Esta medida é salva com a planta. Ela nunca altera a escala."
+    "Esta medida é salva com a planta. Ela nunca altera a escala.",
+    "Questa misura viene salvata con lo schema. Non cambia mai la scala.",
+    "此读数会随方案一起保存，绝不会更改比例。",
+    "이 측정값은 플랜과 함께 저장됩니다. 축척을 바꾸지 않습니다."
   ],
   "The adjusted distance differs by {distance}. Check the corners and units. If they match, rescan this area.": [
     "Die angepasste Strecke weicht um {distance} ab. Prüfen Sie die Ecken und Einheiten. Wenn beides stimmt, scannen Sie diesen Bereich erneut.",
     "Après ajustement, l’écart est de {distance}. Vérifiez les angles et les unités. S’ils correspondent, scannez à nouveau cette zone.",
     "調整後の距離と実測値に {distance} の差があります。コーナーと単位を確認してください。どちらも合っていれば、この範囲を再スキャンしてください。",
     "La distancia ajustada difiere en {distance} de tu medida. Verifica las esquinas y las unidades. Si coinciden, vuelve a escanear esta zona.",
-    "A distância ajustada difere em {distance} da sua medida. Confira os cantos e as unidades. Se estiverem corretos, digitalize esta área novamente."
+    "A distância ajustada difere em {distance} da sua medida. Confira os cantos e as unidades. Se estiverem corretos, digitalize esta área novamente.",
+    "La distanza corretta differisce di {distance}. Controlla gli angoli e le unità. Se corrispondono, scansiona di nuovo quest’area.",
+    "调整后的距离相差 {distance}。请检查角点和单位。如果都正确，请重新扫描此区域。",
+    "조정된 거리가 {distance} 차이 납니다. 모서리와 단위를 확인하세요. 맞다면 이 영역을 다시 스캔하세요."
   ],
   "This distance agrees within {limit}. The rest of the model and its placement still need a check.": [
     "Die Abweichung beträgt bei dieser Strecke höchstens {limit}. Prüfen Sie noch den Rest des Modells und seine Platzierung.",
     "Pour cette distance, l’écart ne dépasse pas {limit}. Vérifiez aussi le reste du modèle et son positionnement.",
     "この区間では実測値との差が {limit} 以内です。モデルのほかの部分と配置も確認してください。",
     "La diferencia en esta distancia no supera {limit}. Aún falta comprobar el resto del modelo y su colocación.",
-    "A diferença nessa distância não passa de {limit}. Ainda falta conferir o restante do modelo e seu posicionamento."
+    "A diferença nessa distância não passa de {limit}. Ainda falta conferir o restante do modelo e seu posicionamento.",
+    "Questa distanza coincide entro {limit}. Il resto del modello e il suo posizionamento vanno ancora controllati.",
+    "此距离的偏差在 {limit} 以内。模型的其余部分及其放置仍需检查。",
+    "이 거리는 {limit} 이내로 일치합니다. 모델의 나머지 부분과 배치도 확인해야 합니다."
   ],
   "No other distinct corners are available here. Check another distance in the room before taping.": [
     "Hier sind keine weiteren Ecken eindeutig erkennbar. Prüfen Sie vor dem Abkleben eine andere Strecke im Raum.",
     "Aucun autre angle ne se distingue ici. Vérifiez une autre distance dans la pièce avant de poser le ruban adhésif.",
     "ここではほかのコーナーを識別できません。テープを貼る前に、部屋の別の区間の距離を確認してください。",
     "Aquí no se distinguen otras esquinas. Comprueba otra distancia en la sala antes de pegar la cinta adhesiva.",
-    "Não há outros cantos bem definidos aqui. Confira outra distância no ambiente antes de aplicar a fita adesiva."
+    "Não há outros cantos bem definidos aqui. Confira outra distância no ambiente antes de aplicar a fita adesiva.",
+    "Qui non ci sono altri angoli distinti. Controlla un’altra distanza nella stanza prima di posare il nastro.",
+    "此处没有其他可区分的角点。贴胶带前，请核实房间中的另一段距离。",
+    "여기에는 구별할 수 있는 다른 모서리가 없습니다. 테이프를 붙이기 전에 방의 다른 거리를 확인하세요."
   ],
   "These points are outside the current outline. The reading refers to the original adjusted section.": [
     "Diese Punkte liegen außerhalb des aktuellen Umrisses. Der Messwert bezieht sich auf den ursprünglichen Schnitt nach der Maßstabsanpassung.",
     "Ces points sont en dehors du contour actuel. La mesure se rapporte à la coupe d’origine après ajustement de l’échelle.",
     "これらの点は現在の輪郭の外にあります。実測値は縮尺を調整したときの元の断面に対応しています。",
     "Estos puntos quedan fuera del contorno actual. La medida corresponde a la sección original tras ajustar la escala.",
-    "Esses pontos ficam fora do contorno atual. A medida corresponde à seção original após o ajuste de escala."
+    "Esses pontos ficam fora do contorno atual. A medida corresponde à seção original após o ajuste de escala.",
+    "Questi punti sono fuori dal contorno attuale. La misura si riferisce alla sezione originale corretta.",
+    "这些点位于当前轮廓之外。该读数对应调整比例时的原始截面。",
+    "이 점들은 현재 윤곽 밖에 있습니다. 측정값은 축척을 조정한 원래 단면을 기준으로 합니다."
   ],
-  "Record again": ["Messwert neu erfassen", "Saisir à nouveau la mesure", "実測値を再入力", "Volver a registrar la medida", "Registrar a medida novamente"],
+  "Record again": ["Messwert neu erfassen", "Saisir à nouveau la mesure", "実測値を再入力", "Volver a registrar la medida", "Registrar a medida novamente", "Registra di nuovo", "重新记录", "다시 기록"],
   "Check the model before taping.": [
     "Prüfen Sie vor dem Abkleben das Modell.",
     "Vérifiez le modèle avant de poser le ruban adhésif.",
     "テープを貼る前にモデルを確認してください。",
     "Comprueba el modelo antes de pegar la cinta adhesiva.",
-    "Confira o modelo antes de aplicar a fita adesiva."
+    "Confira o modelo antes de aplicar a fita adesiva.",
+    "Controlla il modello prima di posare il nastro.",
+    "贴胶带前请检查模型。",
+    "테이프를 붙이기 전에 모델을 확인하세요."
   ],
-  "File": ["Datei", "Fichier", "ファイル", "Archivo", "Arquivo"],
-  "Adjusted": ["Angepasst", "Ajusté", "調整後", "Ajustado", "Ajustado"],
+  "File": ["Datei", "Fichier", "ファイル", "Archivo", "Arquivo", "File", "文件", "파일"],
+  "Adjusted": ["Angepasst", "Ajusté", "調整後", "Ajustado", "Ajustado", "Corretto", "调整后", "조정됨"],
   "Aligning again will remove the A–B scale correction and the current outline. Continue?": [
     "Beim erneuten Ausrichten werden die Maßstabskorrektur anhand von A–B und der aktuelle Umriss entfernt. Fortfahren?",
     "Un nouvel alignement supprimera la correction d’échelle basée sur A–B et le contour actuel. Continuer ?",
     "位置を合わせ直すと、A–B による縮尺補正と現在の輪郭が消えます。続けますか？",
     "Si vuelves a alinear el modelo, se perderán el ajuste de escala según A–B y el contorno actual. ¿Continuar?",
-    "Alinhar de novo removerá o ajuste de escala feito com A–B e o contorno atual. Continuar?"
+    "Alinhar de novo removerá o ajuste de escala feito com A–B e o contorno atual. Continuar?",
+    "Un nuovo allineamento rimuoverà la correzione di scala A–B e il contorno attuale. Continuare?",
+    "重新对齐将移除 A–B 比例校正和当前轮廓。是否继续？",
+    "다시 정렬하면 A–B 축척 보정과 현재 윤곽이 제거됩니다. 계속할까요?"
   ],
   "Restore file scale before changing the section.": [
     "Stellen Sie vor dem Ändern des Schnitts den Maßstab der Datei wieder her.",
     "Rétablissez l’échelle du fichier avant de modifier la coupe.",
     "断面を変更する前に、ファイルの縮尺に戻してください。",
     "Restaura la escala del archivo antes de cambiar la sección.",
-    "Restaure a escala do arquivo antes de alterar a seção."
+    "Restaure a escala do arquivo antes de alterar a seção.",
+    "Ripristina la scala del file prima di cambiare la sezione.",
+    "更改截面前，请先恢复文件比例。",
+    "단면을 바꾸기 전에 파일 축척으로 복원하세요."
   ],
   "Check the units and measure A–B again. A correction needs all three distances to agree and cannot exceed 5%.": [
     "Prüfen Sie die Einheiten und messen Sie A–B erneut. Die Korrektur muss zu allen drei Strecken passen und darf höchstens 5 % betragen.",
     "Vérifiez les unités et mesurez à nouveau A–B. La correction doit convenir aux trois distances et ne peut pas dépasser 5 %.",
     "単位を確認し、A–B を測り直してください。補正できるのは 3 区間すべてで距離が合う場合のみで、補正の上限は 5% です。",
     "Verifica las unidades y vuelve a medir A–B. El ajuste debe servir para las tres distancias y no puede superar el 5 %.",
-    "Confira as unidades e meça A–B de novo. O ajuste precisa servir para as três distâncias e não pode passar de 5%."
+    "Confira as unidades e meça A–B de novo. O ajuste precisa servir para as três distâncias e não pode passar de 5%.",
+    "Controlla le unità e misura di nuovo A–B. Una correzione richiede che tutte e tre le distanze coincidano e non può superare il 5%.",
+    "请检查单位并重新测量 A–B。只有三段距离都一致时才能校正，且校正幅度不能超过 5%。",
+    "단위를 확인하고 A–B를 다시 재세요. 보정하려면 세 거리가 모두 일치해야 하며 5%를 넘을 수 없습니다."
   ],
 } satisfies Catalog

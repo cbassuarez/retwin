@@ -4,21 +4,27 @@ The account implementation can be committed, but its frontend is **off by defaul
 Production builds must leave `VITE_RETWIN_ACCOUNTS` unset until the backend and real
 authentication are verified. Merely serving the app at `retwin.app` does not enable it.
 
-As checked on December 12, 2026, the accounts Worker and `accounts.retwin.app` do not
-exist, and the configured database has no account tables. Auth0 has email/password
-and Google enabled, but Google still uses Auth0 development keys. Local focused
-tests and simulated authentication do not establish production acceptance.
+On December 12, 2026 the Worker was deployed to `accounts.retwin.app` (version
+`0a69fc83-8dbd-4dab-be5c-dc33c40bb40f`) and [schema.sql](schema.sql) and
+[designs.sql](designs.sql) were applied to `retwin-licenses-live`, after checking that no
+table names clash. The restore point from just before is D1 bookmark
+`000000e0-00000000-00005140-060148dea7e6375f8b79157370f3bfae`. `/health`, the Apple
+web credentials, origin checks and the Auth0 redirect answer as expected. The table of
+sign-in methods also accepts `apple`, so Sign in with Apple needs no table rebuild; the
+Worker itself still accepts only Google and password. Do not enable Auth0's Apple
+connection for this application until the Worker handles `apple|` subjects. Auth0's
+Google connection still uses Auth0 development keys.
 
 Before activation:
 
-1. Review and apply [schema.sql](schema.sql), then [designs.sql](designs.sql), as
+1. Done: [schema.sql](schema.sql), then [designs.sql](designs.sql), applied as
    additive migrations. The configured `retwin-licenses-live` D1 database already
    contains live licensing orders. Preserve those tables and records; do not
    initialize, replace or reset the database.
-2. Deploy [worker.ts](worker.ts) using the reviewed [wrangler.toml](wrangler.toml),
-   configure `accounts.retwin.app`, and verify HTTPS, `/health`, exact application
-   CORS and the registered Auth0 callback/logout URLs. The current configuration
-   disables workers.dev and preview URLs; domain permissions may be needed.
+2. Done: [worker.ts](worker.ts) deployed with [wrangler.toml](wrangler.toml) on
+   `accounts.retwin.app`. After any change, verify HTTPS, `/health`, exact application
+   CORS and the registered Auth0 callback/logout URLs again. The configuration
+   disables workers.dev and preview URLs.
 3. Replace Auth0's Google development keys with Retwin's production Google OAuth
    credentials. Keep all private credentials out of the frontend and repository.
 4. Verify real email/password and Google sign-in, verified-email and paid-operator

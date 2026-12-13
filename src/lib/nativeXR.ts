@@ -17,7 +17,9 @@ type Mat = Float32Array
 type Point = Readonly<{ x: number; y: number; z: number; w: number }>
 
 /** Set by the app's web view before any page script runs. */
-export interface NativeInfo { xr: boolean; clip: boolean; version: number }
+export interface NativeInfo { xr: boolean; clip: boolean; version: number
+  /** The device has LiDAR depth (ARKit scene depth). */
+  depth?: boolean }
 
 export interface NativePlane {
   id: string
@@ -38,6 +40,17 @@ export interface NativeFrame {
   hit?: number[] | null
   anchors?: Record<string, number[]>
   planes?: { set?: NativePlane[]; removed?: string[] }
+  /** The latest LiDAR depth. Frames in between keep the last one. */
+  depth?: NativeDepth
+}
+
+export interface NativeDepth {
+  w: number
+  h: number
+  /** Base64 of little-endian 16-bit millimeters, row by row from the top. 0 is unknown. */
+  mm: string
+  /** Normalized view coordinates to normalized depth-map coordinates, column-major. Both start at the top left. */
+  m: number[]
 }
 
 interface Receiver {
@@ -193,6 +206,38 @@ class HitSource {
   }
 }
 
+/** WebXR's XRCPUDepthInformation, in 16-bit millimeters. */
+class CPUDepth {
+  readonly rawValueToMeters = .001
+  readonly normDepthBufferFromNormView: { readonly matrix: Mat }
+  #values: Uint16Array
+  constructor(readonly width: number, readonly height: number, readonly data: ArrayBuffer, m: Mat) {
+    this.normDepthBufferFromNormView = Object.freeze({ matrix: m })
+    this.#values = new Uint16Array(data)
+  }
+  getDepthInMeters(x: number, y: number) {
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw new RangeError('The point is outside the view.')
+    const m = this.normDepthBufferFromNormView.matrix
+    const u = m[0] * x + m[4] * y + m[12], v = m[1] * x + m[5] * y + m[13]
+    const column = Math.min(this.width - 1, Math.max(0, Math.floor(u * this.width)))
+    const row = Math.min(this.height - 1, Math.max(0, Math.floor(v * this.height)))
+    return this.#values[row * this.width + column] * this.rawValueToMeters
+  }
+}
+
+function depthFrom(data: NativeDepth | undefined) {
+  const { w, h, mm } = data ?? {}
+  const m = matrix(data?.m)
+  if (!m || !Number.isInteger(w) || !Number.isInteger(h) || w! < 1 || h! < 1 || w! * h! > 1 << 18 || typeof mm !== 'string') return null
+  let bytes: Uint8Array
+  try {
+    const decode = (Uint8Array as unknown as { fromBase64?: (text: string) => Uint8Array }).fromBase64
+    bytes = decode ? decode(mm) : Uint8Array.from(atob(mm), c => c.charCodeAt(0))
+  } catch { return null }
+  if (bytes.byteLength !== w! * h! * 2) return null
+  return new CPUDepth(w!, h!, bytes.slice().buffer, m)
+}
+
 class Frame {
   active = true
   constructor(readonly session: Session, readonly predictedDisplayTime: number) {}
@@ -214,6 +259,12 @@ class Frame {
   }
   getPose(space: Space, base: Space) {
     return pose(space, base, (space.viewer || base.viewer) && this.session.emulated)
+  }
+  getDepthInformation(_view: unknown) {
+    // Not enabledFeatures: the page may hide depth sensing from three.js there (xrDepth.ts).
+    if (!this.session.depthUsage) throw new DOMException('Depth sensing is off.', 'NotSupportedError')
+    if (!this.active) throw new DOMException('The frame is not active.', 'InvalidStateError')
+    return this.session.depth
   }
   getHitTestResults(source: HitSource) {
     const hit = this.session.hit
@@ -239,12 +290,18 @@ class Frame {
 
 // WebXR shows only the overlay element over the camera. Hide the rest of the
 // page, including dialogs and popovers in the top layer, without changing layout.
+// Dialogs the camera opens, such as its tape picker, are inside the overlay and stay
+// visible: a hidden modal dialog would leave every camera button inert.
+// Like Chrome's DOM overlay, the overlay itself is in the top layer (a manual popover):
+// iOS WebKit clips a fixed element to a scrolling dialog it sits in.
 const style = `
 html.native-xr, html.native-xr body { background: transparent !important; }
 html.native-xr body { visibility: hidden !important; overflow: hidden !important; }
-html.native-xr dialog:not([data-native-xr-overlay]), html.native-xr [popover]:not([data-native-xr-overlay]) { visibility: hidden !important; }
+html.native-xr dialog:not([data-native-xr-overlay], [data-native-xr-overlay] *), html.native-xr [popover]:not([data-native-xr-overlay], [data-native-xr-overlay] *) { visibility: hidden !important; }
 html.native-xr ::backdrop { visibility: hidden !important; background: transparent !important; }
-html.native-xr [data-native-xr-overlay] { visibility: visible !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; }
+html.native-xr [data-native-xr-overlay] { visibility: visible !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important;
+  width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
 html.native-xr canvas[data-native-xr-layer] { visibility: visible !important; position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 2147483646 !important; pointer-events: none !important; }`
 
 class Session extends EventTarget {
@@ -262,6 +319,9 @@ class Session extends EventTarget {
   view: Mat | null = null
   proj: Mat | null = null
   hit: Mat | null = null
+  depth: CPUDepth | null = null
+  readonly depthUsage?: 'cpu-optimized'
+  readonly depthDataFormat?: 'luminance-alpha' | 'unsigned-short'
   readonly planes = new Map<string, Plane>()
   readonly anchors = new Map<string, Anchor>()
   readonly hitSources = new Set<HitSource>()
@@ -269,18 +329,25 @@ class Session extends EventTarget {
   readonly viewer = new ReferenceSpace(() => this.view, true)
   canvas?: HTMLCanvasElement
   attached = false
+  #popover = false
   #callbacks = new Map<number, (time: number, frame: Frame) => void>()
   #next = 0
 
   constructor(readonly enabledFeatures: readonly string[], private overlay: Element | undefined,
-    readonly post: (message: Record<string, unknown>) => void, private done: () => void) {
+    readonly post: (message: Record<string, unknown>) => void, private done: () => void,
+    depthFormat?: 'luminance-alpha' | 'unsigned-short') {
     super()
+    if (depthFormat && this.has('depth-sensing')) { this.depthUsage = 'cpu-optimized'; this.depthDataFormat = depthFormat }
     this.domOverlayState = overlay ? { type: 'screen' } : null
     if (overlay) {
       if (!document.getElementById('native-xr-style'))
         document.head.append(Object.assign(document.createElement('style'), { id: 'native-xr-style', textContent: style }))
       overlay.setAttribute('data-native-xr-overlay', '')
       document.documentElement.classList.add('native-xr')
+      if (overlay instanceof HTMLElement && typeof overlay.showPopover === 'function' && !overlay.hasAttribute('popover')) {
+        overlay.setAttribute('popover', 'manual')
+        try { overlay.showPopover(); this.#popover = true } catch { overlay.removeAttribute('popover') }
+      }
     }
   }
   get emulated() { return this.state !== 'normal' }
@@ -325,6 +392,7 @@ class Session extends EventTarget {
     this.view = this.state === 'none' ? null : matrix(data.view)
     this.proj = matrix(data.proj)
     this.hit = matrix(data.hit)
+    if (data.depth && this.depthUsage) this.depth = depthFrom(data.depth)
     for (const id of data.planes?.removed ?? []) this.planes.delete(id)
     for (const p of data.planes?.set ?? []) {
       const plane = this.planes.get(p.id)
@@ -353,8 +421,13 @@ class Session extends EventTarget {
     this.ended = true
     this.#callbacks.clear()
     this.hitSources.clear()
+    this.depth = null
     if (notify) this.post({ type: 'end' })
     if (this.overlay) {
+      if (this.#popover && this.overlay instanceof HTMLElement) {
+        try { this.overlay.hidePopover() } catch { /* Already closed with its page. */ }
+        this.overlay.removeAttribute('popover')
+      }
       this.overlay.removeAttribute('data-native-xr-overlay')
       document.documentElement.classList.remove('native-xr')
     }
@@ -397,18 +470,24 @@ class System extends EventTarget {
   active?: Session
   constructor(private info: NativeInfo, private post: (message: Record<string, unknown>) => void) { super() }
   async isSessionSupported(mode: string) { return mode === 'immersive-ar' && this.info.xr }
-  async requestSession(mode: string, init: { requiredFeatures?: string[]; optionalFeatures?: string[]; domOverlay?: { root: Element } } = {}) {
+  async requestSession(mode: string, init: { requiredFeatures?: string[]; optionalFeatures?: string[]; domOverlay?: { root: Element };
+    depthSensing?: { usagePreference?: string[]; dataFormatPreference?: string[] } } = {}) {
     if (mode !== 'immersive-ar' || !this.info.xr) throw new DOMException(`The ${mode} mode is not supported.`, 'NotSupportedError')
     if (this.active) throw new DOMException('A camera session is already running.', 'InvalidStateError')
     const root = init.domOverlay?.root
-    const usable = (feature: string) => supported.includes(feature) && (feature !== 'dom-overlay' || !!root)
+    // LiDAR depth arrives on the CPU as 16-bit millimeters, like Chrome's luminance-alpha data.
+    const usage = init.depthSensing?.usagePreference ?? [], formats = init.depthSensing?.dataFormatPreference ?? []
+    const depthFormat = !this.info.depth || !init.depthSensing || (usage.length && !usage.includes('cpu-optimized')) ? undefined
+      : formats.length ? formats.find((f): f is 'luminance-alpha' | 'unsigned-short' => f === 'luminance-alpha' || f === 'unsigned-short') : 'luminance-alpha'
+    const usable = (feature: string) => feature === 'depth-sensing' ? !!depthFormat
+      : supported.includes(feature) && (feature !== 'dom-overlay' || !!root)
     const missing = (init.requiredFeatures ?? []).filter(f => !usable(f))
     if (missing.length) throw new DOMException(`Not supported: ${missing.join(', ')}.`, 'NotSupportedError')
     const features = [...new Set(['viewer', 'local', ...(init.requiredFeatures ?? []), ...(init.optionalFeatures ?? []).filter(usable)])]
     const session = new Session(Object.freeze(features), features.includes('dom-overlay') ? root : undefined,
-      this.post, () => { if (this.active === session) this.active = undefined })
+      this.post, () => { if (this.active === session) this.active = undefined }, depthFormat)
     this.active = session
-    this.post({ type: 'start', planes: features.includes('plane-detection') })
+    this.post({ type: 'start', planes: features.includes('plane-detection'), depth: features.includes('depth-sensing') })
     return session
   }
 }
