@@ -6,13 +6,17 @@ import { deriveBaseline, roomGuide, type RoomGuide } from '../lib/roomGuide'
 import { disposeRoom, roomMesh } from '../lib/roomMesh'
 import { placeXR } from '../lib/roomXR'
 import { Walk, type SpatialOverlay } from '../lib/xrPlacement'
+import type { RoomOutline } from '../lib/roomDrawing'
 import type { SessionThing } from '../lib/session'
 import type { LiveScan } from './ctx'
 import type { CameraTape } from './TapeGate'
 import { changeCameraTape } from '../lib/cameraStock'
 import { CameraControls, cameraNodes } from './CameraControls'
 import { sourceNotice } from './sourceNotice'
+import { contrastScore, sampleLimit } from '../lib/splatContrast'
+import studioImage from '../styles/camera-studio.jpg'
 import '../styles/cameraPreview.css'
+import { appClip, appleTouch, clipLink } from '../lib/appClip'
 
 type Subject={plan:RoomGuide;scan:NonNullable<SpatialOverlay['scan']>;floorY:number;visualBounds?:SpatialOverlay['visualBounds']}
 export function visualCloud(scan:LiveScan):Subject|null{
@@ -46,6 +50,23 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
   // The plan, tape, and source vertices never undergo a fit-to-screen scaling.
   const scale=Math.max(.02,plan.width/2.5,plan.depth/1.9,size.y/2.55)
   const view={projection:camera.projectionMatrix,world:camera.matrixWorld}
+  // Match the CSS photo crop without ever reading the overlay canvas.
+  const photo=new Image()
+  const backdrop=document.createElement('canvas')
+  const resolution=96
+  backdrop.width=backdrop.height=resolution
+  const pixels=new Uint8Array(sampleLimit*4)
+  let room:ImageData|undefined
+  function score(uv:number[]){
+    if(!room)return
+    for(let i=0;i<uv.length;i+=2){
+      const x=Math.min(resolution-1,Math.floor(uv[i]*resolution))
+      const y=Math.min(resolution-1,Math.floor((1-uv[i+1])*resolution))
+      const j=4*(y*resolution+x)
+      pixels.set(room.data.subarray(j,j+4),i*2)
+    }
+    return contrastScore(pixels,uv.length/2)
+  }
   const resize=()=>{
     const w=root.clientWidth,h=root.clientHeight
     if(!w||!h)return
@@ -54,6 +75,17 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
     // In a short landscape preview the controls occupy the right pane.
     // Reframe this simulated camera only. Never modify XR view matrices.
     const split=w>=600&&h<480
+    if(photo.naturalWidth){
+      const ctx=backdrop.getContext('2d')
+      if(ctx){
+        const fit=split?w*.5/photo.naturalWidth:Math.max(w/photo.naturalWidth,h/photo.naturalHeight)
+        const dx=resolution*photo.naturalWidth*fit/w,dy=resolution*photo.naturalHeight*fit/h
+        ctx.clearRect(0,0,resolution,resolution)
+        ctx.drawImage(photo,split?0:(resolution-dx)/2,(resolution-dy)/2,dx,dy)
+        try { room=ctx.getImageData(0,0,resolution,resolution) }
+        catch { room=undefined } // Canvas readback may be disabled.
+      }
+    }
     const factor=split?Math.min(w*.50/390,h/520):Math.max(w/390,h/845)
     camera.fov=78
     camera.near=Math.min(.02,.03*scale)
@@ -85,6 +117,7 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
     if(!document.hidden&&root.getClientRects().length){
       walk.studio(view,time,2.82*scale,2.1*scale)
       walk.tick()
+      walk.studioInk(view,score)
       renderer.render(scene,camera)
       walk.magnify(renderer.domElement)
       if(walk.needsFrame(time))wake()
@@ -95,12 +128,15 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
   }
   document.addEventListener('visibilitychange',wake,{signal:events.signal})
   window.addEventListener('blur',wake,{signal:events.signal})
+  photo.onload=()=>{resize();wake()}
+  photo.src=studioImage
   const observer=new ResizeObserver(()=>{resize();wake()})
   observer.observe(root)
   wake()
   return ()=>{
     events.abort()
     cancelAnimationFrame(id)
+    photo.onload=null
     observer.disconnect()
     nodes.exit.onclick=nodes.reset.onclick=nodes.accept.onclick=null
     walk.dispose()
@@ -109,7 +145,10 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
   }
 }
 
-function CameraPreview({subject,onClose,caution,tapeSession,onStock,tapeReady}:CameraTape & {subject:Subject|null;onClose:()=>void;caution?:string}){
+type Capture = {onLaunch?:()=>void; onRoom?:(room:RoomOutline)=>void}
+function CameraPreview({onLaunch,onRoom,subject,onClose,caution,tapeSession,onStock,tapeReady}:CameraTape & Capture & {subject:Subject|null;onClose:()=>void;caution?:string}){
+  const capture=useRef(onRoom)
+  capture.current=onRoom
   const modal=useRef<HTMLDialogElement>(null)
   const sim=useRef<HTMLDivElement>(null)
   const xrRoot=useRef<HTMLDivElement>(null)
@@ -117,6 +156,9 @@ function CameraPreview({subject,onClose,caution,tapeSession,onStock,tapeReady}:C
   const [immersive,setImmersive]=useState(false)
   const [failed,setFailed]=useState(false)
   const [xrFailed,setXRFailed]=useState(false)
+  // Safari has no WebXR. On iPhone the camera opens in the App Clip, once it exists.
+  const [clip]=useState(()=>!!appClip&&appleTouch())
+  const [tooLarge,setTooLarge]=useState(false)
   // A live stock replacement has already been validated in the current
   // walk. Recreate it only when the scan, reference frame or paths change.
   const geometry=useMemo(()=>subject&&JSON.stringify([subject.floorY,subject.scan.meta.toKey,
@@ -138,13 +180,24 @@ function CameraPreview({subject,onClose,caution,tapeSession,onStock,tapeReady}:C
     }
     return ()=>{disposed=true;session.current?.abort();close?.();dialog.close();if(opener instanceof HTMLElement)opener.focus({preventScroll:true})}
   },[geometry,subject?.scan.object])
+  async function openClip(){
+    if(!tapeSession)return
+    try{
+      const url=await clipLink(tapeSession)
+      if(!url){setTooLarge(true);return}
+      onLaunch?.()
+      location.assign(url)
+    }catch{setXRFailed(true)}
+  }
   async function open(next?:SessionThing){
     if(!subject||!xrRoot.current||session.current)return
     const controller=session.current=new AbortController()
     const nodes=cameraNodes(xrRoot.current)
     modal.current?.close()
     try{
-      await placeXR((next && roomGuide(next)) || subject.plan,{...nodes,spatial:{...nodes.spatial,...subject,tools:nodes.spatial}},controller.signal)
+      onLaunch?.()
+      const room=await placeXR((next && roomGuide(next)) || subject.plan,{...nodes,spatial:{...nodes.spatial,...subject,tools:nodes.spatial}},controller.signal)
+      if(room&&!controller.signal.aborted)capture.current?.(room)
     }catch{if(!controller.signal.aborted)setXRFailed(true)}
     finally{
       session.current=undefined
@@ -159,8 +212,8 @@ function CameraPreview({subject,onClose,caution,tapeSession,onStock,tapeReady}:C
       onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
       {!subject||failed?<div className="rc-failed"><p role="alert">{t('Preview unavailable on this device.')}</p>
         <button onClick={onClose}>{t('Close')}</button></div>:
-        <CameraControls ref={sim} simulated tapeSession={tapeSession} onStock={onStock} tapeReady={tapeReady} caution={xrFailed?t('AR could not start. Check camera permission or use the field app or Advanced.'):caution}
-          onAR={immersive?open:undefined}><canvas className="rc-scene" aria-hidden="true"/></CameraControls>}
+        <CameraControls ref={sim} simulated tapeSession={tapeSession} onStock={onStock} tapeReady={tapeReady} caution={tooLarge?t('This plan is too large for the App Clip.'):xrFailed?t('AR could not start. Check camera permission or use Advanced.'):caution}
+          onAR={immersive?open:clip&&tapeSession?openClip:undefined}><canvas className="rc-scene" aria-hidden="true"/></CameraControls>}
     </dialog>
     <CameraControls ref={xrRoot} caution={caution} tapeSession={tapeSession} onStock={onStock && (stock=>{
       if (sim.current) changeCameraTape(sim.current,stock)
@@ -175,11 +228,11 @@ export function CloudPreview({scan,onClose}:{scan:LiveScan;onClose:()=>void}){
     caution={t('Point cloud preview. Scale and orientation are unverified. No tape plan.')}/>
 }
 
-export function StudioPreview({session,scan,onClose,onStock,tapeReady}:CameraTape & {session:SessionThing;scan:LiveScan;onClose:()=>void}){
+export function StudioPreview({onLaunch,onRoom,session,scan,onClose,onStock,tapeReady}:CameraTape & Capture & {session:SessionThing;scan:LiveScan;onClose:()=>void}){
   const subject=useMemo(()=>{
     const plan=roomGuide(session)
     const meta=session.features.twin.properties.scans.find(m=>m.id===scan.meta.id&&m.visible&&m.toKey)
     return plan&&meta?{plan,scan:{object:scan.object,meta},floorY:-session.features.site.properties.floorToCenter}:null
   },[session,scan])
-  return <CameraPreview subject={subject} onClose={onClose} tapeSession={session} onStock={onStock} tapeReady={tapeReady} caution={sourceNotice(session)??undefined}/>
+  return <CameraPreview subject={subject} onClose={onClose} onLaunch={onLaunch} onRoom={onRoom} tapeSession={session} onStock={onStock} tapeReady={tapeReady} caution={sourceNotice(session)??undefined}/>
 }

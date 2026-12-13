@@ -8,7 +8,7 @@ import { useStandalone } from './install'
 import { Mitre } from './Mitre'
 import { useBrowserLayoutEffect } from './motion'
 import { About } from './About'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { GuideIcon } from './GuideIcon'
 import { type SessionThing } from '../lib/session'
 import { AboutGrid, HomeDrawing } from './SectionDrawing'
@@ -17,6 +17,7 @@ import { languageQuery, locale, t } from '../i18n'
 
 import type { OnLayout } from './Setup'
 const Setup = lazy(() => import('./Setup'))
+const ModelPicker = lazy(() => import('./ModelPicker'))
 
 export function Brand({ marketing = false, href = '#home' }: { marketing?: boolean; href?: string }) {
   return (
@@ -67,6 +68,7 @@ export function Welcome({
   onResume,
   onImport,
   onLayout,
+  onModel,
 }: {
   page: string
   ready:boolean
@@ -79,6 +81,8 @@ export function Welcome({
   onLayout: OnLayout
   onResume: () => void
   onImport: (s: SessionThing) => Promise<void>
+  /** Opens a saved layout at its tape picker. */
+  onModel: (s: SessionThing) => void
 }) {
   const language = locale()
   const [first, second, last] = t('Tape your 3D files\nin physical space\nusing').split('\n')
@@ -92,9 +96,10 @@ export function Welcome({
     else window.scrollTo(0, 0)
   }, [page])
   const account = ready && onAccount && <button className="account-action" type="button"
-    aria-label={t('Account')} title={t('Account')} aria-haspopup="dialog" onClick={onAccount}>
+    aria-label={t('Account')} title={t('Account')} onClick={onAccount}>
     <GuideIcon name="account" /><span>{t('Account')}</span>
   </button>
+  const [models, showModels] = useState(false)
   const start = page === 'start'
   const about = page === 'about'
   const standalone = useStandalone()
@@ -153,23 +158,30 @@ export function Welcome({
               <p className="lead">{t('LiDAR-camera based AR allows you to take your digital twins and map them out in real life.')}</p>
               <noscript>{t('Enable JavaScript to open the planner or import a session.')} <a className="underline" href="./about.html">{t('Read the guide')}</a>.</noscript>
               <div className="launch-actions">
-                {recent ? (
-                  <Mitre onClick={onResume}>
-                    {recent.attributes.handoff?.kind === 'report' ? t('Review report') : t('Resume layout')}
-                  </Mitre>
+                {recent?.attributes.handoff?.kind === 'report' ? (
+                  <Mitre onClick={onResume}>{t('Review report')}</Mitre>
                 ) : (
-                  <Mitre href="#start">
-                    {t('Try retwin')}
+                  // The model step, then tape, then the camera. With nothing saved there is
+                  // nothing to choose, so the link opens setup. It also opens setup in a new tab.
+                  <Mitre href="#start" onClick={(e: MouseEvent<HTMLAnchorElement>) => {
+                    if (!recent || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+                    e.preventDefault()
+                    showModels(true)
+                  }}>
+                    {recent ? t('Resume layout') : t('Try retwin')}
                   </Mitre>
                 )}
                 <Mitre secondary href={guide || '#about'}><GuideIcon name="book" />{t('About')}</Mitre>
               </div>
               <ReadingLinks query={query} />
-              {recent && <p className="recent-layout">{recent.attributes.name} · <a href="#start">{t('New layout')}</a></p>}
               {sessions.length>1 && <RecentProjects sessions={sessions} onOpen={onOpen} />}
               <InstallAction hasPlans={!!recent || !ready || !!storageError} />
             </div>
             <HomeDrawing />
+            {models && <Suspense fallback={null}>
+              <ModelPicker sessions={sessions} recent={recent} onClose={() => showModels(false)}
+                onChoose={s => { showModels(false); onModel(s) }} />
+            </Suspense>}
           </div>
         )}
       </main>

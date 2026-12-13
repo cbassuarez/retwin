@@ -8,6 +8,9 @@ export interface SourceRun {
   support: number
   kind: 'structure' | 'secondary' | 'uncertain'
   segments: number[]
+  /** Whole sample cells with a missed height probe, in edge fractions.
+   * Omitted on old data or if fragmentation exceeds the display budget. */
+  gaps?: [edge:number, start:number, end:number][]
 }
 
 export interface SourceReview {

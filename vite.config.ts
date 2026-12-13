@@ -135,6 +135,75 @@ function shell(): Plugin {
   }
 }
 
+function appClip(): Plugin {
+  // The App Clip's invocation page and Apple's site association. Both exist only
+  // when the build has the App Store IDs (repository variable RETWIN_APP_CLIP).
+  // Bundle IDs match native/clip/project.yml.
+  const clip = process.env.VITE_APP_CLIP, team = process.env.APPLE_TEAM_ID ?? '', store = process.env.APP_STORE_ID ?? ''
+  return {
+    name: 'retwin-app-clip',
+    apply: 'build',
+    generateBundle() {
+      if (!clip) return
+      if (clip !== 'app.retwin.Clip' || !/^[A-Z0-9]{10}$/.test(team) || !/^\d+$/.test(store))
+        throw Error('The App Clip needs bundle ID app.retwin.Clip, APPLE_TEAM_ID and APP_STORE_ID.')
+      this.emitFile({ type: 'asset', fileName: '.well-known/apple-app-site-association', source: JSON.stringify({
+        // With the app installed, the camera link opens the app instead of the App Clip.
+        applinks: { details: [{ appIDs: [`${team}.app.retwin`], components: [{ '/': '/c/*' }] }] },
+        appclips: { apps: [`${team}.${clip}`] },
+      }) })
+      this.emitFile({ type: 'asset', fileName: 'c/index.html', source: clipPage(store, clip) })
+    },
+  }
+}
+
+/** iPhone shows the App Clip card here. Every other device continues to the site with the plan. */
+function clipPage(store: string, clip: string) {
+  const copy = {
+    en: ['Open the camera', 'Choose Open on the App Clip card to place the layout in the room.', 'Continue in the browser'],
+    de: ['Kamera öffnen', 'Wählen Sie auf der App-Clip-Karte „Öffnen“, um den Plan im Raum zu platzieren.', 'Im Browser fortfahren'],
+    fr: ['Ouvrir la caméra', 'Choisissez Ouvrir sur la fiche App Clip pour placer le plan dans la pièce.', 'Continuer dans le navigateur'],
+    ja: ['カメラを開く', 'App Clip カードで「開く」を選ぶと、図面を部屋に配置できます。', 'ブラウザで続ける'],
+    es: ['Abrir la cámara', 'Elige Abrir en la tarjeta del App Clip para colocar el plano en la habitación.', 'Continuar en el navegador'],
+    'pt-BR': ['Abrir a câmera', 'Escolha Abrir no cartão do App Clip para posicionar a planta no ambiente.', 'Continuar no navegador'],
+  }
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-itunes-app" content="app-id=${store}, app-clip-bundle-id=${clip}, app-clip-display=card">
+<title>retwin</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../legal.css">
+<script>
+// The plan stays in the fragment, so it never reaches a server.
+var touch = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+if (!touch) location.replace('../' + location.hash)
+</script>
+</head>
+<body>
+<main class="wrap">
+<h1 id="title">${copy.en[0]}</h1>
+<p id="body">${copy.en[1]}</p>
+<p><a id="web" href="../">${copy.en[2]}</a></p>
+</main>
+<script>
+var copy = ${JSON.stringify(copy)}
+var lang = (navigator.languages || [navigator.language]).map(function (l) { return l === 'pt-BR' || /^pt/i.test(l) ? 'pt-BR' : l.slice(0, 2) }).find(function (l) { return copy[l] }) || 'en'
+document.documentElement.lang = lang
+document.getElementById('title').textContent = copy[lang][0]
+document.getElementById('body').textContent = copy[lang][1]
+var web = document.getElementById('web')
+web.textContent = copy[lang][2]
+web.href = '../' + location.hash
+</script>
+</body>
+</html>
+`
+}
+
 function swSource(version: string, list: string[]) {
   return `// Generated at build (vite.config.ts). App shell precache: the app opens with no network.
 const CACHE = 'retwin-${version}'
@@ -175,7 +244,7 @@ self.addEventListener('fetch', (e) => {
 // Relative base so the same build works on a GitHub Pages project site
 // (user.github.io/retwin/) or a custom domain without changes.
 export default defineConfig({
-  plugins: [labelReader(), react(), publicPages(), shell()],
+  plugins: [labelReader(), react(), publicPages(), shell(), appClip()],
   appType: 'mpa',
   base: './',
   server: { host: true },

@@ -38,10 +38,12 @@ try {
     const errors = [], workers = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('worker', worker => workers.push(worker.url()))
+    // The 2D drawing in Setup is a Pro floor plan tool. This test inspects the drawing.
+    await page.addInitScript(() => localStorage.setItem('retwin.floorPlanTools', 'on'))
     await page.goto(url.href)
     await page.locator('.setup input[type=file][accept*=".obj"]').setInputFiles(room(scenario))
     const tape = page.getByRole('button',{name:'Choose tape', exact:true})
-    const field = page.getByRole('button',{name:'Use Retwin Field'})
+    const field = page.getByRole('button',{name:'Send to phone', exact:true}).filter({visible:true})
     await tape.or(field).first().waitFor()
     const panel = page.locator('.floor-check')
     assert.equal(await panel.count(), variable ? 1 : 0, scenario)
@@ -103,8 +105,10 @@ try {
     if (await tape.isVisible()) await tape.click()
     await field.waitFor()
     if (variable || edited) await page.locator('.setup-preview-only').waitFor()
-    const download = page.waitForEvent('download')
     await field.click()
+    await page.locator('dialog.phone-handoff[open]').waitFor()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button',{name:'Download plan', exact:true}).click()
     const { features } = JSON.parse(await readFile(await (await download).path(),'utf8'))
     const scan = features.twin.properties.scans[0]
     assert.equal(scan.blobs.length,0)

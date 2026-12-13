@@ -8,7 +8,7 @@ import { Button, Dialog } from './ui'
 
 export function GuideModal({ profile, floorOnly, floorGuide, onClose }: { profile: Profile; floorOnly?:boolean; floorGuide?:boolean; onClose: () => void }) {
   const steps = floorGuide ? [
-    commands('Choose {tape}, then {camera} or {field}. Scan the floor. Drag the twin or turn it with two fingers. It snaps to the grid or a wall.', { tape:'Choose tape', camera:'Open camera', field:'Use Retwin Field' }),
+    commands('Choose {tape}, then {camera} or {field}. Scan the floor. Drag the twin or turn it with two fingers. It snaps to the grid or a wall.', { tape:'Choose tape', camera:'Open camera', field:'Send to phone' }),
     commands('Tap {lock} and follow the highlighted tape. Tap the roll to change tape without moving the twin. Quick Look offers a manual preview only.', { lock:'Lock position' }),
     tr('Look at the tape from another angle. Tracking and camera observations can share errors. Check important points independently.'),
     commands('For manual measurements and printed tags, open {settings} → {advanced} → {placement}.', { settings:'Settings', advanced:'Advanced', placement:'Placement tools' }),

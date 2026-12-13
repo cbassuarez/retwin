@@ -14,6 +14,18 @@ type Sample={base:Point;normal:Point;lo:number;hi:number;first:number;last:numbe
 export class XRRoom {
   private sightings:Sample[]=[]
   private raised:{x:number;z:number;y:number;first:number;last:number;count:number;barrier?:Barrier}[]=[]
+  // Only current, observed geometry is printable. Collision tracking below
+  // also keeps historical barriers, padded strips and raised furniture.
+  private planeWalls: {a:Point;b:Point}[]=[]
+  get observedWalls(){
+    const walls=this.planeWalls.slice()
+    for(const s of this.sightings){
+      if(s.count<3||s.last-s.first<75||s.hi-s.lo<.04)continue
+      const at=(t:number)=>({x:s.base.x+t*s.normal.z,z:s.base.z-t*s.normal.x})
+      walls.push({a:at(s.lo),b:at(s.hi)})
+    }
+    return walls
+  }
   private mapped=false
   private lastPlanes=new Map<XRPlane,Barrier[]>()
   private unavailable=false
@@ -63,6 +75,7 @@ export class XRRoom {
 
   observe(frame:XRFrame,space:XRReferenceSpace,eye:Hit,hit:XRPose|null,time:number,floorY?:number){
     this.ray(hit,eye,time)
+    this.planeWalls=[]
     this.floors=[]
     this.walls=[]
     this.valid=!this.unavailable
@@ -85,7 +98,7 @@ export class XRRoom {
         if(points.some(p=>!Number.isFinite(p.x+p.y+p.z))){this.valid=false;continue}
         const y=points.map(p=>p.y-floorY)
         const low=Math.min(...y),high=Math.max(...y)
-        const furniture=/table|chair|desk|bed|shelf|sofa|counter|cabinet/i.test(plane.semanticLabel??'')
+        const furniture=/table|chair|couch|seat|desk|bed|shelf|sofa|counter|cabinet/i.test(plane.semanticLabel??'')
         if(Math.abs(m[5])>.98&&low>=-.035&&high<=.035){
           if(furniture||/ceiling/i.test(plane.semanticLabel??''))continue
           this.floors.push(points.map(({x,z})=>({x,z})))
@@ -98,7 +111,10 @@ export class XRRoom {
             if(along(p)<along(a))a=p
             if(along(p)>along(b))b=p
           }
-          if(along(b)-along(a)>.04)this.lastPlanes.set(plane,[{a,b,normal}])
+          if(along(b)-along(a)>.04){
+            this.lastPlanes.set(plane,[{a,b,normal}])
+            this.planeWalls.push({a,b})
+          }
         }else if(low<1.8 && high>.04 && (furniture || (low>.04 && Math.abs(m[5])>.97))){
           // An observed tabletop or step is an obstacle, not more floor.
           // A tabletop has no observer-facing safe side. Keep one bounded

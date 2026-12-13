@@ -1,6 +1,7 @@
 // Run against a local production preview. Keep storage and imports in a fresh context.
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
+import { openAdvancedTool } from './settings-navigation.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -19,7 +20,6 @@ const selected = picker.locator('.width-picks [aria-pressed=true]')
 
 async function example() {
   // The mobile preparation route keeps tape selection available; desktop sends directly.
-  await page.setViewportSize({width:390,height:844})
   await button('Try an example').click()
   await picker.waitFor()
 }
@@ -50,6 +50,7 @@ async function checkLayout() {
 
 try {
   // About's former playback bar shared a selector with the tape chooser.
+  await page.setViewportSize({width:390,height:844})
   await page.goto(new URL('about.html', url).href)
   await page.locator('.welcome-about').waitFor()
   await page.getByRole('link', {name:'New layout', exact:true}).first().click()
@@ -79,11 +80,13 @@ try {
   await page.locator('dialog.phone-handoff[open]').waitFor()
   assert.equal(await page.locator('dialog.tape-gate[open]').count(),0)
   await button('Close').click()
-  await page.locator('.desk-stock').click()
+  await openAdvancedTool(page, 'Alignment and camera')
+  await page.locator('summary').filter({hasText:'Change tape'}).click()
   await picker.waitFor()
   await checkLayout()
   assert.match(await selected.innerText(), /0\.93 in/)
 
+  await page.setViewportSize({width:390,height:844})
   await page.goto(new URL('./?lang=en-US#start', url).href)
   await example()
   assert.match(await selected.innerText(), /0\.93 in/)

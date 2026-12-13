@@ -1,13 +1,10 @@
 import { t as tr } from '../i18n'
-// Configuration lives in a stepped flow, not a persistent inspector. The stage (the live view) is
-// the app; the flow opens on demand as a modal dialog over it, one step per page with Back and
-// Next. The view stays live and visible behind the dialog, and the dialog closes when the work is done.
 import * as m from 'framer-motion/m'
-import { ChevronLeft, ChevronRight, Close } from './icons'
+import { ChevronLeft, ChevronRight } from './icons'
 import { WorkflowIcon } from './WorkflowIcons'
 import { useRailMotion, useStepMotion } from './motion'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Button, Dialog, Lamp, type LampState } from './ui'
+import { Button, Lamp, type LampState } from './ui'
 import '../styles/sheetMotion.css'
 
 export type StepId = 'key' | 'twin' | 'lines' | 'check' | 'save'
@@ -56,13 +53,14 @@ export function FlowStepper({
   )
 }
 
-export function StepDialog({
+export function StepPage({
   practice,
   stage,
   step,
   lamps,
   onStep,
   onClose,
+  onReview,
   children,
 }: {
   practice: boolean
@@ -71,6 +69,7 @@ export function StepDialog({
   lamps: Record<StepId, LampState>
   onStep: (s: StepId) => void
   onClose: () => void
+  onReview: () => void
   children: ReactNode
 }) {
   const i = STEPS.findIndex((s) => s.id === step)
@@ -82,17 +81,15 @@ export function StepDialog({
   const returnToView = step === 'lines' && stage === 'plan'
   const headRef = useRef<HTMLHeadingElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const first = useRef(true)
 
   // A new page: put focus on its title (so a screen reader reads where it is) and scroll to the top.
   useEffect(() => {
-    if (first.current) { first.current = false; return }
     headRef.current?.focus()
     bodyRef.current?.scrollTo({ top: 0 })
   }, [step])
 
   return (
-    <Dialog labelledBy="step-title" className={`step-dialog ${step === 'check' && stage === 'field' ? 'step-check' : ''}`} onClose={onClose}>
+    <main className={stage === 'field' && step === 'check' ? 'step-page step-check' : 'step-page'} aria-labelledby="step-title">
       <div className="step-head">
         <div className="min-w-0 flex-1">
           <p className="step-kicker" id="step-kicker">{tr('Step {i} of {total}', { i: i + 1, total: STEPS.length })}</p>
@@ -100,7 +97,7 @@ export function StepDialog({
             <span key={step}>{tr(meta.title)}</span>
           </h2>
         </div>
-        <Button size="sm" variant="ghost" ariaLabel={tr("Close")} onClick={onClose}><Close /></Button>
+        <Button size="sm" variant="ghost" onClick={onClose}><ChevronLeft /> {tr("Back")}</Button>
       </div>
       <ol className="step-rail" aria-label={tr("Steps")}>
         {STEPS.map((s, j) => (
@@ -120,19 +117,16 @@ export function StepDialog({
         <m.div key={step} {...stepMotion}>{children}</m.div>
       </div>
       <div className="step-foot">
-        {prev ? <Button size="sm" variant="ghost" onClick={() => onStep(prev.id)}><ChevronLeft /> {tr("Back")}</Button> : <span />}
+        {prev ? <Button size="sm" variant="ghost" onClick={() => onStep(prev.id)}><ChevronLeft /> {tr(prev.label)}</Button> : <span />}
         <span className="flex-1" />
         {returnToView ? (
-          <Button size="sm" variant="primary" onClick={onClose}>{tr("Review plan")} <ChevronRight /></Button>
+          <Button size="sm" variant="primary" onClick={onReview}>{tr("Review plan")} <ChevronRight /></Button>
         ) : next ? (
-          <>
-            <Button size="sm" onClick={onClose}>{tr("Close")}</Button>
-            <Button size="sm" variant="primary" onClick={() => onStep(next.id)}>{tr("Next:")} {tr(next.label)} <ChevronRight /></Button>
-          </>
+          <Button size="sm" variant="primary" onClick={() => onStep(next.id)}>{tr("Next:")} {tr(next.label)} <ChevronRight /></Button>
         ) : (
           <Button size="sm" variant="primary" onClick={onClose}>{tr("Done")}</Button>
         )}
       </div>
-    </Dialog>
+    </main>
   )
 }

@@ -48,7 +48,9 @@
 .rc-camera[hidden],.rc-camera [hidden] {display:none!important}
 .rc-camera:focus-visible {outline:3px solid var(--rc-blue);outline-offset:-3px}
 .rc-camera :is(button,input):focus-visible {outline:3px solid var(--rc-blue);outline-offset:2px}
-.rc-camera button:not(:where(.tape-gate *)) {
+/* Leave out the tape sheet opened inside the camera, but not a camera that
+   starts inside the tape dialog. */
+.rc-camera button:not(:where(.rc-camera .tape-gate *)) {
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:44px;min-height:44px;line-height:1.2;font-size:16px;font-weight:500;
   border:0;color:inherit;pointer-events:auto;touch-action:manipulation;cursor:pointer;
@@ -57,7 +59,7 @@
 .rc-camera button:disabled {cursor:default;opacity:.52}
 .rc-camera button:active:not(:disabled) {filter:brightness(.88)}
 .rc-camera button>* {pointer-events:none}
-.rc-camera svg:not(:where(.tape-gate *)) {display:block;flex:none;width:22px;height:22px;stroke-width:1.9}
+.rc-camera svg:not(:where(.rc-camera .tape-gate *)) {display:block;flex:none;width:22px;height:22px;stroke-width:1.9}
 .rc-camera > canvas,.rc-camera .rc-controls,.rc-camera .rc-ring,.rc-camera .rc-lift,.rc-camera .rc-loupe {pointer-events:none}
 .rc-controls {position:absolute;inset:0;display:flex;flex-direction:column;z-index:4}
 .rc-top,.rc-notices,.rc-bottom,.rc-sheet {
@@ -171,6 +173,14 @@
 .rc-camera .rc-styles button[aria-pressed=true] {color:var(--rc-blue);border-color:var(--rc-blue);box-shadow:inset 0 0 0 1px var(--rc-blue);background:var(--rc-control)}
 .rc-camera .rc-styles button[aria-pressed=true] > svg {display:block}
 .rc-camera .rc-instructions p {margin:0;padding:4px 3px 8px;font-size:16px;line-height:1.36}
+/* Another model: the same tiles as the appearance sheet, three to a row. */
+.rc-camera .rc-model-note {margin:0 3px 9px;font-size:15px;line-height:1.36}
+.rc-camera .rc-models {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.rc-models img,.rc-model-icon {width:86%;max-width:122px;aspect-ratio:160/136;object-fit:contain;align-self:center}
+.rc-model-icon {display:grid;place-items:center}
+.rc-camera .rc-model-icon svg {width:24px;height:24px}
+.rc-models button>span:not(.rc-model-icon) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:4px}
+.rc-camera .rc-models .rc-model-upload {border-style:dashed}
 .rc-camera .rc-controls[inert] .rc-bottom {visibility:hidden}
 @media(prefers-reduced-motion:no-preference) {
   .rc-camera .rc-sheet {animation:rc-rise 185ms cubic-bezier(.2,0,0,1)}

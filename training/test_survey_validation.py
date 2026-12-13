@@ -60,6 +60,17 @@ class UpperFit(unittest.TestCase):
             validated_fit(room(1), room(2) + 100, room(3), *helpers)
 
 
+class SectionFlags(unittest.TestCase):
+    def test_partial_gap_and_reversed_edge(self):
+        lines = [np.array([[0., 0.], [0., 4.], [3., 4.], [3., 0.]])]
+        flags = dict(measured=[[0, 2]], localized=[[[0, .2, .3], [2, .2, .3]]])
+        for station, expected in [(1., [True, False]), (2., [False, False]), (3., [False, True])]:
+            ends, result = survey['phone_ends'](lines, 0, station, flags)
+            self.assertEqual(ends, [0., 3.])
+            self.assertEqual(result['measured'], [True, True])
+            self.assertEqual(result['localized'], expected)
+
+
 class Rises(unittest.TestCase):
     def test_count_each_supported_pair_once(self):
         # Signed rises differ by 2, 8 and 10 mm. The unsupported site adds

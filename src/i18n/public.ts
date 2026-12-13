@@ -232,12 +232,12 @@ export default {
     "Escolha {send}. Transfira o arquivo para o celular e escolha {open}. O código QR abre o site. O arquivo contém o plano e as anotações. A digitalização 3D fica no dispositivo de origem.",
   ],
   "Work offline": ["Offline arbeiten", "Travailler hors ligne", "オフラインで作業", "Trabajar sin conexión", "Trabalhar offline"],
-  "Open the site and your plan online first. Test them offline before you leave. For a paper copy, open {settings} → {advanced} → {drawing} in the workspace, then choose {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.": [
-    "Öffnen Sie Website und Plan zuerst online. Testen Sie beides vor der Abfahrt offline. Öffnen Sie zum Drucken im Arbeitsbereich {settings} → {advanced} → {drawing} und wählen Sie dann {sheet}. Mit {report} können Sie die Messungen am Computer prüfen. Der ursprüngliche Plan bleibt separat.",
-    "Ouvrez d’abord le site et le plan en ligne. Testez-les hors ligne avant de partir. Pour imprimer, ouvrez {settings} → {advanced} → {drawing} dans l’espace de travail, puis choisissez {sheet}. Utilisez {report} pour vérifier les mesures sur votre ordinateur. Le plan d’origine reste distinct.",
-    "最初にオンラインでサイトと図面を開き、出発前にオフラインで試してください。印刷するには作業画面で「{settings} → {advanced} → {drawing}」を開き、「{sheet}」を選びます。パソコンで測定値を確認するには {report} を使います。元の図面は別に保管されます。",
-    "Abre primero el sitio y el plano con conexión. Pruébalos sin conexión antes de salir. Para imprimir, abre {settings} → {advanced} → {drawing} en el espacio de trabajo y elige {sheet}. Usa {report} para revisar las mediciones en tu computadora. El plano original se mantiene separado.",
-    "Primeiro abra o site e o plano com conexão à internet. Teste os dois offline antes de sair. Para imprimir, abra {settings} → {advanced} → {drawing} na área de trabalho e selecione {sheet}. Use {report} para revisar as medições no computador. O plano original fica separado.",
+  "Open the site and your plan online first. Test them offline before you leave. A paper copy is a Pro tool. In the workspace, turn on {settings} → {advanced} → {tools}, then open {drawing} and choose {sheet}. Use {report} to review measurements on your computer. The original plan stays separate.": [
+    "Öffnen Sie Website und Plan zuerst online. Testen Sie beides vor der Abfahrt offline. Ein Ausdruck ist ein Pro-Werkzeug. Aktivieren Sie im Arbeitsbereich {settings} → {advanced} → {tools}, öffnen Sie {drawing} und wählen Sie {sheet}. Mit {report} können Sie die Messungen am Computer prüfen. Der ursprüngliche Plan bleibt separat.",
+    "Ouvrez d’abord le site et le plan en ligne. Testez-les hors ligne avant de partir. L’impression est un outil Pro. Dans l’espace de travail, activez {settings} → {advanced} → {tools}, puis ouvrez {drawing} et choisissez {sheet}. Utilisez {report} pour vérifier les mesures sur votre ordinateur. Le plan d’origine reste distinct.",
+    "最初にオンラインでサイトと図面を開き、出発前にオフラインで試してください。印刷は Pro ツールです。作業画面で「{settings} → {advanced} → {tools}」をオンにし、「{drawing}」を開いて「{sheet}」を選びます。パソコンで測定値を確認するには {report} を使います。元の図面は別に保管されます。",
+    "Abre primero el sitio y el plano con conexión. Pruébalos sin conexión antes de salir. La impresión es una herramienta Pro. En el espacio de trabajo, activa {settings} → {advanced} → {tools}, abre {drawing} y elige {sheet}. Usa {report} para revisar las mediciones en tu computadora. El plano original se mantiene separado.",
+    "Primeiro abra o site e o plano com conexão à internet. Teste os dois offline antes de sair. A impressão é uma ferramenta Pro. Na área de trabalho, ative {settings} → {advanced} → {tools}, abra {drawing} e selecione {sheet}. Use {report} para revisar as medições no computador. O plano original fica separado.",
   ],
   "Keep a copy": ["Kopie aufbewahren", "Conserver une copie", "コピーを保存", "Guardar una copia", "Guardar uma cópia"],
   "If you clear browser storage, you can lose your work. Export a backup after each job. Keep the original 3D files separately. Share plans and reports only with the people who need them.": [
@@ -265,14 +265,14 @@ export default {
   "Open planner": ["Planer öffnen", "Ouvrir le planificateur", "プランナーを開く", "Abrir planificador", "Abrir planejador"],
   "Back to retwin": ["Zurück zu retwin", "Retour à retwin", "retwin に戻る", "Volver a retwin", "Voltar ao retwin"],
   "Free preview.": ["Kostenlose Vorschau.", "Aperçu gratuit.", "無料プレビュー。", "Vista previa gratuita.", "Prévia gratuita."],
-  "All jobs are free right now. You can use Field without an account or a card.": [
-    "Aktuell sind alle Aufträge kostenlos. Für Field benötigen Sie weder Konto noch Karte.",
-    "Toutes les interventions sont gratuites pour le moment. Field fonctionne sans compte ni carte bancaire.",
-    "現在、すべての作業は無料です。Field はアカウントやカードなしで使えます。",
-    "Por ahora todos los trabajos son gratis. Puedes usar Field sin cuenta ni tarjeta.",
-    "No momento, todos os serviços são gratuitos. Você pode usar o Field sem conta ou cartão.",
+  "All jobs are free right now. You can use retwin without an account or a card.": [
+    "Aktuell sind alle Aufträge kostenlos. Für retwin benötigen Sie weder Konto noch Karte.",
+    "Toutes les interventions sont gratuites pour le moment. retwin fonctionne sans compte ni carte bancaire.",
+    "現在、すべての作業は無料です。retwin はアカウントやカードなしで使えます。",
+    "Por ahora todos los trabajos son gratis. Puedes usar retwin sin cuenta ni tarjeta.",
+    "No momento, todos os serviços são gratuitos. Você pode usar o retwin sem conta ou cartão.",
   ],
-  "Proposed Field terms": ["Vorgesehene Konditionen für Field", "Conditions envisagées pour Field", "Field の利用条件案", "Condiciones propuestas para Field", "Condições propostas para o Field"],
+  "Proposed terms": ["Vorgesehene Konditionen", "Conditions envisagées", "利用条件案", "Condiciones propuestas", "Condições propostas"],
   "Your first full job would be free, including repeat visits and the report. Plan, print, practice, preview alignment, review checks and export files for free on every job.": [
     "Der erste vollständige Auftrag wäre kostenlos, einschließlich weiterer Besuche und Bericht. Planung, Druck, Übungen, Ausrichtungsvorschau, Prüfung der Kontrollen und Dateiexport bleiben für jeden Auftrag kostenlos.",
     "La première intervention complète serait gratuite, visites supplémentaires et rapport compris. Pour chaque intervention, vous pouvez gratuitement planifier, imprimer, vous exercer, prévisualiser l’alignement, revoir les contrôles et exporter les fichiers.",
@@ -287,12 +287,12 @@ export default {
     "Un pago único de 99 USD por operador de campo identificado.",
     "Pagamento único de US$ 99 por operador de campo identificado.",
   ],
-  "Run unlimited personal or commercial jobs across your devices. Keep Field v1 permanently, including fixes and model updates. No subscription. Anyone preparing or reviewing plans can do so for free.": [
-    "Unbegrenzt private und gewerbliche Aufträge auf Ihren Geräten. Sie behalten Field v1 dauerhaft, einschließlich Fehlerbehebungen und Modellupdates. Kein Abo. Alle können Pläne kostenlos erstellen und prüfen.",
-    "Réalisez un nombre illimité d’interventions personnelles ou professionnelles sur vos appareils. Conservez Field v1 à vie, avec les correctifs et les mises à jour des modèles. Sans abonnement. La préparation et la consultation des plans restent gratuites pour tous.",
-    "複数の端末で、個人・商用を問わず回数無制限で利用できます。Field v1 は修正とモデル更新を含めて継続して使えます。定期契約は不要です。図面の作成と確認は誰でも無料です。",
-    "Haz trabajos personales o comerciales ilimitados en tus dispositivos. Conserva Field v1 de forma permanente, con correcciones y actualizaciones de modelos. Sin suscripción. Preparar y revisar planos es gratis para todos.",
-    "Faça serviços pessoais ou comerciais ilimitados nos seus dispositivos. Mantenha o Field v1 permanentemente, com correções e atualizações de modelos. Sem assinatura. Qualquer pessoa pode preparar e revisar planos gratuitamente.",
+  "Run unlimited personal or commercial jobs across your devices. Keep version 1 permanently, including fixes and model updates. No subscription. Anyone preparing or reviewing plans can do so for free.": [
+    "Unbegrenzt private und gewerbliche Aufträge auf Ihren Geräten. Sie behalten Version 1 dauerhaft, einschließlich Fehlerbehebungen und Modellupdates. Kein Abo. Alle können Pläne kostenlos erstellen und prüfen.",
+    "Réalisez un nombre illimité d’interventions personnelles ou professionnelles sur vos appareils. Conservez la version 1 à vie, avec les correctifs et les mises à jour des modèles. Sans abonnement. La préparation et la consultation des plans restent gratuites pour tous.",
+    "複数の端末で、個人・商用を問わず回数無制限で利用できます。バージョン 1 は修正とモデル更新を含めて継続して使えます。定期契約は不要です。図面の作成と確認は誰でも無料です。",
+    "Haz trabajos personales o comerciales ilimitados en tus dispositivos. Conserva la versión 1 de forma permanente, con correcciones y actualizaciones de modelos. Sin suscripción. Preparar y revisar planos es gratis para todos.",
+    "Faça serviços pessoais ou comerciais ilimitados nos seus dispositivos. Mantenha a versão 1 permanentemente, com correções e atualizações de modelos. Sem assinatura. Qualquer pessoa pode preparar e revisar planos gratuitamente.",
   ],
   "Activate before leaving for the site and work offline. Recover access by verified email if you change devices. We propose a full refund on direct purchases within 30 days.": [
     "Aktivieren Sie Field vor der Abfahrt und arbeiten Sie offline. Nach einem Gerätewechsel erhalten Sie per bestätigter E-Mail-Adresse wieder Zugang. Für Direktkäufe ist eine vollständige Rückerstattung innerhalb von 30 Tagen vorgesehen.",

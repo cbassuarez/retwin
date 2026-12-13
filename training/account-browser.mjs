@@ -83,8 +83,9 @@ async function shot(p,name) {
   console.log(name)
 }
 async function open(mobile=false) {
-  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1320,height:864},
+  const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1320,height:864},
     locale:'en-US',hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce',serviceWorkers:'block'})
+  const page=await context.newPage()
   page.setDefaultTimeout(12000)
   page.on('pageerror',err=>errors.push(err.message))
   await page.route('**/*',route=>intercept(route).catch(e=>{errors.push(e.message);console.error(e.message);return route.abort()}))
@@ -110,7 +111,7 @@ try {
   await shot(page,'sign-in')
   await button(page,'Continue with email').click()
   await page.getByText('No saved designs yet.').waitFor()
-  await button(page,'Close').click()
+  await button(page,'Back').click()
   await page.goto(env.APP_ORIGIN+'/#start')
   await button(page,'Try an example').click()
   await page.locator('.rc-sim .rc-exit').click()
@@ -118,7 +119,7 @@ try {
   await button(page,'Settings').click()
   await button(page,'Account').click()
   await page.getByLabel('Design name').fill('Studio layout')
-  await button(page,'Save a copy').click()
+  await page.getByLabel('Design name').press('Enter')
   await page.getByText('Saved a copy to your account.').waitFor()
   await shot(page,'saved')
   await page.locator('.account-methods summary').click()
@@ -140,6 +141,23 @@ try {
   await button(page,'Continue with Google').tap()
   await page.getByText('Studio layout',{exact:true}).waitFor()
   await shot(page,'mobile-library')
+  for (const tag of ['de-DE','fr-FR','es-ES','ja-JP','pt-BR','en-US']) {
+    const narrow = await page.context().newPage()
+    narrow.setDefaultTimeout(12000)
+    await narrow.route('**/*',route=>intercept(route).catch(e=>{errors.push(e.message);return route.abort()}))
+    await narrow.setViewportSize({width:320,height:568})
+    await narrow.goto(env.APP_ORIGIN+'/?lang='+tag)
+    await narrow.locator('.account-action').first().click()
+    await narrow.locator('.design-row').waitFor()
+    await narrow.locator('.design-row button').last().click()
+    await narrow.locator('.design-confirm').waitFor()
+    await narrow.evaluate(()=>document.fonts.ready)
+    const overflow = await narrow.locator('.account-page,.account-body,.design-row,.account-body button,.design-confirm')
+      .evaluateAll(els=>els.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent))
+    assert.deepEqual(overflow,[],tag+' '+JSON.stringify(overflow))
+    await shot(narrow,'library-'+tag)
+    await narrow.close()
+  }
   const download=page.waitForEvent('download')
   await button(page,'Download Studio layout').tap()
   assert.match((await download).suggestedFilename(),/\.retwin\.json$/)

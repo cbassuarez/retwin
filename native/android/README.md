@@ -4,6 +4,10 @@ This preview opens a Retwin phone plan with floor guides. It does not require th
 
 The companion follows the device language for English, German, French, Japanese, Spanish and Brazilian Portuguese. Other languages use US English. The desktop language setting does not change the Android app. Imported names, labels, scan notes and IDs retain their original text. Field readings are still entered in millimeters, with either a decimal comma or a decimal point.
 
+## Room drawings
+
+Export a report after locking a quick placement or confirming a survey. The field sheet uses the observed floor polygon and tracked wall segments in plan coordinates. A reading freezes that observation with its pose. A roll change preserves it. Gaps indicate missing coverage. No camera image or reusable anchor is exported. These outlines do not grade placement.
+
 ## Build
 
 Use JDK 17, Gradle 8.7 and Android SDK 34. From the repository root, after installing web dependencies, run
@@ -46,7 +50,7 @@ Amber diamonds identify the web plan’s separate tape checks once guides appear
 
 ## Use two marks
 
-Quick placement remains the default. For a plan with an A–B span of at least 0.5 m, choose **Close camera** and open **Settings → Advanced · Independent checks**. Select **Use two marks** under **Place in room**. No printed tags are needed.
+Quick placement remains the default. **Use two marks** and **Find shared walls** are Pro floor plan tools, free in the preview. For a plan with an A–B span of at least 0.5 m, choose **Close camera** and open **Settings → Advanced · Independent checks**. Turn on **Floor plan tools · Pro**, then select **Use two marks** under **Place in room**. Setting the position by hand to record independent measurements is not Pro. No printed tags are needed.
 
 1. With a tape measure, make two small marks on the same floor at the displayed separation. Follow the plan view from left to right, or top to bottom on a tall plan. Allow the indicated space on each side of A–B. The marks can sit outside the outline.
 2. Select **Start measured placement**. Aim at the physical marks in order and hold still for each capture. Select **Set A**, **Set B**, then move to another viewpoint for **Check A** and **Check B**. Guides and virtual crosses remain hidden while you sight the marks.

@@ -145,6 +145,7 @@ export function reviewGeometry(pos: Float32Array, plan: Placement, floor: number
   const runs: SourceRun[] = plan.contours.map((line, index) => {
     let stable = 0, supported = 0, length = 0
     const segments: number[] = []
+    let gaps: SourceRun['gaps'] = []
     for (let i = 1; i < line.length; i++) {
       const [x, , z] = line[i - 1], dx = line[i][0] - x, dz = line[i][2] - z
       const d = Math.hypot(dx, dz)
@@ -156,6 +157,14 @@ export function reviewGeometry(pos: Float32Array, plan: Placement, floor: number
       for (let k = 0; k < n; k++) {
         const t = (k + .5) / n
         if (near.every(s => s.edges.near(x + dx * t, z + dz * t, limit))) hits++
+        else if (gaps) {
+          // A local miss still flags the run. Highlight only the affected
+          // cells so a short gap does not color a whole straight wall.
+          const last = gaps[gaps.length-1]
+          if (last && last[0] === i-1 && last[2] === k/n) last[2] = (k+1)/n
+          else if (gaps.length < 2048) gaps.push([i-1,k/n,(k+1)/n])
+          else gaps = undefined
+        }
       }
       if (hits !== n) segments.push(i - 1)
       stable += d * hits / n
@@ -171,7 +180,7 @@ export function reviewGeometry(pos: Float32Array, plan: Placement, floor: number
     const inferred = reconstruct(line, foot)
     if (inferred) { contact[index] = inferred; contactRuns.push(index) }
     if (segments.length || missing) unstable.push(index)
-    return { stable, support: reach, kind: reach >= .75 ? 'structure' : 'uncertain', segments }
+    return { stable, support: reach, kind: reach >= .75 ? 'structure' : 'uncertain', segments, gaps }
   })
   // A short return on a wall can be vital. Only suggest isolated closed
   // elements inside the bounds of taller structure, never exclude anything.

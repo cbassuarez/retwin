@@ -13,7 +13,7 @@ import { scaleSection } from './scaleSection'
 import { newSession, parseSession, type ScanMeta } from './session'
 import { compareDimensions, type Landmark, type SourceDimensions } from './sourceDimensions'
 import { limit } from './sourceReview'
-import { scaleCandidate, scaleDisagreement, scaleNotice, spanResult, validSourceScale, type SourceScale } from './sourceScale'
+import { addReading, maxReadings, scaleConflict, scaleCandidate, scaleDisagreement, scaleNotice, spanResult, validSourceScale, type SourceScale } from './sourceScale'
 import { phonePlan, planRevision } from './transfer'
 
 function triangle(factor: number, acError = 0, bcError = 0): SourceDimensions {
@@ -93,6 +93,23 @@ runInNewContext(readFileSync('native/shared/generated/registration.js', 'utf8'),
 const native = host.RetwinRegistration
 
 describe('corrected scan handoff', () => {
+  it('keeps repeated and independent checks through transfer without concealing a miss', async()=>{
+    const s=adjustedRoom()
+    const scan=s.features.twin.properties.scans[0]
+    const first=addReading(scan.sourceScale!,{points:[[1,1],[2,1]],measured:.97})
+    const second=addReading(first,{points:[[1,1],[2,1]],measured:1})
+    const third=addReading(second,{points:[[2,1],[2,3]],measured:2})
+    expect(scaleConflict(third)).toBe(true)
+    expect(third.previous?.map(r=>r.measured)).toEqual([.97,1])
+    expect(validSourceScale({...third,previous:Array(maxReadings).fill(first.extra)})).toBe(false)
+    expect(validSourceScale({...third,previous:[{...first.extra!,measured:-1}]})).toBe(false)
+    scan.sourceScale=third
+    expect(planSafetyIssue(s)).toMatch(/scan/i)
+    scan.reviewNote=scaleDisagreement
+    const plan=parseSession(await phonePlan(s).text())
+    expect(plan.features.twin.properties.scans[0].sourceScale).toEqual(third)
+  })
+
   it.each([0, limit, -limit, limit + .00001, -.03])('retains a withheld reading with signed error %f without refitting', async error => {
     const s = adjustedRoom()
     const original = planRevision(s)

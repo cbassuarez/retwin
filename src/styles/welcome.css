@@ -12,6 +12,11 @@
   background: var(--retwin-blueprint);
   color: var(--text);
 }
+/* Safari 26 tints its bars and fills the bounce from the root background, not theme-color.
+   Continue the blueprint and the drawing's survey grid there. Setup and the workspace keep white. */
+:root:has(.welcome-marketing), :root:has(.welcome-marketing) body { background-color: var(--retwin-blueprint); }
+:root:has(.welcome-marketing) { background-image: url('./survey-grid.svg'); background-position: 50% 0; }
+:root:has(.welcome-marketing) body { background-image: none; }
 .welcome-marketing .field-input { color: #1a1c1e; }
 .welcome nav, .welcome nav > *, .launch-actions, .welcome footer a { display: flex; align-items: center; }
 .welcome nav { gap: clamp(15px, 3vw, 46px); font-weight: 500; }
@@ -112,8 +117,6 @@
 .welcome h1 { font-size: clamp(46px, 5.7vw, 88px); line-height: 1.02; font-weight: 500; letter-spacing: -.058em; }
 .welcome .lead { color: var(--text-2); font-size: clamp(17px, 1.48vw, 21px); line-height: 1.48; max-width: 36ch; margin: 24px 0 32px; }
 .launch-actions { gap: 12px; flex-wrap: wrap; align-items: stretch; }
-.recent-layout { margin-top: 18px; color: var(--text-2); overflow-wrap: anywhere; }
-.recent-layout a { text-decoration: underline; text-underline-offset: 3px; }
 .welcome-home > footer {
   display: grid;
   grid-template-columns: 1fr 1fr 1.37fr;

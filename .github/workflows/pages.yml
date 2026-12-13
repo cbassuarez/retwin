@@ -35,6 +35,11 @@ jobs:
           VITE_FIELD_API: ${{ vars.RETWIN_FIELD_LIVE && 'https://licenses.retwin.app' || '' }}
           VITE_FIELD_CHECKOUT: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).checkout || '' }}
           VITE_FIELD_PUBLIC_KEY: ${{ vars.RETWIN_FIELD_LIVE && fromJSON(vars.RETWIN_FIELD_LIVE).publicKey || '' }}
+          # The App Clip: {"team":"<Apple team ID>","appStoreId":"<the app's App Store ID>"}.
+          # Without it the site keeps its plain phone code and offers no App Clip.
+          VITE_APP_CLIP: ${{ vars.RETWIN_APP_CLIP && 'app.retwin.Clip' || '' }}
+          APPLE_TEAM_ID: ${{ vars.RETWIN_APP_CLIP && fromJSON(vars.RETWIN_APP_CLIP).team || '' }}
+          APP_STORE_ID: ${{ vars.RETWIN_APP_CLIP && fromJSON(vars.RETWIN_APP_CLIP).appStoreId || '' }}
       - run: npm run test:seo
       - name: Verify public policy pages and checkout mode
         env:
@@ -46,7 +51,7 @@ jobs:
           if [ "$LIVE" = yes ]; then
             grep -Fq 'Recover code' dist/about.html
             grep -Fq 'sold through Link' dist/about.html
-            if grep -Eq 'Sandbox|Proposed Field terms|Free preview\.' dist/about.html; then exit 1; fi
+            if grep -Eq 'Sandbox|Proposed terms|Free preview\.' dist/about.html; then exit 1; fi
           else
             grep -Fq 'Free preview.' dist/about.html
           fi

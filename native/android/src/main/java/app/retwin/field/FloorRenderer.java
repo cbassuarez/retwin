@@ -160,7 +160,7 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
     }
 
     void record(int revision, int guide, int index, double missMm) {
-        if (!current(revision) || !state.record(revision, plan, guide, index, missMm, canvas.worldPose())) {
+        if (!current(revision) || !state.record(revision, plan, guide, index, missMm, canvas.worldPose(), measuredRoom)) {
             if (state.interrupted() != null) reset();
             ui.notice(FieldText.EXPIRED_CHECK.text());
             return;
@@ -175,7 +175,8 @@ final class FloorRenderer implements GLSurfaceView.Renderer {
             ui.notice(FieldText.CHECK_POSITION.text());
             return;
         }
-        try { ui.export(revision, state.report(revision, canvas.worldPose())); }
+        try { ui.export(revision, spatial==null ? state.report(revision, canvas.worldPose(), measuredRoom) :
+            state.quickReport(revision, canvas.worldPose(), spatial)); }
         catch (JSONException ex) { ui.notice(FieldText.RECONFIRM_POSITION.text()); }
     }
 

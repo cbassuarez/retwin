@@ -4,6 +4,8 @@ import android.media.Image;
 import com.google.ar.core.*;
 import com.google.ar.core.exceptions.NotYetAvailableException;
 import com.google.ar.core.exceptions.ResourceExhaustedException;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -25,6 +27,8 @@ final class RoomSensing {
     private boolean saturated;
 
     void reset() {
+        perimeter.limit(0);
+        floor.update(perimeter);
         walls.clear();
         planes.clear();
         occupied.clear();
@@ -34,16 +38,28 @@ final class RoomSensing {
 
     boolean saturated() { return saturated; }
 
-    private void updateFloor(Plane plane,Pose inverse) {
-        FloatBuffer polygon=plane.getPolygon();
-        inverse.compose(plane.getCenterPose()).toMatrix(matrix,0);
+    JSONObject drawing(float[] placement) throws JSONException {
+        // A paused plane may still be a safety blocker. Do not print a stale
+        // edge, a tabletop or a raw depth sample as a measured room wall.
+        List<SpatialLayout.Wall> tracked = new ArrayList<>();
+        for (Map.Entry<Plane,SpatialLayout.Wall> entry:planes.entrySet()) {
+            Plane plane=entry.getKey();
+            if (plane.getTrackingState()==TrackingState.TRACKING && plane.getSubsumedBy()==null &&
+                    plane.getType()==Plane.Type.VERTICAL && entry.getValue().reliable)
+                tracked.add(entry.getValue());
+        }
+        return RoomDrawing.capture(perimeter,tracked,placement);
+    }
+
+    void updateFloor(FloatBuffer polygon, float[] toAnchor) {
         if (perimeter.capacity()<polygon.remaining()) perimeter=FloatBuffer.allocate(polygon.remaining());
-        if (!FloorGrid.patch(polygon,matrix,perimeter)) perimeter.limit(0);
+        if (!FloorGrid.patch(polygon,toAnchor,perimeter)) perimeter.limit(0);
         floor.update(perimeter);
     }
 
     void scan(Session session, Pose inverse, Plane ground, Frame frame, long now, boolean depth) {
-        updateFloor(ground,inverse);
+        inverse.compose(ground.getCenterPose()).toMatrix(matrix,0);
+        updateFloor(ground.getPolygon(),matrix);
         if (lastScan==0 || now-lastScan>=220) {
             lastScan=now;
             planes.entrySet().removeIf(e->e.getKey().getTrackingState()==TrackingState.STOPPED ||

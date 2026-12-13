@@ -35,6 +35,9 @@
 "Open camera" = "Abrir câmera";
 "Settings" = "Configurações";
 "Place in room" = "Posicionar no ambiente";
+"Floor plan tools" = "Ferramentas de planta baixa";
+"Pro" = "Pro";
+"Refine the room that the camera saw. Free in the preview." = "Refine o ambiente que a câmera captou. Grátis durante a prévia.";
 "Depth and camera available" = "Sensor de profundidade e câmera disponíveis";
 "Camera and motion available" = "Câmera e sensor de movimento disponíveis";
 "Place a plan at full scale" = "Posicione uma planta em tamanho real";
@@ -116,9 +119,10 @@
 "Open a plan to begin." = "Abra uma planta para começar.";
 "Find a clear floor where you want this layout." = "Encontre uma área livre no piso para o traçado.";
 "Import failed. The previous plan is shown for review only. Open a valid plan to restart." = "Falha ao importar. A planta anterior está disponível apenas para consulta. Abra uma planta válida para recomeçar.";
-"Allow camera access for Retwin Field in Settings." = "Permita o acesso do Retwin Field à câmera em Ajustes.";
+"Allow camera access for retwin in Settings." = "Permita o acesso do retwin à câmera em Ajustes.";
 "Unable to draw this plan. Reduce the number of points and export it again." = "Não foi possível desenhar esta planta. Reduza o número de pontos e exporte de novo.";
 "Move slowly to find the floor." = "Mova-se devagar para detectar o piso.";
+"Walk slowly. Show the floor around the work area." = "Ande devagar. Mostre o piso ao redor da área de trabalho.";
 "Could not recover the previous view." = "Não foi possível recuperar a visualização anterior.";
 "Camera stalled. Wait for fresh tracking." = "A câmera travou. Aguarde a retomada do rastreamento.";
 "Camera stopped. Scan the room again to place this plan." = "Câmera parada. Digitalize o ambiente de novo para posicionar a planta.";
@@ -183,6 +187,7 @@
 "Depth pending" = "Aguardando profundidade";
 "Camera + motion" = "Câmera + movimento";
 "%@ · %ld/%ld walls seen from 3+ positions" = "%@ · %ld/%ld paredes vistas de pelo menos 3 posições";
+"%@ · Room model: %.1f m² of floor" = "%@ · Modelo do ambiente: %.1f m² de piso";
 "Aim the crosshair at the floor." = "Aponte a mira para o piso.";
 "Move past corners to match the plan." = "Passe pelos cantos para alinhar a planta.";
 "The room match failed. Scan again or place manually." = "Falha ao alinhar com o ambiente. Digitalize de novo ou posicione manualmente.";

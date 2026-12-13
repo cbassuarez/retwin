@@ -35,6 +35,9 @@
 "Open camera" = "カメラを開く";
 "Settings" = "設定";
 "Place in room" = "室内に配置";
+"Floor plan tools" = "平面図ツール";
+"Pro" = "Pro";
+"Refine the room that the camera saw. Free in the preview." = "カメラが捉えた部屋を調整します。プレビュー期間は無料です。";
 "Depth and camera available" = "深度センサーとカメラを利用可能";
 "Camera and motion available" = "カメラとモーションセンサーを利用可能";
 "Place a plan at full scale" = "図面を実寸で配置";
@@ -116,9 +119,10 @@
 "Open a plan to begin." = "図面を開いて開始します。";
 "Find a clear floor where you want this layout." = "配置したい場所で障害物のない床を探してください。";
 "Import failed. The previous plan is shown for review only. Open a valid plan to restart." = "読み込みに失敗しました。前の図面は閲覧専用です。有効な図面を開いて再開してください。";
-"Allow camera access for Retwin Field in Settings." = "「設定」で Retwin Field のカメラへのアクセスを許可してください。";
+"Allow camera access for retwin in Settings." = "「設定」で retwin のカメラへのアクセスを許可してください。";
 "Unable to draw this plan. Reduce the number of points and export it again." = "図面を描画できません。点を減らして再度書き出してください。";
 "Move slowly to find the floor." = "ゆっくり動かして床を検出してください。";
+"Walk slowly. Show the floor around the work area." = "ゆっくり歩いて、作業エリア周辺の床を映してください。";
 "Could not recover the previous view." = "前の表示を復元できませんでした。";
 "Camera stalled. Wait for fresh tracking." = "カメラが停止しました。追跡の再開をお待ちください。";
 "Camera stopped. Scan the room again to place this plan." = "カメラが停止しました。図面を配置するには室内を再スキャンしてください。";
@@ -183,6 +187,7 @@
 "Depth pending" = "深度を取得中";
 "Camera + motion" = "カメラ＋モーション";
 "%@ · %ld/%ld walls seen from 3+ positions" = "%@ · 壁 %ld/%ld 面を 3 か所以上から検出";
+"%@ · Room model: %.1f m² of floor" = "%@ · 部屋モデル：床 %.1f m²";
 "Aim the crosshair at the floor." = "照準を床に向けてください。";
 "Move past corners to match the plan." = "図面を合わせるために角を通り過ぎてください。";
 "The room match failed. Scan again or place manually." = "室内との位置合わせに失敗しました。再スキャンするか手動で配置してください。";

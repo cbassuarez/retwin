@@ -6,6 +6,7 @@ import type { SessionThing } from '../lib/session'
 import { downloadFile, phonePlan, sharePlan, supportsPlanShare } from '../lib/transfer'
 import type { makePhoneLink } from '../lib/phoneLink'
 import { Dialog } from './ui'
+import { phoneBase } from '../lib/appClip'
 import { sourceNotice } from './sourceNotice'
 import { AboutGrid } from './SectionDrawing'
 import { HandoffGraphic } from './HandoffGraphic'
@@ -49,7 +50,7 @@ export function PhoneCode({session, onClose}:{session:SessionThing;onClose:()=>v
       const file = phonePlan(session)
       try {
         const { makePhoneLink } = await import('../lib/phoneLink')
-        const link = await makePhoneLink(file, new URL('./', location.href).href)
+        const link = await makePhoneLink(file, phoneBase())
         if (!canceled) setResult({file, link})
       } catch { if (!canceled) setResult({file}) }
     }

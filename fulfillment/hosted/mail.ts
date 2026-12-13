@@ -3,22 +3,22 @@ import type { Env, Order } from './types.ts'
 const letters = {
   assign: {
     title: 'Choose your field operator',
-    body: 'Your Retwin Field v1 license covers one person across their devices. Enter your own email or the email of the person who will run the tape-outs. We’ll ask them to confirm it.',
+    body: 'Your retwin Pro v1 license covers one person across their devices. Enter your own email or the email of the person who will run the tape-outs. We’ll ask them to confirm it.',
     action: 'Choose operator',
   },
   confirm: {
     title: 'Confirm your operator email',
-    body: 'Someone chose you to run tape-outs with Retwin Field v1. Confirm this email address to receive your private activation code.',
+    body: 'Someone chose you to run tape-outs with retwin Pro v1. Confirm this email address to receive your private activation code.',
     action: 'Confirm email',
   },
   recover: {
-    title: 'Recover your Field activation code',
-    body: 'We received a request to recover your Retwin Field v1 license. Use this link to get your existing code for another device.',
+    title: 'Recover your Pro activation code',
+    body: 'We received a request to recover your retwin Pro v1 license. Use this link to get your existing code for another device.',
     action: 'Recover code',
   },
   activated: {
-    title: 'Your Field activation code',
-    body: 'On each device, open Retwin, go to About, find Field v1 and choose Enter code. Paste the full code below. Activate before leaving for the site so you can work offline.',
+    title: 'Your Pro activation code',
+    body: 'On each device, open retwin, go to About, find Pro v1 and choose Enter code. Paste the full code below. Activate before leaving for the site so you can work offline.',
     action: '',
   },
 }
@@ -57,7 +57,7 @@ function render(message: Message, value: string, test: boolean) {
         ${action
           ? `<a href="${escapeHTML(value)}" style="display:inline-block;padding:12px 20px;background:#0059bd;color:#fff;text-decoration:none;font-weight:bold">${action}</a>`
           : `<code style="display:block;padding:16px;background:#f8f7f1;word-break:break-all;font:14px/1.5 monospace">${escapeHTML(value)}</code>`}
-        ${app ? `<p><a href="${app}">Open Retwin Field</a></p>` : ''}
+        ${app ? `<p><a href="${app}">Open retwin</a></p>` : ''}
         <p style="border-top:1px solid #cbcdd1;margin:24px 0 0;padding-top:16px;font-size:14px;color:#4a5058">${escapeHTML(note)}</p>
       </div>
     </div></body></html>`

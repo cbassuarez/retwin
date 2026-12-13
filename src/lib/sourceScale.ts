@@ -12,6 +12,7 @@ export type SourceScale = {
   after: Triangle
   cut: number
   extra?: ExtraSpan
+  previous?: ExtraSpan[]
 }
 
 export const scaleNotice = 'Scale adjusted from A–B. Preview only.'
@@ -37,8 +38,19 @@ function validExtra({ after, extra }: SourceScale) {
     after.every(p => separation(p,end) === 0 || separation(p,end) >= .1)
 }
 
+// Keep the latest reading in the original field for existing plans. Earlier
+// readings stay in acquisition order and cannot be averaged out or overwritten.
+export const maxReadings = 64
+export function addReading(scale: SourceScale, extra: ExtraSpan): SourceScale {
+  if (!scale.extra) return {...scale, extra}
+  const previous = [...(scale.previous ?? []), scale.extra]
+  if (previous.length >= maxReadings) throw Error('Too many source readings')
+  return {...scale, previous, extra}
+}
+
 export function scaleConflict(scale: SourceScale) {
-  return !!scale.extra && spanResult(scale.extra).disagrees
+  return !!scale.extra && (spanResult(scale.extra).disagrees ||
+    !!scale.previous?.some(reading => spanResult(reading).disagrees))
 }
 
 export function validScaleNote(scale: SourceScale, note?: string) {
@@ -68,6 +80,8 @@ export function validSourceScale(value: SourceScale) {
   if (expected == null || Math.abs(expected-factor) > 1e-10) return false
   const recut: SourceDimensions = { points: after, measured: before.measured }
   if (!validSourceDimensions(recut) || !validExtra(value)) return false
+  if (value.previous !== undefined && (!value.extra || !Array.isArray(value.previous) ||
+    value.previous.length >= maxReadings || !value.previous.every(extra => extra && validExtra({...value, extra})))) return false
   // The same 0.5 mm tolerance used by floorContours when joining vertices.
   // Check the actual recut spans again, including any rounding or taper.
   return after.every(([x,z],i) => Math.hypot(x-factor*before.points[i][0], z-factor*before.points[i][1]) <= .0005) &&

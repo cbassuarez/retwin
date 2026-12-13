@@ -131,6 +131,7 @@ function honka() {
   const segments = {
     fixed5mm: narrow.runs.map(run => run.segments),
     measured: choice.source.runs.map(run => run.segments),
+    localized: choice.source.runs.map(run => run.gaps ?? run.segments.map(i => [i,0,1])),
   }
   const scan = {
     triangles: vertices.length / 9, runs: contours.length, totalLengthM: total,

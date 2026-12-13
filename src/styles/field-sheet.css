@@ -105,3 +105,12 @@
   .fs-page + .fs-page { break-before: page; }
   .fs-overflow { overflow: visible; }
 }
+
+.fs-room-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 12px; margin-top: 6px; }
+.fs-room-key span { display: inline-flex; align-items: center; gap: 6px; }
+.fs-room-key span::before { content: ""; width: 22px; }
+.fs-floor-key::before { border-top: 10px solid #e2e7eb; }
+.fs-wall-key::before { border-top: 4px solid #303b48; }
+@media screen and (max-width: 760px) {
+  .fs-room-key, .fs-page .fs-source-span { position: sticky; left: 0; }
+}

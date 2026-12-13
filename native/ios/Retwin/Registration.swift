@@ -385,11 +385,51 @@ final class Registration {
     }
 }
 
+/// The observed room is a drawing backdrop. Store only plan-space X/Z geometry,
+/// never the AR world map, camera path, plane IDs or an inferred perimeter.
+struct FieldRoom: Encodable {
+    let floors, walls: [[XZ]]
+
+    init?(placement: Placement, planCenter: XZ, floors worldFloors: [[XZ]], walls worldWalls: [Wall]) {
+        func project(_ p: XZ) -> XZ {
+            planCenter + Placement.rotate(p - placement.center, by: -placement.angle)
+        }
+        func valid(_ p: XZ) -> Bool { abs(p.x) <= 1000 && abs(p.y) <= 1000 }
+        var edges = [[XZ]](), patches = [[XZ]]()
+        for wall in worldWalls {
+            let a = project(wall.a), b = project(wall.b)
+            guard valid(a), valid(b), simd_distance(a,b) > 0.05 else { continue }
+            edges.append([a,b])
+            if edges.count == 192 { break }
+        }
+        var remaining = 8192 - edges.count * 2
+        for vertices in worldFloors {
+            // Keep polygons whole. Truncating one would draw a new closing edge.
+            guard (3...2048).contains(vertices.count), vertices.count <= remaining else { continue }
+            let polygon = vertices.map(project)
+            guard polygon.allSatisfy(valid) else { continue }
+            let origin = polygon[0]
+            var area: Float = 0
+            for i in 2..<polygon.count {
+                let a = polygon[i-1] - origin, b = polygon[i] - origin
+                area += a.x * b.y - b.x * a.y
+            }
+            guard abs(area) > 1e-6 else { continue }
+            patches.append(polygon)
+            remaining -= polygon.count
+            if patches.count == 64 || remaining < 3 { break }
+        }
+        guard !edges.isEmpty || !patches.isEmpty else { return nil }
+        floors = patches
+        walls = edges
+    }
+}
+
 /// Native observations have no predicted radius and never count as browser checks.
 struct FieldRecord: Encodable {
     // Keep these local. A return is bound to what was confirmed, not whichever
     // file is open when the share sheet finishes preparing.
-    private enum CodingKeys: String, CodingKey { case platform, x, z, angle, floorY, method, count, marks }
+    private enum CodingKeys: String, CodingKey { case platform, x, z, angle, floorY, method, count, marks, room }
     private(set) var id = UUID()
     let binding: String
     private(set) var rollID: String
@@ -403,6 +443,7 @@ struct FieldRecord: Encodable {
         let rollId: String
     }
     let platform = "ios"
+    let room: FieldRoom?
     let x, z, angle, floorY: Float
     let method: String
     let count: Int
@@ -421,7 +462,8 @@ struct FieldRecord: Encodable {
         return nil
     }
 
-    init(placement: Placement, plan: Plan, matches: Int) {
+    init(placement: Placement, plan: Plan, matches: Int, room: FieldRoom? = nil) {
+        self.room = room
         binding = plan.binding
         rollID = plan.rollID
         source = plan.text

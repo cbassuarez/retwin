@@ -35,6 +35,9 @@
 "Open camera" = "Ouvrir la caméra";
 "Settings" = "Réglages";
 "Place in room" = "Placer dans la pièce";
+"Floor plan tools" = "Outils de plan au sol";
+"Pro" = "Pro";
+"Refine the room that the camera saw. Free in the preview." = "Affinez la pièce vue par la caméra. Gratuit pendant l’aperçu.";
 "Depth and camera available" = "Capteur de profondeur et caméra disponibles";
 "Camera and motion available" = "Caméra et capteur de mouvement disponibles";
 "Place a plan at full scale" = "Placer un plan grandeur nature";
@@ -116,9 +119,10 @@
 "Open a plan to begin." = "Ouvrez un plan pour commencer.";
 "Find a clear floor where you want this layout." = "Trouvez un espace dégagé au sol pour ce tracé.";
 "Import failed. The previous plan is shown for review only. Open a valid plan to restart." = "Échec de l’importation. Le plan précédent est en lecture seule. Ouvrez un plan valide pour recommencer.";
-"Allow camera access for Retwin Field in Settings." = "Autorisez Retwin Field à accéder à la caméra dans Réglages.";
+"Allow camera access for retwin in Settings." = "Autorisez retwin à accéder à la caméra dans Réglages.";
 "Unable to draw this plan. Reduce the number of points and export it again." = "Impossible de tracer ce plan. Réduisez le nombre de points et relancez l’exportation.";
 "Move slowly to find the floor." = "Déplacez-vous lentement pour détecter le sol.";
+"Walk slowly. Show the floor around the work area." = "Marchez lentement. Montrez le sol autour de la zone de travail.";
 "Could not recover the previous view." = "Impossible de retrouver la vue précédente.";
 "Camera stalled. Wait for fresh tracking." = "Caméra bloquée. Attendez la reprise du suivi.";
 "Camera stopped. Scan the room again to place this plan." = "Caméra arrêtée. Rescannez la pièce pour placer le plan.";
@@ -183,6 +187,7 @@
 "Depth pending" = "Profondeur en attente";
 "Camera + motion" = "Caméra + mouvement";
 "%@ · %ld/%ld walls seen from 3+ positions" = "%@ · %ld/%ld murs vus depuis au moins 3 positions";
+"%@ · Room model: %.1f m² of floor" = "%@ · Modèle de la pièce : %.1f m² de sol";
 "Aim the crosshair at the floor." = "Pointez le viseur vers le sol.";
 "Move past corners to match the plan." = "Passez devant les angles pour aligner le plan.";
 "The room match failed. Scan again or place manually." = "Échec de l’alignement. Rescannez la pièce ou placez le plan manuellement.";

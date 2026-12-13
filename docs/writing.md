@@ -40,6 +40,7 @@ In all text:
 | **measure** (a tag) | To find the position of a tag. | survey, re-survey |
 | **scan** | The 3D file that you load. | mesh (in user text) |
 | **twin** | The scan, aligned in this room. | |
+| **room model** | What the phone builds of this room from the camera and the depth sensor. | mesh, splat, scan (for the room) |
 | **tape line** | A line that you put tape on. | lane |
 | **solid line**, **dashed line** | The drawn line for the tape edge, and the drawn line for the far edge of the tape. | |
 | **95% error** | The distance from the drawn line that holds the true position 95 times in 100. | error band, error radius, accuracy |

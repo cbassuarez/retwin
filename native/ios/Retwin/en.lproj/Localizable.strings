@@ -35,6 +35,9 @@
 "Open camera" = "Open camera";
 "Settings" = "Settings";
 "Place in room" = "Place in room";
+"Floor plan tools" = "Floor plan tools";
+"Pro" = "Pro";
+"Refine the room that the camera saw. Free in the preview." = "Refine the room that the camera saw. Free in the preview.";
 "Depth and camera available" = "Depth and camera available";
 "Camera and motion available" = "Camera and motion available";
 "Place a plan at full scale" = "Place a plan at full scale";
@@ -116,9 +119,10 @@
 "Open a plan to begin." = "Open a plan to begin.";
 "Find a clear floor where you want this layout." = "Find a clear floor where you want this layout.";
 "Import failed. The previous plan is shown for review only. Open a valid plan to restart." = "Import failed. The previous plan is shown for review only. Open a valid plan to restart.";
-"Allow camera access for Retwin Field in Settings." = "Allow camera access for Retwin Field in Settings.";
+"Allow camera access for retwin in Settings." = "Allow camera access for retwin in Settings.";
 "Unable to draw this plan. Reduce the number of points and export it again." = "Unable to draw this plan. Reduce the number of points and export it again.";
 "Move slowly to find the floor." = "Move slowly to find the floor.";
+"Walk slowly. Show the floor around the work area." = "Walk slowly. Show the floor around the work area.";
 "Could not recover the previous view." = "Could not recover the previous view.";
 "Camera stalled. Wait for fresh tracking." = "Camera stalled. Wait for fresh tracking.";
 "Camera stopped. Scan the room again to place this plan." = "Camera stopped. Scan the room again to place this plan.";
@@ -183,6 +187,7 @@
 "Depth pending" = "Depth pending";
 "Camera + motion" = "Camera + motion";
 "%@ · %ld/%ld walls seen from 3+ positions" = "%@ · %ld/%ld walls seen from 3+ positions";
+"%@ · Room model: %.1f m² of floor" = "%@ · Room model: %.1f m² of floor";
 "Aim the crosshair at the floor." = "Aim the crosshair at the floor.";
 "Move past corners to match the plan." = "Move past corners to match the plan.";
 "The room match failed. Scan again or place manually." = "The room match failed. Scan again or place manually.";

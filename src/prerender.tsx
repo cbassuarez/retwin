@@ -76,7 +76,7 @@ export function render(template: string, page: DocumentId) {
     <LazyMotion features={domAnimation} strict>
       {isReadingPage(page) ? <Reader page={page} /> :
         <Welcome page={page} ready={false} sessions={[]} onOpen={() => {}} onNew={() => {}}
-          onResume={() => {}} onImport={async () => {}} onLayout={async () => {}} />}
+          onResume={() => {}} onImport={async () => {}} onLayout={async () => {}} onModel={() => {}} />}
     </LazyMotion>,
   )
   return template.replace('<!--retwin-head-->', () => head)

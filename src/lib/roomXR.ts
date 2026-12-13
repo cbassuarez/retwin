@@ -1,6 +1,8 @@
 /// <reference types="webxr" />
 import { t as msg, displayMeasure } from '../i18n'
 import { HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { XRRoom } from './xrRoom'
+import { projectRoom } from './roomDrawing'
 import { Walk, type SpatialOverlay } from './xrPlacement'
 import { FloorAim, direction, type Hit } from './floorAim'
 import { anchorShift, controlIssue, controlLimit, fitControl, witnessIndices } from './roomControl'
@@ -24,7 +26,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
   const {root, accept, reset, exit, hint} = controls
   const overlay=!measured ? controls.spatial : undefined
   const session = await navigator.xr!.requestSession('immersive-ar', {
-    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:overlay?['anchors','camera-access','plane-detection']:['anchors'], domOverlay:{root},
+    requiredFeatures:['hit-test','dom-overlay'], optionalFeatures:overlay?['anchors','camera-access','plane-detection']:['anchors','plane-detection'], domOverlay:{root},
   })
   if (signal.aborted) { await session.end(); return }
   let watchdog: ReturnType<typeof setTimeout> | undefined
@@ -42,9 +44,12 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
   let capturedAt = -Infinity, generation = 0, lastFrame = -Infinity
   const mesh = roomMesh(plan,!overlay)
   let walk:Walk|undefined
+  let measuredRoom = measured ? new XRRoom() : undefined
+  let drawing:ReturnType<Walk['drawing']>
   const aim = new FloorAim()
   function clear() { resetPlacement(false) }
   function resetPlacement(keepRoom:boolean) {
+    if (measuredRoom) measuredRoom = new XRRoom()
     walk?.reset(keepRoom)
     releaseLock()
   }
@@ -137,7 +142,19 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       walk.edit()
     }
     reset.onclick = clear
-    exit.onclick = stop
+    exit.onclick = () => {
+      // Capture before stop() releases the room and anchor. An abort,
+      // watchdog expiry or lost reference space must never produce a map.
+      if(fixed && mesh.visible && !signal.aborted && !stopping && !ended && session.visibilityState==='visible') {
+        drawing = walk?.drawing()
+        if (measuredRoom) {
+          // Exiting a new placement without coverage must retire the old map.
+          drawing = measuredRoom.valid ? projectRoom(measuredRoom.floors, measuredRoom.observedWalls,
+            plan.center, mesh.position, mesh.rotation.y) : {floors:[],walls:[]}
+        }
+      }
+      stop()
+    }
     root.classList.add('running')
     clear()
     function update(time: number, frame: XRFrame) {
@@ -178,6 +195,10 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
             position.y+fixed.center.y-fixed.base.y, position.z-s*offset.x+c*offset.z)
           mesh.rotation.y = fixed.yaw+turn
           mesh.visible = true
+          if (measuredRoom) {
+            const hit=frame.getHitTestResults(source!)[0]?.getPose(space!)
+            measuredRoom.observe(frame,space!,pose.transform.position,tracked(hit)?hit:null,time,mesh.position.y)
+          }
           if(walk){
             const hit=frame.getHitTestResults(source!)[0]?.getPose(space!)
             if(!walk.supported(frame,space!,pose,tracked(hit)?hit:null,time)){
@@ -270,7 +291,10 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
     const display = renderer
     display.setAnimationLoop((time,frame) => {
       if (ended || stopping) return
-      if (!frame) { stop(); return }
+      // three.js also runs this loop on the page's own animation frames, which
+      // carry no XR frame. Chrome pauses those in an immersive session, and the
+      // iPhone app's web view does not. Only a frame without a session ends it.
+      if (!frame) { if (!display.xr.isPresenting) stop(); return }
       // No callback means the compositor might keep displaying the last
       // placement. Request session exit even if no new frame ever arrives.
       clearTimeout(watchdog)
@@ -283,6 +307,7 @@ export async function placeXR(plan: RoomGuide, controls: XRControls, signal: Abo
       } catch { stop() }
     })
     await done
+    return signal.aborted ? undefined : drawing
   } catch (error) {
     if (!ended) await session.end().catch(cleanup)
     throw error

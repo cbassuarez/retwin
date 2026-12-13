@@ -1,11 +1,7 @@
-.dlg.account-dialog {
-  width: min(594px, calc(100vw - 28px));
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: white;
-  border: 1px solid var(--border);
+.account-page {
+  width:min(100%,700px); margin:auto; min-height:100dvh;
+  background:var(--surface); padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
-.account-dialog::backdrop { background: #0e203451; }
 .account-body { padding: 24px 26px 14px; line-height: 1.4; font-size: 15px; overflow-wrap: anywhere; }
 .account-body > header, .account-body > footer, .account-methods summary, .account-methods li {
   display: flex;
@@ -43,6 +39,7 @@
 .account-body > footer a:hover { text-decoration: underline; }
 .account-body > footer .btn { margin-right: -10px; }
 @media (max-width: 550px) {
+  .account-body > footer { flex-wrap: wrap; gap: 2px 10px; }
   .account-body { padding: 20px 18px 10px; }
   .account-signin > div { grid-template-columns: 1fr; }
   .account-signin .btn { min-height: 48px; }

@@ -34,7 +34,7 @@ function checksum(value: unknown) {
 export function planRevision(s: SessionThing) {
   const f = s.features
   const { scans, datumToKey } = f.twin.properties
-  const { floorMap, nativePlacement, ...site } = f.site.properties
+  const { floorMap, nativePlacement, roomDrawing, ...site } = f.site.properties
   return checksum([s.attributes.profileId, f.key.properties, site, datumToKey,
     scans.map(({ blobs, visible, name, ...placement }) => placement),
     f.layout.properties.lines.map(({ label, ...line }) => line)])
@@ -55,6 +55,7 @@ export function validHandoff(s: SessionThing) {
   if (h.kind === 'field') return true // The operator can adjust the layout after import.
   if (s.features.twin.properties.scans.some(m => m.blobs.length)) return false
   if (h.kind === 'plan') return !s.features.site.properties.floorMap && !s.features.site.properties.nativePlacement &&
+    !s.features.site.properties.roomDrawing &&
     h.revision === planRevision(s) && !s.features.checks.properties.entries.length
   return h.kind === 'report' && validId(h.jobId) && typeof h.reportedAt === 'string' &&
     Number.isFinite(Date.parse(h.reportedAt)) && h.reportRevision === planRevision(s) &&

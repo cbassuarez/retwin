@@ -37,6 +37,9 @@ private struct FieldScreen: View {
     @State private var miss = ""
     @State private var settings = false
     @State private var advanced = false
+    // Pro floor plan tools stay off by default: the camera places the layout.
+    // They are free in the preview. A paid build checks its entitlement here.
+    @AppStorage("retwin.floorPlanTools") private var floorPlanTools = false
     @State private var choosingTape = false
     @Environment(\.accessibilityReduceMotion) private var still
     private let lime = Color(red: 190/255, green: 242/255, blue: 26/255)
@@ -110,7 +113,7 @@ private struct FieldScreen: View {
         } message: { _ in
             Text(fieldText("This removes the last report and its measurements from this app. To save a copy first, keep the report and choose Share last report."))
         }
-        .alert("Retwin Field", isPresented: Binding(get: { tracker.error != nil }, set: { if !$0 { tracker.error = nil } })) {
+        .alert("retwin", isPresented: Binding(get: { tracker.error != nil }, set: { if !$0 { tracker.error = nil } })) {
             Button(fieldText("OK")) { tracker.error = nil }
         } message: { Text(tracker.error ?? "") }
         .onChange(of: phase) { _, next in
@@ -141,7 +144,7 @@ private struct FieldScreen: View {
         }
         .frame(width: 44, height: 44)
         .accessibilityElement()
-        .accessibilityLabel("Retwin Field")
+        .accessibilityLabel("retwin")
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -149,7 +152,7 @@ private struct FieldScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 returnMark
-                Text("Retwin Field").font(.headline).foregroundStyle(.secondary)
+                Text("retwin").font(.headline).foregroundStyle(.secondary)
                 Divider()
                 if let plan = tracker.plan {
                     Text(plan.name).font(.largeTitle.bold())
@@ -432,22 +435,42 @@ private struct FieldScreen: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !tracker.approved {
-                Menu(fieldText("Place in room")) {
-                    Picker(fieldText("Placement method"), selection: Binding(
-                        get: { tracker.method },
-                        set: { if $0 != tracker.method { tracker.choose($0) } }
-                    )) {
-                        Text(fieldText("Snap to grid")).tag(FieldTracker.Method.grid)
-                        Text(fieldText("Aim center and direction")).tag(FieldTracker.Method.sight)
-                        if tracker.plan?.measuredMarks != nil {
-                            Text(fieldText("Use two marks")).tag(FieldTracker.Method.marks)
+                Toggle(isOn: Binding(
+                    get: { floorPlanTools },
+                    set: { on in
+                        floorPlanTools = on
+                        if !on && tracker.method != .grid { tracker.choose(.grid) }
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(fieldText("Floor plan tools"))
+                            Text(fieldText("Pro")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.5)))
                         }
-                        Text(fieldText("Match shared walls")).tag(FieldTracker.Method.walls)
-                    }.pickerStyle(.inline)
-                }.buttonStyle(.bordered).controlSize(.large)
-                if tracker.proposed != nil {
-                    if !tracker.matchNote.isEmpty { Text(tracker.matchNote) }
-                    if tracker.method != .grid { adjustments }
+                        Text(fieldText("Refine the room that the camera saw. Free in the preview."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.frame(minHeight: 44)
+                if floorPlanTools {
+                    Menu(fieldText("Place in room")) {
+                        Picker(fieldText("Placement method"), selection: Binding(
+                            get: { tracker.method },
+                            set: { if $0 != tracker.method { tracker.choose($0) } }
+                        )) {
+                            Text(fieldText("Snap to grid")).tag(FieldTracker.Method.grid)
+                            Text(fieldText("Aim center and direction")).tag(FieldTracker.Method.sight)
+                            if tracker.plan?.measuredMarks != nil {
+                                Text(fieldText("Use two marks")).tag(FieldTracker.Method.marks)
+                            }
+                            Text(fieldText("Match shared walls")).tag(FieldTracker.Method.walls)
+                        }.pickerStyle(.inline)
+                    }.buttonStyle(.bordered).controlSize(.large)
+                    if tracker.proposed != nil {
+                        if !tracker.matchNote.isEmpty { Text(tracker.matchNote) }
+                        if tracker.method != .grid { adjustments }
+                    }
                 }
             } else {
                 Button(fieldText("Record an independent check")) { tracker.setPhase(.manual) }.buttonStyle(.bordered)

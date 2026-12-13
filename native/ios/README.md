@@ -2,6 +2,8 @@
 
 This is a local, free iOS 17+ preview. It opens an exported phone plan, uses ARKit to place it at 1:1 and returns an ungraded field report. Use the browser for scan preparation, tape settings and calibrated tape checks. The native preview keeps the plan and most recent confirmed record in memory. There are no sales, automatic uploads, model training, accounts or background service.
 
+On a LiDAR device the app builds a room model from ARKit scene reconstruction: known floor, blocking surfaces and walls. Either the floor plane or the room model can support a placement, and any of them can block one. Other devices keep floor and wall planes and depth samples. See the [room model plan](../../docs/world-model.md).
+
 ## Build and check
 
 With the web dependencies installed, run these from the repository root on a Mac with Xcode and XcodeGen.
@@ -30,7 +32,7 @@ The host check generates plans with the web exporter, opens them in Swift using 
 
 If Retwin flags a source scan, its review note follows the plan and the camera continues to display a preview warning. Verify the original geometry and scale independently before taping.
 
-Before confirming a position, open **Settings → Advanced → Place in room** in the camera controls. The menu marks the current method. Choose **Snap to grid**, **Aim center and direction**, **Use two marks** when available, or **Match shared walls**. The three advanced alignment methods retain fine heading and offset controls. They use the chosen references directly and may include unobserved floor. Verify clearance and every mark independently. Choosing a different placement method discards the current preview. Selecting the current method keeps the preview in place. Printed reference surveying remains available in the browser.
+The camera places the layout on the floor it sees. The methods below are Pro floor plan tools for a few operators who refine that placement. They are free in the preview. Before confirming a position, turn on **Settings → Advanced → Floor plan tools**, then open **Place in room** in the camera controls. Turning the tools off returns to **Snap to grid**. The menu marks the current method. Choose **Snap to grid**, **Aim center and direction**, **Use two marks** when available, or **Match shared walls**. The three advanced alignment methods retain fine heading and offset controls. They use the chosen references directly and may include unobserved floor. Verify clearance and every mark independently. Choosing a different placement method discards the current preview. Selecting the current method keeps the preview in place. Printed reference surveying remains available in the browser.
 
 For **Aim center and direction**, sight the middle of the plan bounds with **Set center**. Then sight a point toward the plan’s right on the same floor. A span of 2 m or more gives a steadier heading. The minimum is 0.5 m. Choose **Set direction**. This changes orientation only. The fine buttons change heading by 0.05°. The offset arrows move in steps of 1, 10 or 100 mm along the original axes. These increments describe the controls.
 
@@ -81,6 +83,8 @@ Confirm the independent marks and tap a visible floor corner or endpoint. The fo
 **Stop taping** if a miss exceeds the smaller of the plan target and 6.35 mm. Retwin records the miss, removes the guides and freezes the report. A repeat zero cannot clear the stop. Save the report, correct the layout and check the reference marks before rescanning for a new placement. A full report also stops guidance at 500 measurements.
 
 Choose **Share report** on the independent check screen or **Settings → Share report** while taping or checking the tape. Save or send the `.report.retwin.json` file, then import it on the computer. The report includes plan geometry, notes, position and independent misses. An adjusted match is recorded as manual with zero matched corners. The app does not export camera frames, depth maps or activation data. Sharing uses the system sheet and a temporary file. Choose the destination yourself.
+
+When you confirm placement, Retwin saves the observed floor patches and wall segments in plan coordinates with the report. The printed field sheet uses these outlines for orientation. Coverage can be partial, and a floor patch can end where the scan stopped. Check distances in person. A roll change keeps the same drawing.
 
 If tracking fails or the camera stops, **Share last report** exports the frozen record. Confirming a fresh position or opening another plan asks before replacing that report. Choose **Keep report** to save a copy first. Reports stay in memory until replaced or the app closes. A failed import leaves the previous plan available for review only. The app rejects measurements and exports tied to a different plan or a different phone export of the same plan.
 

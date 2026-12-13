@@ -88,7 +88,7 @@ export function FieldLicense({ config }: { config: FieldConfig }) {
           setMessage(result === 'refunded' ? 'This license was refunded.' : 'Check the full code from your Field email or choose Recover code.')
           return
         }
-        setMessage('Activated on this device. You can start Field jobs offline.')
+        setMessage('Activated on this device. You can start Pro jobs offline.')
       }
       setForm(null)
     } catch {
@@ -99,15 +99,15 @@ export function FieldLicense({ config }: { config: FieldConfig }) {
   const supported = ready && !!policy && !error
   return (
     <div className="field-license" lang="en">
-      <p><strong>Retwin Field v1</strong>{sandbox && <span className="badge badge-info">Sandbox · Test cards only</span>}</p>
+      <p><strong>retwin Pro v1</strong>{sandbox && <span className="badge badge-info">Sandbox · Test cards only</span>}</p>
       {sandbox && <p>Use delivered@resend.dev at checkout and for recovery. This simulator does not deliver to a real inbox.</p>}
-      {active ? <p>Field is active on this device. Keep your private code for your other devices.</p> : <>
+      {active ? <p>Pro is active on this device. Keep your private code for your other devices.</p> : <>
         <p>{policy?.refunded ? (policy.activeJobId ? 'This license was refunded. You can finish the current job.' :
           'This license was refunded. Use another code to start a new job.') :
-          policy?.firstJobId ? 'Reopen your first job for free. Start other jobs with Field.' :
+          policy?.firstJobId ? 'Reopen your first job for free. Start other jobs with Pro.' :
             'Start your first job free after alignment. Repeat visits to that plan are included.'}</p>
-        <p>Field adds live tape bands at actual width. Planning, alignment, checks and exports stay free.</p>
-        <p><strong>US$99 once per named operator.</strong> Applicable taxes appear at checkout. Keep Field v1 permanently for unlimited personal and commercial jobs. No subscription.</p>
+        <p>Pro adds live tape bands at actual width. Planning, alignment, checks and exports stay free.</p>
+        <p><strong>US$99 once per named operator.</strong> Applicable taxes appear at checkout. Keep Pro v1 permanently for unlimited personal and commercial jobs. No subscription.</p>
         <p>Choose the operator by email after payment. Activate on each device before working offline. Request a full refund within 30 days of purchase.</p>
       </>}
       <p className="field-legal">
@@ -119,7 +119,7 @@ export function FieldLicense({ config }: { config: FieldConfig }) {
       {(error || problem) && <p role="alert">{error || problem}</p>}
       <div className="field-license-actions">
         {supported && !active && <a className="btn btn-primary" target="_blank" rel="noopener noreferrer"
-          href={sandbox ? config.checkout + '?prefilled_email=delivered%40resend.dev' : config.checkout}>Buy Field</a>}
+          href={sandbox ? config.checkout + '?prefilled_email=delivered%40resend.dev' : config.checkout}>Buy Pro</a>}
         {supported && <button className="btn" type="button" aria-expanded={form === 'code'} disabled={busy} onClick={() => choose('code')}>
           {active ? 'Replace code' : 'Enter code'}
         </button>}

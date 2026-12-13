@@ -1,4 +1,6 @@
 import { t, locale, formatNumber, displayMeasure } from '../i18n'
+import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
+import { useFloorPlanTools } from '../lib/proFeatures'
 import { PhoneCode } from './PhoneCode'
 import { ScanWarning } from './ScanWarning'
 import { exampleRoomFile } from '../lib/exampleRoom'
@@ -14,6 +16,7 @@ import {
   newSession,
   resetStartTags,
   saveLayout,
+  store,
   setFloor,
   setStock,
   storageErrorMessage,
@@ -33,12 +36,12 @@ import { Drawing } from './Drawing'
 import { scaleByFace } from '../lib/footprint'
 import { floorVariation, recutSource } from '../lib/cutSensitivity'
 import { scaleSection } from '../lib/scaleSection'
-import { scaleConflict, scaleDisagreement, scaleNotice } from '../lib/sourceScale'
+import { addReading, scaleConflict, scaleDisagreement, scaleNotice } from '../lib/sourceScale'
 import { ExtraDistance } from './ExtraDistance'
 import { TapeControls, TapeDisplay } from './TapeStock'
 import { TagSheet } from './TagSheet'
 import type { LiveScan } from './ctx'
-import type { StepId } from './StepDialog'
+import type { StepId } from './StepPage'
 import { lastRoll, rememberRoll } from '../lib/label'
 import { normalizeSourceFiles } from '../lib/sourceFile'
 import { compareSources, comparisonNeedsReview, limit, type SourceComparison } from '../lib/sourceReview'
@@ -119,6 +122,8 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const [paired,pair]=useState<SourceComparison>()
   const [deliberate,decide]=useState(false)
   const [technical,inspect]=useState(false)
+  // The 2D drawing is a Pro floor plan tool. A WebGL failure still falls back to it.
+  const floorTools=useFloorPlanTools()
   const [metric,trustUnits]=useState(false)
   const second=useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -393,7 +398,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   // The camera, transfer and workspace must use exactly the same filtered
   // geometry, including any user exclusions. Never give an edited copy the
   // blob or write identity of a snapshot that may already be saved.
-  const ready=useMemo(()=>{
+  const prepared=useMemo(()=>{
     if (!job || !draft || pending || unresolved || scaleUnknown || !valid) return
     const s=structuredClone(job)
     const lines=s.features.layout.properties.lines.filter((_,i)=>!omit.includes(i))
@@ -410,6 +415,9 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
     for (const blob of s.features.twin.properties.scans[0].blobs) blob.id=uid('blob-')
     return s
   },[job,draft,pending,unresolved,scaleUnknown,valid,omit,evidence,recheck,missingFloor])
+  const [placed,setPlaced]=useState<{prepared:SessionThing; saved:SessionThing}>()
+  const ready = placed && placed.prepared===prepared ? placed.saved : prepared
+  const launch=useRef<SessionThing>()
   const [sending,setSending]=useState<SessionThing>()
   const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
   function keep(s: SessionThing, files: File[]) {
@@ -425,8 +433,26 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   }
   function openingCamera(){
     if(!ready||!draft)return
+    launch.current=ready
     // Keep user activation for WebXR / Quick Look. Saving must not delay launch.
     void keep(ready,draft.files).catch(e=>{ if(mounted.current)setError(storageErrorMessage(e)) })
+  }
+  async function saveRoom(room:RoomOutline) {
+    const opened=launch.current
+    if(!opened||!prepared||!draft)return
+    setBusy('Saving the layout…')
+    try {
+      // Wait for openingCamera's atomic blob write. A live roll change may
+      // have prepared a fresh draft, but this is still the same saved job.
+      await keep(opened,draft.files)
+      const next=structuredClone(opened)
+      if(ready!==opened)setStock(next,stock)
+      recordRoom(next,room)
+      await store.saveSession(next,opened)
+      saving.current.set(next,Promise.resolve())
+      if(mounted.current)setPlaced({prepared,saved:next})
+    } catch(e) {if(mounted.current)setError(storageErrorMessage(e))}
+    finally {if(mounted.current)setBusy('')}
   }
   async function finish(manual?: string, send=false) {
     if (!draft || busy) return
@@ -481,7 +507,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         <div><button disabled={!!busy} onClick={() => void openReference()}>{t('Check a reference model')}</button>
           <a href="./reference-room.glb" download>{t('Download GLB')}</a></div>
       </>}
-      {page===2&&<div><button onClick={()=>inspect(!technical)}>{technical?t('Show twin'):t('Floor plan')}</button>
+      {page===2&&<div>{(floorTools||technical)&&<button onClick={()=>inspect(!technical)}>{technical?t('Show twin'):t('Floor plan')}</button>}
         {original?.source?.unitless&&<label><input type="checkbox" checked={metric} onChange={e=>trustUnits(e.target.checked)}/> {t('I know this OBJ was exported in meters')}</label>}
       </div>}
       {page === 2 && draft && draft.choices.length > 1 && (
@@ -636,7 +662,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
                   <ScaleReceipt scale={corrected.sourceScale} units={units} />
                   {unscaled && <ExtraDistance key={omit.join(',')} before={unscaled.contours} lines={corrected.contours}
                     omit={omit} scale={corrected.sourceScale} units={units}
-                    onCompare={extra => correct({ ...corrected, sourceScale: { ...corrected.sourceScale, extra } })} />}
+                    onCompare={extra => correct({ ...corrected, sourceScale: addReading(corrected.sourceScale, extra) })} />}
                   <button type="button" className="sp-link" onClick={() => correct(undefined)}>{t('Restore file scale')}</button>
                 </div> : check && <SourceCheck lines={checkedLines} units={units} data={check} cut={applied.cut}
                   adjust={canScale ? adjustScale : undefined} rejected={failedScale === check}
@@ -882,7 +908,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
           ) : (
             page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>phone?go(1):void finish(undefined,true)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
             phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
-              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} disabled={!!busy} tapeReady onStock={cameraRoll}/>
+              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} onRoom={saveRoom} disabled={!!busy} tapeReady onStock={cameraRoll}/>
             </Suspense> :
             <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Send to phone')}</Mitre>
           )}
@@ -893,7 +919,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         <CloudPreview scan={cloud} onClose={() => setCloud(undefined)} />
       </Suspense>}
       {simulate && draft && ready && <Suspense fallback={<p role="status">{t('Preparing camera…')}</p>}>
-        <StudioPreview session={ready} scan={draft.scan} onStock={cameraRoll} onClose={()=>setSimulate(false)} />
+        <StudioPreview onLaunch={openingCamera} onRoom={saveRoom} session={ready} scan={draft.scan} onStock={cameraRoll} onClose={()=>setSimulate(false)} />
       </Suspense>}
       {sheet && job && <TagSheet units={units} tags={job.features.tagMap.properties.tags} onClose={() => setSheet(false)} />}
     </div>

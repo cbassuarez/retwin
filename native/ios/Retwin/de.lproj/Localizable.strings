@@ -35,6 +35,9 @@
 "Open camera" = "Kamera öffnen";
 "Settings" = "Einstellungen";
 "Place in room" = "Im Raum platzieren";
+"Floor plan tools" = "Grundriss-Werkzeuge";
+"Pro" = "Pro";
+"Refine the room that the camera saw. Free in the preview." = "Den von der Kamera erfassten Raum verfeinern. In der Vorschau kostenlos.";
 "Depth and camera available" = "Tiefensensor und Kamera verfügbar";
 "Camera and motion available" = "Kamera und Bewegungssensor verfügbar";
 "Place a plan at full scale" = "Plan in Originalgröße platzieren";
@@ -116,9 +119,10 @@
 "Open a plan to begin." = "Zum Starten einen Plan öffnen.";
 "Find a clear floor where you want this layout." = "Für diesen Plan eine freie Bodenfläche suchen.";
 "Import failed. The previous plan is shown for review only. Open a valid plan to restart." = "Import fehlgeschlagen. Der alte Plan dient nur zur Ansicht. Für den Neustart gültigen Plan öffnen.";
-"Allow camera access for Retwin Field in Settings." = "In den Einstellungen den Kamerazugriff für Retwin Field erlauben.";
+"Allow camera access for retwin in Settings." = "In den Einstellungen den Kamerazugriff für retwin erlauben.";
 "Unable to draw this plan. Reduce the number of points and export it again." = "Plan kann nicht gezeichnet werden. Punktzahl reduzieren und erneut exportieren.";
 "Move slowly to find the floor." = "Langsam bewegen, um den Boden zu erkennen.";
+"Walk slowly. Show the floor around the work area." = "Langsam gehen. Den Boden um den Arbeitsbereich zeigen.";
 "Could not recover the previous view." = "Vorherige Ansicht konnte nicht wiederhergestellt werden.";
 "Camera stalled. Wait for fresh tracking." = "Kamerabild hängt. Auf neue Trackingdaten warten.";
 "Camera stopped. Scan the room again to place this plan." = "Kamera gestoppt. Zum Platzieren Raum neu scannen.";
@@ -183,6 +187,7 @@
 "Depth pending" = "Warte auf Tiefendaten";
 "Camera + motion" = "Kamera + Bewegung";
 "%@ · %ld/%ld walls seen from 3+ positions" = "%@ · %ld/%ld Wände von mindestens 3 Positionen aus erkannt";
+"%@ · Room model: %.1f m² of floor" = "%@ · Raummodell: %.1f m² Boden";
 "Aim the crosshair at the floor." = "Fadenkreuz auf den Boden richten.";
 "Move past corners to match the plan." = "Zum Abgleichen des Plans an Ecken vorbeigehen.";
 "The room match failed. Scan again or place manually." = "Raumabgleich fehlgeschlagen. Neu scannen oder manuell platzieren.";

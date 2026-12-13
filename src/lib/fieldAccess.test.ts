@@ -26,7 +26,7 @@ describe('Field access', () => {
   it('labels the offer as proposed without a checkout or activation form', () => {
     const html = renderToStaticMarkup(createElement(FieldAccess))
     expect(html).toContain('All jobs are free right now')
-    expect(html).toContain('<summary>Proposed Field terms</summary>')
+    expect(html).toContain('<summary>Proposed terms</summary>')
     expect(html).toContain('US$99 once per named field operator')
     expect(html).toContain('30 days')
     expect(html).not.toMatch(/<(form|button|input|a)\b/)

@@ -63,7 +63,38 @@ for (point,expected) in zip(outline, world) {
 let manual = Placement(center: XZ(1,2), angle: 0.5 * .pi, floorY: 0)
 let centered = manual.matrix(planCenter: plan.center) * SIMD4(plan.center.x,0,plan.center.y,1)
 precondition(simd_distance(XZ(centered.x,centered.z), manual.center) < 0.00001)
-var record = FieldRecord(placement: pose, plan: plan, matches: match.count)
+// Use an off-center plan and nonzero world yaw to catch a mirrored projection
+// or a forgotten plan origin. Only two walls were seen, even with a full floor.
+let room = FieldRoom(placement: pose, planCenter: plan.center, floors: [Array(world.dropLast())],
+                     walls: Array(walls.prefix(2)))!
+precondition(room.floors.count == 1 && room.floors[0].count == 6 && room.walls.count == 2)
+for (p, q) in zip(room.floors[0], outline) { precondition(simd_distance(p,q) < 1e-5) }
+for (i,edge) in room.walls.enumerated() {
+    precondition(edge.count == 2 && simd_distance(edge[0],outline[i]) < 1e-5 && simd_distance(edge[1],outline[i+1]) < 1e-5)
+}
+do {
+    let invalid: [[XZ]] = [[], [.zero,.zero,.zero], [.zero,XZ(1,0),XZ(0,.nan)], [.zero,XZ(1,0),XZ(0,1100)],
+                           Array(repeating: .zero, count: 2049)]
+    precondition(FieldRoom(placement: manual, planCenter: plan.center, floors: invalid, walls: []) == nil)
+    let partial = FieldRoom(placement: manual, planCenter: plan.center, floors: invalid, walls: [walls[0]])!
+    precondition(partial.floors.isEmpty && partial.walls.count == 1)
+    let repeated = Array(repeating: Array(world.dropLast()), count: 70)
+    let capped = FieldRoom(placement: pose, planCenter: plan.center, floors: repeated,
+                           walls: Array(repeating: walls[0], count: 200))!
+    precondition(capped.floors.count == 64 && capped.walls.count == 192)
+    let dense = (0..<2048).map { i -> XZ in
+        let angle = Float(i) * .pi / 1024
+        return XZ(cos(angle),sin(angle))
+    }
+    let bounded = FieldRoom(placement: pose, planCenter: plan.center,
+                            floors: Array(repeating: dense, count: 5), walls: [walls[0]])!
+    precondition(bounded.floors.map(\.count) == [2048,2048,2048])
+}
+var record = FieldRecord(placement: pose, plan: plan, matches: match.count, room: room)
+let decoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as! [String:Any]
+let drawing = decoded["room"] as! [String:[[[Double]]]]
+precondition(drawing.count == 2 && drawing["floors"]?[0].count == 6 && drawing["walls"]?[1][1].count == 2)
+print("PASS • iOS room drawing inverse yaw, plan offset, partial walls, bounded polygon and point counts")
 guard let point = plan.nearestPoint(to: XZ(3.01,2), within: 0.3) else { fatalError("Point not found") }
 precondition(plan.nearestPoint(to: XZ(1,1), within: 0.3) == nil)
 precondition((try? record.record(point, miss: -1)) == nil)
@@ -121,6 +152,7 @@ do {
     shifted.columns.3.z += 0.02
     precondition(changed.displayedPose(shifted, locked: pose) == nil)
     var revised = before.replacingTape(from: plan, to: changed)!
+    precondition(revised.room?.floors == room.floors && revised.room?.walls == room.walls)
     precondition(revised.x == before.x && revised.z == before.z && revised.angle == before.angle)
     precondition(revised.count == before.count && revised.method == before.method && revised.floorY == before.floorY)
     precondition(!before.belongs(to: changed) && !revised.belongs(to: plan))
@@ -647,4 +679,137 @@ do {
     precondition(small.resolve(aimed) == nil && small.resolve(aimed, preview:true) != nil)
     precondition(plan.occupiedSize.x >= plan.size.x && plan.occupiedSize.y >= plan.size.y)
     print("PASS • multi-view wall clearance, lost keys, wall crossings, depth clusters, concave support and blocked moves")
+}
+
+// The LiDAR room model: a synthetic 4 m × 5 m room, built from mesh chunks
+// the way ARKit delivers them, with a table, a hole in the floor mesh and a
+// wall split across two chunks.
+do {
+    let level: Float = -1.4
+    let floorKind: UInt8 = 2, wallKind: UInt8 = 1, tableKind: UInt8 = 4
+    func chunk(_ quads: [[XYZ]], kind: UInt8, id: UUID = UUID()) -> MeshChunk {
+        var vertices = [XYZ](), faces = [SIMD3<UInt32>]()
+        for q in quads {
+            let n = UInt32(vertices.count)
+            vertices += q
+            faces += [SIMD3(n, n + 1, n + 2), SIMD3(n, n + 2, n + 3)]
+        }
+        return MeshChunk(id: id, vertices: vertices, faces: faces, kinds: Array(repeating: kind, count: faces.count))
+    }
+    func tiles(_ x0: Float, _ z0: Float, _ x1: Float, _ z1: Float, y: Float, skip: (XZ) -> Bool = { _ in false }) -> [[XYZ]] {
+        var out = [[XYZ]]()
+        var x = x0
+        while x < x1 - 1e-4 {
+            var z = z0
+            while z < z1 - 1e-4 {
+                let a = min(x + 0.25, x1), b = min(z + 0.25, z1)
+                if !skip(XZ((x + a) / 2, (z + b) / 2)) { out.append([XYZ(x, y, z), XYZ(a, y, z), XYZ(a, y, b), XYZ(x, y, b)]) }
+                z += 0.25
+            }
+            x += 0.25
+        }
+        return out
+    }
+    func panels(_ a: XZ, _ b: XZ) -> [[XYZ]] {
+        let n = max(1, Int((simd_distance(a, b) / 0.5).rounded(.up)))
+        return (0..<n).map { i in
+            let p = a + (b - a) * (Float(i) / Float(n)), q = a + (b - a) * (Float(i + 1) / Float(n))
+            return [XYZ(p.x, level, p.y), XYZ(q.x, level, q.y), XYZ(q.x, level + 2.4, q.y), XYZ(p.x, level + 2.4, p.y)]
+        }
+    }
+    func pose(_ x: Float, _ z: Float) -> Placement { Placement(center: XZ(x, z), angle: 0, floorY: level) }
+    let hole = { (p: XZ) in p.x > 3 && p.x < 3.5 && p.y > 1 && p.y < 1.5 }
+    var model = RoomModel(floor: RoomFloor(y: level, center: XZ(2, 2.5)))
+    let floorID = UUID(), tableID = UUID()
+    model.replace(chunk(tiles(0, 0, 4, 5, y: level + 0.004, skip: hole), kind: floorKind, id: floorID))
+    model.replace(chunk(tiles(1, 2, 2, 3, y: level + 0.75), kind: tableKind, id: tableID))
+    let corners = [XZ(0, 0), XZ(4, 0), XZ(4, 5), XZ(0, 5)]
+    model.replace(chunk(panels(XZ(0, 0), XZ(2, 0)), kind: wallKind))
+    model.replace(chunk(panels(XZ(2, 0), XZ(4, 0)), kind: wallKind))
+    for i in 1..<4 { model.replace(chunk(panels(corners[i], corners[(i + 1) % 4]), kind: wallKind)) }
+    model.refreshWalls()
+    precondition(model.chunkCount == 7 && abs(model.floorArea - 19.75) < 0.01)
+
+    let half = XZ(0.3, 0.3)
+    precondition(model.blocker(pose(1.5, 2.5), half: half) != nil)
+    precondition(model.blocker(pose(2.8, 3.5), half: half) == nil && model.covers(pose(2.8, 3.5), half: half))
+    precondition(model.blocker(pose(3.85, 2.5), half: half) != nil)
+    precondition(model.isFloor(XZ(1.5, 2.5)) && model.isFloor(XZ(2.8, 3.5)) && !model.isFloor(XZ(3.25, 1.25)))
+    precondition(!model.covers(pose(3.25, 1.25), half: XZ(0.1, 0.1)))
+    precondition(model.covers(pose(3.25, 1.25), half: XZ(0.1, 0.1)) { _ in true })
+    precondition(!model.covers(pose(2.8, 3.5), half: XZ(3, 3)))
+    print("PASS • room model floor cells, unknown hole, table and wall blockers")
+
+    // A slanted wall base below 0.09 m never reaches into the clearance.
+    let base = RoomModel.band([XYZ(0, level, 1), XYZ(0.1, level, 1), XYZ(0, level + 0.2, 1)],
+                              low: level + RoomModel.low, high: level + RoomModel.high)
+    precondition(base.count >= 3 && base.allSatisfy { $0.x <= 0.0551 })
+
+    precondition(model.walls.count == 4)
+    precondition(model.walls.contains { w in
+        abs(w.a.y) < 0.01 && abs(w.b.y) < 0.01 && abs(simd_distance(w.a, w.b) - 4) < 0.01 && w.views == 1
+    })
+    for (i, a) in corners.enumerated() {
+        let b = corners[(i + 1) % 4]
+        precondition(model.walls.contains { w in
+            (simd_distance(w.a, a) < 0.01 && simd_distance(w.b, b) < 0.01) ||
+                (simd_distance(w.a, b) < 0.01 && simd_distance(w.b, a) < 0.01)
+        })
+    }
+    let plane = Wall(a: XZ(0, 0.02), b: XZ(4, 0.02), range: 2, incidence: 0.8, scatter: 4, views: 4)
+    precondition(RoomModel.adding(model.walls, to: [plane]).count == 4)
+    print("PASS • room model walls merged across chunks and deduplicated against plane walls")
+
+    let outlines = model.floorOutlines(around: XZ(2.8, 3.5))
+    precondition(outlines.count == 1 && outlines[0].count == 4)
+    for c in corners { precondition(outlines[0].contains { simd_distance($0, c) < 1e-4 }) }
+    let saved = FieldRoom(placement: Placement(center: XZ(2, 2.5), angle: 0, floorY: level), planCenter: XZ(2, 2.5),
+                          floors: outlines, walls: model.walls)!
+    precondition(saved.floors.count == 1 && saved.walls.count == 4)
+    print("PASS • room model floor outline keeps the outer edge and fits the saved room")
+
+    // The floor plane or the mesh supports a snap. The mesh table still blocks it.
+    let axes = FloorGridBasis(origin: .zero, heading: 0)
+    let meshOnly = GridSnap(grid: axes, size: XZ(0.5, 0.5), floor: [], walls: model.walls, raised: [],
+                            observer: XZ(2.8, 3.5), mesh: model)
+    guard let clear = meshOnly.resolve(pose(1.5, 2.5)) else { fatalError("No snap beside the table") }
+    precondition(meshOnly.blocker(clear.pose) == nil && meshOnly.supported(clear.pose))
+    precondition(simd_distance(clear.pose.center, XZ(1.5, 2.5)) <= 1.05)
+    let planeless = GridSnap(grid: axes, size: XZ(0.5, 0.5), floor: [], walls: [], raised: [], observer: XZ(2.8, 3.5))
+    precondition(planeless.resolve(pose(2.8, 3.5)) == nil)
+    // Unknown floor never supports a snap: no footprint may reach into the hole.
+    precondition(meshOnly.resolve(pose(3.25, 1.25)).map {
+        abs($0.pose.center.x - 3.25) >= 0.5 || abs($0.pose.center.y - 1.25) >= 0.5
+    } ?? true)
+    print("PASS • grid snaps use mesh support, mesh blockers and plane fallback")
+
+    // An update replaces only its own chunk. A removal clears it.
+    model.replace(chunk(tiles(2.5, 3.5, 3.5, 4.5, y: level + 0.75), kind: tableKind, id: tableID))
+    precondition(model.blocker(pose(1.5, 2.5), half: half) == nil && model.blocker(pose(3, 4), half: half) != nil)
+    model.remove(tableID)
+    precondition(model.blocker(pose(3, 4), half: half) == nil && model.chunkCount == 6)
+    model.replace(chunk(tiles(0, 0, 4, 5, y: level + 0.004), kind: floorKind, id: floorID))
+    precondition(model.isFloor(XZ(3.25, 1.25)) && abs(model.floorArea - 20) < 0.01)
+    model.remove(floorID)
+    precondition(model.floorArea == 0 && !model.isFloor(XZ(2, 2)))
+    // A face in a different class, or at a raised height, is never floor.
+    model.replace(chunk(tiles(0, 0, 1, 1, y: level + 0.004), kind: tableKind))
+    model.replace(chunk(tiles(1, 1, 2, 2, y: level + 0.05), kind: floorKind))
+    precondition(model.floorArea == 0)
+    print("PASS • room model chunk updates and removals")
+
+    // Caps: a 40 m floor keeps 20 m × 20 m, and at most 512 chunks.
+    var big = RoomModel(floor: RoomFloor(y: 0, center: .zero))
+    big.replace(chunk(tiles(-20, -20, 20, 20, y: 0), kind: floorKind))
+    let side = Float(2 * RoomModel.reach + 1) * RoomModel.cell
+    precondition(big.floorArea <= side * side + 0.001 && big.floorArea > 390)
+    precondition(!big.covers(Placement(center: XZ(10.2, 0), angle: 0, floorY: 0), half: XZ(0.2, 0.2)))
+    for _ in 0..<600 { big.replace(chunk(tiles(0, 0, 0.25, 0.25, y: 0), kind: floorKind)) }
+    precondition(big.chunkCount == RoomModel.chunkLimit)
+    let invalid = MeshChunk(id: UUID(), vertices: [XYZ(0, 0, 0), XYZ(1, 0, 0), XYZ(0, 0, .nan)],
+                            faces: [SIMD3(0, 1, 2), SIMD3(0, 1, 9)], kinds: [])
+    var guarded = RoomModel(floor: RoomFloor(y: 0, center: .zero))
+    guarded.replace(invalid)
+    precondition(guarded.chunkCount == 0 && guarded.floorArea == 0)
+    print("PASS • room model caps, invalid vertices and out-of-range faces")
 }

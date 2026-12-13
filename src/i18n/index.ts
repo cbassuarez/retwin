@@ -13,8 +13,9 @@ import accountDesigns from './accountDesigns'
 import sourceChecks from './sourceChecks'
 import camera from './camera'
 import { pointImport } from './pointImport'
+import models from './models'
 
-export const catalogs: Catalog[] = [operator, site, faq, handoff, planning, field, workspace, session, install, account, accountDesigns, sourceChecks, camera, pointImport]
+export const catalogs: Catalog[] = [operator, site, faq, handoff, planning, field, workspace, session, install, account, accountDesigns, sourceChecks, camera, pointImport, models]
 const messages: Catalog = Object.assign(Object.create(null), ...catalogs)
 const key = 'retwin.language'
 const subscribers = new Set<() => void>()

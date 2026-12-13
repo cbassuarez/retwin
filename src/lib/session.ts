@@ -1,3 +1,4 @@
+import type { RoomDrawing } from './roomDrawing'
 import type { NativePlacement } from './nativePlacement'
 import { regionalUnits } from './units'
 import type { FloorMap } from './floorMap'
@@ -118,6 +119,7 @@ export interface SessionThing {
         tapeWidth: number
         floorMap?: FloorMap
         nativePlacement?: NativePlacement
+        roomDrawing?: RoomDrawing
         diameters: { deg0?: number; deg45?: number; deg90?: number }
         floorToCenter: number
         roomSide: 'cave' | 'gallery' | 'n/a'
@@ -224,6 +226,7 @@ export function fieldCopy(s: SessionThing) {
   const f = copy.features
   delete f.site.properties.floorMap
   delete f.site.properties.nativePlacement
+  delete f.site.properties.roomDrawing
   f.camera = fresh.features.camera
   f.checks = fresh.features.checks
   f.tagMap = { properties: { tags: structuredClone(f.key.properties.scene.tags) } }

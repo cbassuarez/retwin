@@ -1,3 +1,4 @@
+import { validRoom, type RoomOutline } from '../../src/lib/roomDrawing'
 import { witnessIndices } from '../../src/lib/roomControl'
 import { deriveBaseline } from '../../src/lib/roomGuide'
 import { planRevision, reportChecksum } from '../../src/lib/lineage'
@@ -113,7 +114,7 @@ export function nativeReport(planText:string, observationText:string, expectedBi
   try {
     const { session: s, binding, reportRevision, handoff: { planId, revision } } = readPlan(planText,rollId)
     if (binding !== expectedBinding) return ''
-    const p:NativePlacement = JSON.parse(observationText)
+    const p:NativePlacement & {room?:RoomOutline} = JSON.parse(observationText)
     const f = s.features
     if (!validPlacement(p,f.layout.properties.lines)) return ''
     const {platform,x,z,angle,floorY,count,method} = p
@@ -134,6 +135,11 @@ export function nativeReport(planText:string, observationText:string, expectedBi
         return {...mark,rollId:'',tapeStockId:stockById(line.lane?.stockId ?? source.site.properties.tapeStockId,
           source.site.properties.customStock).id,tapeWidth:lane.width}
       })}
+    if (p.room !== undefined) {
+      if (!validRoom(p.room)) return ''
+      const {floors,walls} = p.room
+      f.site.properties.roomDrawing = {floors,walls,revision:reportRevision}
+    }
     f.checks.properties = {entries:[],trust:1}
     const jobId = s.thingId
     s.thingId = s.policyId = 'retwin:'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)

@@ -1,3 +1,4 @@
+import { validRoom } from './roomDrawing'
 import { mapIssue } from './floorMap'
 import { sourceWarning, validSourceDimensions } from './sourceDimensions'
 import { validScaleNote, validSourceScale } from './sourceScale'
@@ -266,9 +267,12 @@ export function planSafetyIssue(session: unknown): string | undefined {
     const camera = f.camera.properties
     if (map.surveyedAt !== undefined || [...scene.tags, ...map.tags].some(tag => tag.status !== 'approx') ||
         camera.calibrated || camera.intrinsics !== undefined || camera.principal !== undefined ||
-        checks.trust !== 1 || checks.entries.length || site.floorMap !== undefined)
+        checks.trust !== 1 || checks.entries.length || site.floorMap !== undefined || site.roomDrawing !== undefined)
       return 'A phone plan contains field observations. Export a fresh plan from the original project.'
   }
+  const room = site.roomDrawing
+  if (room !== undefined && (!validRoom(room) || typeof room.revision !== 'string' ||
+    !/^[a-f0-9]{16}$/.test(room.revision))) return 'Invalid AR field record.'
   if (site.nativePlacement !== undefined && (a.handoff?.kind !== 'report' || site.floorMap ||
       checks.entries.length || !validPlacement(site.nativePlacement, lines))) return 'Invalid AR field record.'
   if (site.floorMap !== undefined) return mapIssue(site.floorMap, key.tolerance.green)

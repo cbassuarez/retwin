@@ -3,7 +3,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { footprintBounds } from '../lib/drawing'
 import { checkResult } from '../lib/checks'
-import { leaders, runSchedule, type Run } from '../lib/fieldSheet'
+import { printedRoom } from '../lib/roomDrawing'
+import { drawingBounds, leaders, runSchedule, type Run } from '../lib/fieldSheet'
 import { planId, planRevision, fieldId } from '../lib/lineage'
 import { lineLength, physicalLimit } from '../lib/layout'
 import type { Vec3 } from '../lib/linalg'
@@ -48,15 +49,23 @@ function TitleBlock({ session, title, page, count, children }: {
   </article>
 }
 
+function planOrigin({features}: SessionThing) {
+  const site = features.site.properties
+  return !!(site.floorMap || site.nativePlacement || site.roomDrawing || features.key.properties.scene.floorOnly)
+}
+
 function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session: SessionThing }) {
   const { units } = session.attributes
   const scene = session.features.key.properties.scene
   const sh = scene.shapes.find(s => s.key) ?? scene.shapes[0]
   const floor = all.filter(r => r.line.plane === 'floor')
   if (!floor.length) return <p className="fs-empty">{msg("No floor guides in this layout.")}</p>
-  const { left, right, near: back, far: front } = footprintBounds(floor.map(r => r.line))!
+  const guides = footprintBounds(floor.map(r => r.line))!
+  const room = printedRoom(session)
+  const { left, right, near: back, far: front } = drawingBounds(guides, room)
+  const points = (path: number[][]) => path.map(([u,v]) => x(u)+','+z(v)).join(' ')
   const w = 680, h = 364
-  const independent=!!(session.features.site.properties.floorMap || session.features.site.properties.nativePlacement)
+  const independent = planOrigin(session)
   const low = independent?left:Math.min(left, sh.center[0] - sh.size/2)
   const high = independent?right:Math.max(right, sh.center[0] + sh.size/2)
   const scale = Math.min((w - 136) / Math.max(.1,high-low), (h - 84) / Math.max(.1,front-back))
@@ -75,6 +84,7 @@ function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session
   ) : []
   return <figure>
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={msg("Top view of the floor with line numbers at half length")}>
+      {room?.floors.map((path,i) => <polygon key={'floor'+i} className="fs-floor" points={points(path)} fill="#e2e7eb" />)}
       <g stroke="#d9e1e7" strokeWidth=".7">
         {ticks(x(0),w).map(a => <path key={'x'+a} d={`M${a} 0v${h}`}/>)}
         {ticks(z(0),h).map(a => <path key={'z'+a} d={`M0 ${a}h${w}`}/>)}
@@ -85,10 +95,14 @@ function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session
       <path d={`M36 ${z(0)}H644`} stroke="#303b48" strokeWidth="2"/>
       <path d={`M${x(sh.center[0]-sh.size/2)} ${z(0)-4}h${sh.size*scale}`} stroke="#1555ad" strokeWidth="6"/>
       </>}
+      {room?.walls.map((path,i) => <polyline key={'wall'+i} className="fs-observed-wall"
+        points={points(path)} fill="none" stroke="#303b48" strokeWidth="5"/>)}
       <g className="num" fontSize="12" textAnchor="middle" fill="#303b48">
-        <text x={x(0)} y={z(0)-17} stroke="white" strokeWidth="5" paintOrder="stroke">{(session.features.site.properties.floorMap || session.features.site.properties.nativePlacement) ? msg("Plan origin") : msg("Wall")} · 0,0</text>
+        <text x={x(0)} y={z(0)-17} stroke="white" strokeWidth="5" paintOrder="stroke">{independent ? msg("Plan origin") : msg("Wall")} · 0,0</text>
         <circle cx={x(0)} cy={z(0)} r={4} fill="white" stroke="#303b48" strokeWidth="2"/>
       </g>
+      {room && floor.map(r => <polyline key={'halo'+r.number} fill="none" stroke="white" strokeWidth="4"
+        points={r.line.pts.map(p => x(p[0])+','+z(p[2])).join(' ')} />)}
       {floor.map(r => <polyline key={r.number} pathLength="1" fill="none" stroke={rows.includes(r) ? '#1555ad' : '#aeb7c1'}
         points={r.line.pts.map(p => x(p[0]).toFixed(2)+','+z(p[2]).toFixed(2)).join(' ')}
         strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>)}
@@ -101,8 +115,13 @@ function FloorDrawing({ all, rows, session }: { all: Run[]; rows: Run[]; session
         <text className="num" x={p.tx} y={p.ty+4} fontSize="11" textAnchor="middle" fill={p.number.length === 1 ? '#a23b00' : '#163a60'}>{p.number}</text>
       </g>)}
     </svg>
+    {room && <p className="fs-room-key">
+      <strong>{msg('Approximate coverage')}</strong>
+      {!!room.floors.length && <span className="fs-floor-key">{msg('Observed floor')}</span>}
+      {!!room.walls.length && <span className="fs-wall-key">{msg('Observed walls')}</span>}
+    </p>}
     {span && <SourceSpanCaption span={span} units={units} />}
-    <figcaption><span>{msg("Floor · {width} across × {depth} deep including origin", {width: displayMeasure(dim(right-left,units)), depth: displayMeasure(dim(front-back,units))})}</span>
+    <figcaption><span>{msg(room ? "Guides · {width} across × {depth} deep including origin" : "Floor · {width} across × {depth} deep including origin", {width: displayMeasure(dim(guides.width,units)), depth: displayMeasure(dim(guides.depth,units))})}</span>
       <span>{grid && <>{msg(units === 'in' ? '1 ft grid' : '500 mm grid')} · </>}{msg('Numbers mark halfway')}</span>
     </figcaption>
   </figure>
@@ -124,6 +143,7 @@ function WallSetup({ session }: { session: SessionThing }) {
     const ar=site.nativePlacement
     return <section className="fs-wall"><div>
       <h3>{ar.platform==='ios'?'iOS':'Android'} · {msg('AR placement')}</h3><p>{ar.method==='match'?msg('{count} shared corners',{count:ar.count}):msg("Operator placement")}. {msg("World coordinates apply only to this capture.")}</p>
+      <p>{printedRoom(session) ? msg("Gaps are unknown. Floor edges do not indicate walls.") : msg("No current room observations.")}</p>
     </div><div><h3>{msg("Local origin")} · {units}</h3><p>X {formatNumber(unitValue(ar.x,units))} · Y {formatNumber(unitValue(ar.floorY,units))} · Z {formatNumber(unitValue(ar.z,units))}</p>
       <p>{msg("Angle")} {formatNumber(+(ar.angle*180/Math.PI).toFixed(2))}° · {msg("Ungraded")}</p></div></section>
   }
@@ -140,6 +160,15 @@ function WallSetup({ session }: { session: SessionThing }) {
       </div>)}
     </dl></div></section>
   }
+  if (planOrigin(session)) return <section className="fs-wall">
+    <div><h3>{msg("Plan origin")}</h3>
+      <p>{msg("Measure from the plan origin in the direction shown on the drawing. X is right and Z is down the page.")}</p>
+    </div>
+    <div><h3>{msg("AR placement")} · {msg("Ungraded")}</h3>
+      <p>{printedRoom(session) ? msg("Gaps are unknown. Floor edges do not indicate walls.") : msg("No current room observations.")}</p>
+      <p>{msg("AR observations are ungraded. Confirm the placement with independent physical marks.")}</p>
+    </div>
+  </section>
   const refLength = sh.style === 'exact' ? 0 : sh.kind === 'circle' ? 2*Math.PI*circleCenterlineRadius(sh) : lineLength(centerlinePolyline(sh))
   return <section className="fs-wall">
     <Elevation scene={scene}/>
@@ -212,7 +241,7 @@ function Schedule({ rows, session }: { rows: Run[]; session: SessionThing }) {
     return value(p[0])+pairSeparator()+value(wall ? p[1]+height : p[2])
   }
   return <>
-    <p className="fs-info">{(session.features.site.properties.floorMap || session.features.site.properties.nativePlacement) ? msg("Measure from the plan origin in the direction shown on the drawing. X is right and Z is down the page.") : msg("Face the wall. From the floor below the center, measure right (+) or left (−), then out for floor lines or up for wall lines.")} {msg("Offsets and lengths use")} <b>{units === 'in' ? msg("inches") : msg("millimeters")}</b>. {msg('Tape side follows the path from start to end.')}</p>
+    <p className="fs-info">{planOrigin(session) ? msg("Measure from the plan origin in the direction shown on the drawing. X is right and Z is down the page.") : msg("Face the wall. From the floor below the center, measure right (+) or left (−), then out for floor lines or up for wall lines.")} {msg("Offsets and lengths use")} <b>{units === 'in' ? msg("inches") : msg("millimeters")}</b>. {msg('Tape side follows the path from start to end.')}</p>
     <div className="fs-overflow" tabIndex={0} role="region" aria-label={msg("Layout guide schedule")}>
       <table>
         <thead><tr><th>{msg("No.")}</th><th>{msg("Plane")}</th><th>{msg("Start")}</th><th>{msg("Halfway")}</th><th>{msg("End")}</th><th>{msg("Length")}</th><th>{msg("Side")}</th><th>{msg('Width')} · {units}</th></tr></thead>
@@ -278,7 +307,7 @@ function RecordedChecks({ session, start }: { session: SessionThing; start: numb
         </tbody>
       </table>
     </div>
-    <p className="fs-note">{session.features.site.properties.floorMap ? msg("Check coordinates use the source frame. X is right, Z is down the drawing and floor Y is constant.") : msg("The origin is the center on the wall. X is right, Y is up and Z is out into the room.")} {msg('Inside compares the miss to the displayed prediction before rounding. STOP means the measured miss exceeded a physical limit.')}</p>
+    <p className="fs-note">{planOrigin(session) ? msg("Check coordinates use the source frame. X is right, Z is down the drawing and floor Y is constant.") : msg("The origin is the center on the wall. X is right, Y is up and Z is out into the room.")} {msg('Inside compares the miss to the displayed prediction before rounding. STOP means the measured miss exceeded a physical limit.')}</p>
   </>
 }
 

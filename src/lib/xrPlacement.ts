@@ -3,6 +3,7 @@ import { measure, regionalUnits, type Units } from './units'
 /// <reference types="webxr" />
 import { ArrowHelper, GreaterDepth, Group, Matrix4, Mesh, Vector3, type Scene,type WebGLRenderer } from 'three'
 import { snapToRoom, fitsRoom, type Point, type Pose } from './gridSnap'
+import { projectRoom } from './roomDrawing'
 import { XRRoom } from './xrRoom'
 import { XRGrid } from './xrGrid'
 import { roomMesh,disposeRoom } from './roomMesh'
@@ -12,6 +13,8 @@ import { cameraFootprint, registerCameraTape, withCameraStock } from './cameraSt
 import { cameraTwin } from './cameraTwin'
 import { CameraInteraction, type CameraTools, type ViewFrame } from './cameraInteraction'
 import type { ScanMeta } from './session'
+import { blueprint, SplatContrast } from './splatContrast'
+import { XRSplat } from './xrSplat'
 import { XRTape, type Check } from './xrTape'
 
 type Node = {x:number;y:number}
@@ -71,6 +74,8 @@ export class Walk {
   private get reduce(){return !!this.motion?.matches}
   private indicator=new ArrowHelper(new Vector3(1,0,0),new Vector3(),.15,0xffab25)
   private twin:ReturnType<typeof cameraTwin>
+  private splat?:XRSplat
+  private studioContrast = new SplatContrast()
   private tape?:XRTape
   private input?:CameraInteraction
   private inTray=false
@@ -175,6 +180,7 @@ export class Walk {
       cancel:()=>this.rollback(),release:()=>{this.dropped=true},
       reject:()=>{this.rejected=true;this.accept.disabled=true},
     })
+    if(session && this.twin.source!=='empty')this.splat=new XRSplat(session,renderer)
     mesh.add(this.path,this.twin.group)
     scene.add(this.grid,this.indicator);this.indicator.visible=false
     const options={signal:this.events.signal}
@@ -249,6 +255,9 @@ export class Walk {
     }
   }
   reset(keepRoom=false){
+    this.splat?.reset()
+    this.studioContrast=new SplatContrast()
+    this.twin.tint(blueprint)
     this.input?.reset()
     this.brief=false
     this.readingKey=''
@@ -318,6 +327,7 @@ export class Walk {
       this.startedAt=time
     }
     this.propose(time,floor?.transform.position,floor?.transform.matrix[5],stable)
+    if(this.mesh.visible)this.splat?.observe(time,pose,this.twin)
   }
 
   // A studio frame has no tracking or camera evidence. It exercises the same
@@ -338,6 +348,11 @@ export class Walk {
       this.startedAt=time
     }
     this.propose(time,undefined,undefined,null)
+  }
+  studioInk(view:ViewFrame,score:(uv:number[])=>number|undefined){
+    if(!this.simulated||!this.mesh.visible)return
+    const uv=this.twin.backdrop(view.projection.clone().multiply(view.world.clone().invert()))
+    if(uv.length)this.twin.tint(this.studioContrast.choose(score(uv),false))
   }
   private propose(time:number,p:Hit|undefined,up:number|undefined,stable:Hit|null){
     this.accept.disabled=true
@@ -452,7 +467,9 @@ export class Walk {
   supported(frame:XRFrame,space:XRReferenceSpace,pose:XRViewerPose,floor:XRPose|null,time:number){
     this.room.observe(frame,space,pose.transform.position,floor,time,this.floorY)
     const {x,z}=this.mesh.position
-    return this.room.valid&&fitsRoom({x,z,yaw:this.mesh.rotation.y},this.paths,this.room.walls,this.room.floors)
+    const supported=this.room.valid&&fitsRoom({x,z,yaw:this.mesh.rotation.y},this.paths,this.room.walls,this.room.floors)
+    if(supported)this.splat?.observe(time,pose,this.twin)
+    return supported
   }
   private select(i:number){
     this.tape?.clear()
@@ -520,6 +537,12 @@ export class Walk {
     this.styleTape()
     this.root.focus?.({preventScroll:true})
   }
+  drawing(){
+    if(this.simulated||this.ui.visualBounds||!this.room.valid||!this.mesh.visible||
+       (this.active!=='tape'&&this.active!=='check'))return
+    return projectRoom(this.room.floors,this.room.observedWalls,this.plan.center,
+      this.mesh.position,this.mesh.rotation.y)
+  }
   locked(){
     this.grid.visible=false
     this.pointers.clear()
@@ -583,6 +606,7 @@ export class Walk {
     this.ui.turn.onclick=this.ui.back.onclick=this.ui.next.onclick=this.ui.isolate.onclick=null
     this.grid.removeFromParent();this.grid.dispose();disposeRoom(this.grid)
     this.input?.dispose();this.twin.dispose()
+    this.splat?.dispose()
     this.tape?.dispose();this.indicator.dispose()
   }
 }

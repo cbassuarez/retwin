@@ -5,6 +5,7 @@ import { coverageHintText, fieldIssueText } from '../i18n/field'
 import { useSyncExternalStore } from 'react'
 import { t as tr, languagePreference, subscribeLanguage, displayMeasure } from '../i18n'
 import { route } from './publicPages'
+import { usePageEscape, useToolPages } from './useToolPages'
 import { followPages } from './navigation'
 import { ReceivePlan, useIncomingPlan } from './ReceivePlan'
 import { PageTurn } from './PageTurn'
@@ -29,7 +30,7 @@ import { ReportReview } from './ReportReview'
 import { needsExport, newSession, requestPersistence, storageErrorMessage, store, SessionWriter, twinOverlay, type SessionThing, type TwinOverlaySetting } from '../lib/session'
 import type { AppCtx, LiveScan } from './ctx'
 import FieldStage, { type FieldStatus, type Source } from './FieldStage'
-import { FlowStepper, StepDialog, type StepId } from './StepDialog'
+import { FlowStepper, StepPage, STEPS, type StepId } from './StepPage'
 import { GuideModal } from './GuideModal'
 import { DepthDialog, useDepthLink, type DepthKind } from './DepthDialog'
 import { DEPTH_NOISE } from '../lib/depth/sampler'
@@ -39,6 +40,8 @@ import { KeyPanel } from './panels/KeyPanel'
 import { LinesPanel } from './panels/LinesPanel'
 import { SessionPanel } from './panels/SessionPanel'
 import { PlanDesk } from './PlanDesk'
+import { layoutEvent, requestTape } from './tapeIntent'
+import { roomGuide } from '../lib/roomGuide'
 import { TagSheet } from './TagSheet'
 import type { OverlayMesh } from './TwinOverlay'
 import { Button, fmtLen, Section, Segmented, StatusCard, type LampState, type LockState } from './ui'
@@ -60,8 +63,12 @@ export default function App() {
   const language = useSyncExternalStore(subscribeLanguage, languagePreference, languagePreference)
   const [page, setPage] = useState(route)
   const [returning] = useState(accountReturn)
-  const [account, setAccount] = useState(returning?.status)
-  const openAccount = accountsEnabled ? () => setAccount('open') : undefined
+  const pages = useToolPages()
+  const { current: tool, reset: resetPages } = pages
+  const [returnStatus, setReturnStatus] = useState(returning?.status)
+  const account = tool === 'account' ? 'open' : returnStatus
+  const openAccount = accountsEnabled ? () => pages.navigate('account') : undefined
+  const closeAccount = () => returnStatus ? setReturnStatus(undefined) : pages.back()
   useEffect(() => {
     if (!returning) return
     const url = new URL(location.href)
@@ -85,15 +92,18 @@ export default function App() {
   const [session, setSession] = useState<SessionThing | null>(null)
   const report = session?.attributes.handoff?.kind === 'report'
   useEffect(() => {
-    if (page === 'work' && !report) document.title = tr('retwin · Workspace')
-  }, [page, language, report])
+    if (page === 'work' && !report) document.title = tool === 'settings' ? tr('Settings') + ' · retwin' : tr('retwin · Workspace')
+  }, [page, language, report, tool])
   const [sessions, setSessions] = useState<SessionThing[]>([])
   const [persistent, setPersistent] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [resurvey, setResurvey] = useState<{ id: number; n: number } | null>(null)
-  // The open flow step, or null when the stage has the whole window.
-  const [settings, setSettings] = useState(false)
-  const [flow, setFlow] = useState<StepId | null>(null)
+  // Setup can open a new layout directly on a step before #work is committed.
+  const [initialFlow, setInitialFlow] = useState<StepId | null>(null)
+  const toolStep = STEPS.find(s => s.id === tool)?.id
+  const flow = toolStep ?? initialFlow
+  const closeStep = () => toolStep ? pages.back() : setInitialFlow(null)
+  const finishSteps = () => toolStep ? pages.done() : setInitialFlow(null)
   const checking = useRef(false)
   checking.current = flow === 'check'
   const [captured, setCaptured] = useState<PendingCheck | null>(null)
@@ -105,11 +115,11 @@ export default function App() {
   const [activePlan, setActivePlan] = useState<string>()
   const [scans, setScansState] = useState<LiveScan[]>([])
   const [sheet, setSheet] = useState(false)
-  // The step to go back to when the tag sheet closes (the sheet is a full page, so the step dialog closes under it).
-  const sheetReturn = useRef<StepId | null>(null)
   const [guide, setGuide] = useState(false)
   // Free mode: an optional depth camera or LiDAR (through a Foxglove bridge).
   const [depthOpen, setDepthOpen] = useState(false)
+  usePageEscape(sheet || guide || depthOpen ? undefined : account ? closeAccount :
+    tool === 'placement' ? undefined : flow ? closeStep : tool ? pages.back : undefined)
   const [cameraAttempt, setCameraAttempt] = useState(0)
   const [camFailed, setCamFailed] = useState(false)
   const [depthKind, setDepthKindState] = useState<DepthKind>(() => {
@@ -141,6 +151,7 @@ export default function App() {
 
   const changeView = (mode: 'field' | 'plan') => {
     if (stageMode === mode) return
+    resetPages()
     setStageMode(mode)
     setStatus(null)
     setCamFailed(false)
@@ -148,8 +159,8 @@ export default function App() {
   }
 
   useEffect(() => followPages(next => {
-    setSettings(false)
-    setAccount(undefined)
+    resetPages()
+    setReturnStatus(undefined)
     setPage(next)
     setStageMode('plan')
     setDetails(false)
@@ -159,8 +170,8 @@ export default function App() {
     setDepthOpen(false)
     setSheet(false)
     if (next === 'home') void refreshList().catch(e=>setSaveError(storageErrorMessage(e)))
-    if (next !== 'work') setFlow(null)
-  }), [refreshList])
+    if (next !== 'work') setInitialFlow(null)
+  }), [refreshList, resetPages])
 
   const generation = useRef(0)
   const pendingSave = useRef(false)
@@ -169,7 +180,7 @@ export default function App() {
   const savedPlacement = useRef<string>()
   const committing = useRef(false)
   // A zero-delay autosave can still lose a placement when the tab is reloaded
-  // as the dialog closes. Keep the form until its transaction has completed.
+  // as the page closes. Keep the form until its transaction has completed.
   const commit = useCallback<AppCtx['commit']>(async (change, files) => {
     const source = sessionRef.current
     if (!source || !writer.current || source.attributes.handoff?.kind === 'report' || committing.current) {
@@ -206,12 +217,13 @@ export default function App() {
     const previous = sessionRef.current
     if (pendingSave.current && previous && writer.current && previous.thingId !== s.thingId) {
       try { await writer.current.save(structuredClone(previous)) }
-      catch (e) { setSaveError(storageErrorMessage(e)); location.hash = 'work'; setFlow('save'); return false }
+      catch (e) { setSaveError(storageErrorMessage(e)); location.hash = 'work'; setInitialFlow('save'); return false }
       if (ticket !== generation.current) return false
     }
     setCaptured(null)
-    setSettings(false)
-    setFlow(initialStep)
+    resetPages()
+    if (previous) setReturnStatus(undefined)
+    setInitialFlow(initialStep)
     setStageMode('plan')
     setDetails(false)
     setCamFailed(false)
@@ -252,7 +264,23 @@ export default function App() {
         console.warn(tr("scan reload failed"), meta.name, e)
       }
     }
-  }, [])
+  }, [resetPages])
+
+  // The model step and the camera's model sheet open a saved layout at its tape picker.
+  const openModel = useCallback((s: SessionThing) => {
+    // Only a layout with floor lines has a tape step. Any other opens at its next step.
+    if (roomGuide(s)) requestTape(s.thingId)
+    if (sessionRef.current?.thingId === s.thingId) location.hash = 'work'
+    else void openSession(s)
+  }, [openSession])
+  useEffect(() => {
+    const open = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      void store.listSessions().then(list => { const s = list.find(x => x.thingId === id); if (s) openModel(s) })
+    }
+    window.addEventListener(layoutEvent, open)
+    return () => window.removeEventListener(layoutEvent, open)
+  }, [openModel])
 
   const createSession = useCallback(async (profileId: string) => {
     const s = freshSession(profileId)
@@ -418,11 +446,11 @@ export default function App() {
   }, [patch])
 
   const checks = useMemo(() => session && checkResult(session), [session])
-  const accountDialog = ready && account && <Suspense fallback={null}>
+  if (ready && account) return <PageTurn scene="account"><Suspense fallback={<p role="status">{tr('Loading…')}</p>}>
     <Account status={account} current={page === 'work' && session ? session : undefined}
       canLeave={() => !pendingSave.current && !committing.current && !(session && saveError)}
-      onOpen={importSession} onClose={() => setAccount(undefined)} />
-  </Suspense>
+      onOpen={importSession} onClose={closeAccount} />
+  </Suspense></PageTurn>
   if (page !== 'work') {
     return <PageTurn scene={page}><Welcome onAccount={openAccount} page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
       storageError={saveError}
@@ -432,8 +460,8 @@ export default function App() {
       }}
       onImport={importSession}
       onLayout={openSession}
+      onModel={openModel}
       onNew={(id) => void createSession(id)} />
-      {accountDialog}
       {incoming.hash && <ReceivePlan key={incoming.hash} hash={incoming.hash} ready={ready} onImport={importSession} onClose={incoming.close} />}
     </PageTurn>
   }
@@ -465,7 +493,7 @@ export default function App() {
     })
     setResurvey((r) => ({ id, n: (r?.n ?? 0) + 1 }))
   }
-  const ctx: AppCtx = { session, profile, scene, status, source, units, patch, commit, scans, setScans, openTagSheet: () => { sheetReturn.current = flow; setFlow(null); setSheet(true) }, resurveyTag }
+  const ctx: AppCtx = { session, profile, scene, status, source, units, patch, commit, scans, setScans, openTagSheet: () => setSheet(true), resurveyTag }
 
   const lineStats = status?.lines ?? {}
   const visible = Object.values(lineStats).filter((x) => x.visible && Number.isFinite(x.max))
@@ -509,8 +537,10 @@ export default function App() {
         return { text: scans.length ? (profile.id === 'wall' ? tr("Select the bottom edge of a wall.") : tr("Select the matching rim in the scan.")) : tr("Load a scan to make the floor outline."), step: 'twin', label: scans.length ? tr("Align twin") : tr("Load scan") }
       }
       if (scene.floorOnly) return {text:tr("Check your placement and keep four measured floor tags in view."),label:tr("Start camera"),run:()=>changeView('field')}
-      if (phone && !practice && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:tr("Choose tape")}
-      if (phone || practice) return { text: tr("Check the center height and place the printed tags."), label: tr("Start camera"), run: () => changeView('field') }
+      // Camera placement is the default for every layout, the tutorial included. Printed
+      // tags remain for wall-only lines. The floor plan opens only from Advanced.
+      if (phone && lines.some(l=>l.plane==='floor' && l.pts.length>1)) return {text:tr("Point your phone at a clear space to see the fit."),place:true,label:tr("Choose tape")}
+      if (phone) return { text: tr("Check the center height and place the printed tags."), label: tr("Start camera"), run: () => changeView('field') }
       return { text: tr("Open the layout on your phone to place the tape in the room."), send:true, label: tr("Send to phone") }
     }
     if (source === 'photo') return { text: photo ? tr("Photo preview. Use the camera for tape checks.") : tr("Choose a photo of the key."), label: tr("Choose photo"), run: () => photoRef.current?.click() }
@@ -547,13 +577,13 @@ export default function App() {
     return { text: tr("Use green guides. Verify each corner against the plan.") }
   }
   const next = nextStep()
-  const spatial=stageMode==='plan' && !practice && !scene.floorOnly && lines.some(l=>l.plane==='floor' && l.pts.length>1)
+  const spatial=stageMode==='plan' && !scene.floorOnly && lines.some(l=>l.plane==='floor' && l.pts.length>1)
 
   const panel = (
     <>
       {flow === 'key' && (scene.floorOnly ? <Section title={tr("Floor placement")}>
         <p>{tr('Using {n} measured tags. Return to Plan and choose Edit placement to check the map or use the wall instead.', { n: tags.length })}</p>
-        <Button onClick={()=>{setFlow(null);changeView('plan')}}>{tr("Return to plan")}</Button>
+        <Button onClick={()=>{finishSteps(); changeView('plan')}}>{tr("Return to plan")}</Button>
       </Section> : <KeyPanel ctx={ctx} />)}
       {flow === 'twin' && (
         <>
@@ -575,7 +605,7 @@ export default function App() {
         </>
       )}
       {flow === 'lines' && <LinesPanel ctx={ctx} />}
-      {flow === 'check' && <CheckPanel ctx={ctx} captured={captured} onRetake={() => setFlow(null)} />}
+      {flow === 'check' && <CheckPanel ctx={ctx} captured={captured} onRetake={closeStep} />}
       {flow === 'save' && fieldConfig && !saveError && <div className="sec"><FieldLicense config={fieldConfig} /></div>}
       {flow === 'save' && (
         <SessionPanel
@@ -597,31 +627,43 @@ export default function App() {
     </>
   )
 
+  const openStep = (id: StepId) => {
+    if (initialFlow) setInitialFlow(id)
+    else pages.navigate(id, !!toolStep)
+  }
+  const plannerStep = stageMode === 'plan' && flow
+  const toolPage = tool === 'settings' || tool === 'placement' || tool === 'tags'
+  const hideChrome = toolPage || flow
+  const sceneName = flow ? 'workflow' : (toolPage || tool === 'floor') ? tool : stageMode
+  const workflow = flow && <StepPage practice={practice} stage={stageMode} step={flow} lamps={lamps}
+    onStep={openStep} onClose={closeStep} onReview={finishSteps}>
+    {panel}
+  </StepPage>
   return (
-    <PageTurn scene={stageMode} project={session.thingId}>
-    {accountDialog}
+    <PageTurn scene={sceneName} project={session.thingId}>
     <div className="app-shell">
-      <header className="app-header">
+      {!hideChrome && <header className="app-header">
         <Brand />
         <span className="app-header-sep" aria-hidden />
-        <button type="button" className="app-desc app-session" onClick={() => setFlow('save')} title={tr("Session")}>{session.attributes.name}</button>
-        {!spatial && <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={setFlow} />}
+        <button type="button" className="app-desc app-session" onClick={() => openStep('save')} title={tr("Session")}>{session.attributes.name}</button>
+        {!spatial && <FlowStepper variant="header" current={flow} lamps={lamps} onOpen={openStep} />}
         <span className="flex-1" />
-        {stageMode==='plan' && <Button size="sm" variant="ghost" ariaLabel={tr("Settings")} title={tr("Settings")} onClick={()=>setSettings(true)}>
+        {stageMode==='plan' && <Button size="sm" variant="ghost" id="workspace-settings" ariaLabel={tr("Settings")} title={tr("Settings")}
+          onClick={()=>tool === 'floor' ? pages.back() : pages.navigate('settings')}>
           <SettingsAdjust/><span className="hide-sm">{tr("Settings")}</span>
         </Button>}
         <Button size="sm" variant="ghost" onClick={() => setGuide(true)} ariaLabel={tr("Guide")}><Book /> <span className="hide-sm">{tr("Guide")}</span></Button>
         <LanguageMenu />
-      </header>
+      </header>}
       {saveError && (
         <div className="app-alert" role="alert">
           <span>{saveError.startsWith('The app cannot save: ') ? tr('The app cannot save: {detail}', {detail:saveError.slice('The app cannot save: '.length)}) : tr(saveError)}</span>
-          <Button size="sm" onClick={() => setFlow('save')}>{tr("Open session")}</Button>
+          <Button size="sm" onClick={() => openStep('save')}>{tr("Open session")}</Button>
         </div>
       )}
 
-      <div className="app-body">
-        <main className="stage" aria-label={tr("Work view")}>
+      <div className="app-body" data-field-step={stageMode === 'field' && flow || undefined}>
+        {plannerStep ? workflow : <div className={toolPage ? 'tool-stage' : 'stage'} role={toolPage || flow ? undefined : 'main'} aria-label={toolPage || flow ? undefined : tr("Work view")}>
           {stageMode === 'field' ? (
             <FieldStage
               key={session.thingId + (source === 'photo' ? '-photo' : '-live') + cameraAttempt}
@@ -651,17 +693,17 @@ export default function App() {
               onPoint={(line, mark) => {
                 if (blocked || !canCapture(source, status)) return
                 setCaptured(captureCheck(session, line, mark))
-                setFlow('check')
+                if (!flow) openStep('check')
               }}
               onStatus={onStatus}
               onCameraError={(m) => setCamFailed(!!m)}
               onSurveyed={onSurveyed}
             />
           ) : (
-            <PlanDesk onAccount={openAccount} settings={settings} closeSettings={()=>setSettings(false)} spatial={spatial} key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={setFlow} start={() => changeView('field')} />
+            <PlanDesk onAccount={openAccount} pages={pages} spatial={spatial} key={session.thingId + lines.map(l => l.id).join(',')} ctx={ctx} unsaved={!!saveError} next={next} step={openStep} start={() => changeView('field')} />
           )}
 
-          {stageMode === 'field' && <>
+          {stageMode === 'field' && !flow && <>
           <div className="stage-status" data-mode={stageMode} data-expanded={details || undefined}>
             <StatusCard
               state={lockState}
@@ -670,9 +712,9 @@ export default function App() {
               aside={stageMode === 'field' && Number.isFinite(worst) ? <span className="num">{tr("largest ±")}{displayMeasure(fmtLen(worst, units))} {units}</span> : undefined}
               hint={sourceNote && !blocked ? [sourceNote, next?.text].filter(Boolean).join(' ') : next?.text}
               action={<>
-                {next?.run ? <Button size="sm" onClick={next.run}>{next.label}</Button> : next?.step && flow !== next.step ? <Button size="sm" onClick={() => setFlow(next.step!)}>{next.label}</Button> : undefined}
+                {next?.run ? <Button size="sm" onClick={next.run}>{next.label}</Button> : next?.step && flow !== next.step ? <Button size="sm" onClick={() => openStep(next.step!)}>{next.label}</Button> : undefined}
                 {fieldPending && fieldConfig && <FieldStart key={planId(session)} config={fieldConfig} session={session}
-                  aligned={aligned} onStarted={() => setActivePlan(planId(session))} onLicense={() => setFlow('save')} />}
+                  aligned={aligned} onStarted={() => setActivePlan(planId(session))} onLicense={() => openStep('save')} />}
               </>}
               rows={[
                 [tr("Reference"), scene.floorOnly ? tr("Measured floor") : scene.shapes.find((x) => x.key)?.label ?? '—'],
@@ -688,7 +730,7 @@ export default function App() {
 
           <div className="stage-controls">
             <span className="stage-setup">
-              <Button size="sm" onClick={() => setFlow('key')} title={tr("Key, twin, lines, checks and session")}>
+              <Button size="sm" onClick={() => openStep('key')} title={tr("Key, twin, lines, checks and session")}>
                 <SettingsAdjust /> {tr("Advanced")}
               </Button>
             </span>
@@ -730,31 +772,20 @@ export default function App() {
           </div>
           </>}
 
-          {stageMode === 'field' && <div className="plate stage-legend px-3 py-2 text-[11px]">
+          {stageMode === 'field' && !flow && <div className="plate stage-legend px-3 py-2 text-[11px]">
             <div className="mb-1.5 flex justify-between text-[var(--stage-text-2)]"><span>{tr("95% error")}</span><span>{units}</span></div>
             <div className="ryg" />
             <div className="num mt-1 flex justify-between"><span>0</span><span>{fmtLen(tol.green, units)}</span><span>{fmtLen(tol.yellow, units)}</span></div>
           </div>}
-        </main>
-
-        {flow && (
-          <StepDialog practice={practice} stage={stageMode} step={flow} lamps={lamps} onStep={setFlow} onClose={() => setFlow(null)}>
-            {panel}
-          </StepDialog>
-        )}
+        </div>}
+        {stageMode === 'field' && workflow}
       </div>
 
-      {!spatial&&<FlowStepper variant="dock" current={flow} lamps={lamps} onOpen={setFlow} />}
+      {!hideChrome && !spatial&&<FlowStepper variant="dock" current={flow} lamps={lamps} onOpen={openStep} />}
 
       {guide && <GuideModal floorGuide={stageMode==='plan' && !practice && !scene.floorOnly && lines.some(l=>l.plane==='floor')} floorOnly={scene.floorOnly} profile={profile} onClose={() => setGuide(false)} />}
       {depthOpen && <DepthDialog units={units} kind={depthKind} onKind={setDepthKind} onClose={() => setDepthOpen(false)} />}
-      {sheet && <TagSheet units={units} tags={scene.tags} onClose={() => {
-        setSheet(false)
-        // Reopen the step after this event: the key or click that closed the sheet must not act on the dialog.
-        const ret = sheetReturn.current
-        sheetReturn.current = null
-        if (ret) setTimeout(() => setFlow(ret), 0)
-      }} />}
+      {sheet && <TagSheet units={units} tags={scene.tags} onClose={() => setSheet(false)} />}
     </div>
     </PageTurn>
   )

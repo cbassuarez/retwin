@@ -21,6 +21,9 @@ if (process.argv[3] === 'read') {
   assert.notEqual(handoff.reportRevision, handoff.revision)
   assert.equal(retaped.features.site.properties.tapeStockId, 'gaffer-fluorescent-yellow-24')
   assert.equal(retaped.features.site.properties.tapeWidth, .024)
+  assert.equal(retaped.features.site.properties.roomDrawing.revision, handoff.reportRevision)
+  assert.deepEqual(retaped.features.site.properties.roomDrawing.floors,
+    (await read('match.report')).features.site.properties.roomDrawing.floors)
   assert.equal(retaped.features.site.properties.measuredTapeWidth, undefined)
   assert.deepEqual(retaped.features.layout, source.features.layout)
   assert.deepEqual(retaped.features.key, source.features.key)
@@ -52,11 +55,19 @@ if (process.argv[3] === 'read') {
     assert.equal(entry.platform,'ios')
     assert.equal(entry.method,method)
     assert.equal(entry.count,method === 'match' ? 6 : 0)
+    const room = report.features.site.properties.roomDrawing
     if (method === 'match') {
+      assert.equal(room.revision,handoff.reportRevision)
+      assert.equal(room.floors.length,1)
+      assert.equal(room.floors[0].length,6)
+      assert.equal(room.walls.length,2)
+      assert.deepEqual(room.walls[1],room.floors[0].slice(1,3))
+      assert.ok(Math.hypot(room.floors[0][4][0]-3, room.floors[0][4][1]-3.5) < 1e-5)
       assert.ok(Math.hypot(entry.x - 1.4, entry.z + 2.1) < 1e-5)
       assert.deepEqual(entry.marks,[12.5,0].map(missMm=>({lineId:'run',index:3,missMm,rollId:'',
         tapeStockId:stockById(source.features.site.properties.tapeStockId).id,tapeWidth:.0475})))
     } else {
+      assert.equal(room,undefined)
       assert.ok(Math.hypot(entry.x - 2.75, entry.z + 0.5) < 1e-5)
       assert.deepEqual(entry.marks,[])
     }

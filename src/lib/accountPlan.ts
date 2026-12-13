@@ -43,6 +43,7 @@ function scanGeometry(scan: ScanMeta, index: number): ScanMeta {
     sourceScale: sourceScale && {
       ...pick(sourceScale, 'factor', 'after', 'cut'),
       before: pick(sourceScale.before, 'points', 'measured'),
+      previous: sourceScale.previous?.map(span => pick(span, 'points', 'measured')),
       extra: sourceScale.extra && pick(sourceScale.extra, 'points', 'measured'),
     },
   }

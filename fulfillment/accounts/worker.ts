@@ -5,6 +5,8 @@ import { authorizeURL, exchangeCode, logoutURL, type OidcConfig } from './oidc'
 
 type Env = OidcConfig & {
   APP_ORIGIN: string
+  /** The iPhone app and App Clip, as TEAMID.app.retwin,TEAMID.app.retwin.Clip. */
+  APPLE_APP_IDS?: string
   DB: Database
   AUTH_LIMIT?: { limit: (params: { key: string }) => Promise<{ success: boolean }> }
 }
@@ -138,6 +140,13 @@ async function api(req: Request, env: Env, url: URL, now: number) {
     return Response.json({ service: 'retwin.accounts.v1' })
   }
   if (req.method === 'GET' && path === '/callback') return callback(req, env, url, now)
+  if (req.method === 'GET' && path === '/.well-known/apple-app-site-association') {
+    // The iPhone app's sign-in sheet may stop at /callback and hand it to the app
+    // (native/clip/Shared/SignIn.swift). Apple checks this list first.
+    const apps = (env.APPLE_APP_IDS ?? '').split(',').map(id => id.trim())
+      .filter(id => /^[A-Z0-9]{10}\.app\.retwin(\.Clip)?$/.test(id))
+    return apps.length ? Response.json({ webcredentials: { apps } }) : empty(404)
+  }
   if (req.headers.get('Origin') !== env.APP_ORIGIN) return empty(403)
   if (req.method === 'OPTIONS') return empty(204)
   if (req.headers.get('X-Retwin') !== '1') return empty(403)

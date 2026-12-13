@@ -77,6 +77,18 @@ describe('questions about physical differences only', () => {
     expect(s.contact).toBeUndefined()
     expect(p.contours[0]).toHaveLength(3)
   })
+  it('isolates a short unsupported interval without clearing the run warning', () => {
+    const wall = (x:number,u:number) => [x,0,0,u,0,0,u,1,0, x,0,0,u,1,0,x,1,0]
+    const pos = Float32Array.from([...wall(-1,-.1), ...wall(.1,1)])
+    const s = reviewGeometry(pos,plan(),0,false,false,.0324)
+    expect(s.unstable).toEqual([0])
+    expect(s.runs[0].segments).toEqual([0])
+    const [[edge,start,end]] = s.runs[0].gaps!
+    expect(edge).toBe(0)
+    expect(start).toBeCloseTo(.45,2)
+    expect(end).toBeCloseTo(.55,2)
+    expect(end-start).toBeCloseTo(1-s.runs[0].stable)
+  })
   it('leaves unsupported angular sectors open', () => {
     const p = plan()
     const pos = Float32Array.from([1, 0, 0, 0, 1, 0, 0, 0, 0])

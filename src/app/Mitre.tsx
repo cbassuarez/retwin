@@ -1,8 +1,11 @@
 import { ArrowRight } from 'lucide-react'
-import type { ButtonHTMLAttributes, PointerEvent, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, MouseEvent, PointerEvent, ReactNode } from 'react'
 
 type Action = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'title' | 'onClick'>
-type Props = { children: ReactNode; secondary?: boolean; endIcon?: ReactNode } & ({ href: string } | Action)
+// A link with onClick keeps its address for the prerendered page and for a
+// new tab. The handler decides whether to follow it.
+type Link = { href: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }
+type Props = { children: ReactNode; secondary?: boolean; endIcon?: ReactNode } & (Link | Action)
 
 function endContact({ currentTarget, isPrimary }: PointerEvent<HTMLElement>) {
   if (isPrimary) currentTarget.removeAttribute('data-touch')
@@ -27,7 +30,7 @@ export const paperContact = {
 export function Mitre({ children, endIcon, ...action }: Props) {
   const icon = endIcon ?? (!action.secondary && <ArrowRight className="advance" aria-hidden />)
   const className = action.secondary ? 'mitre import-action crepe' : 'mitre launch crepe crepe-primary'
-  if ('href' in action) return <a className={className} {...paperContact} href={action.href}>{children}{icon}</a>
+  if ('href' in action) return <a className={className} {...paperContact} href={action.href} onClick={action.onClick}>{children}{icon}</a>
   return (
     <button className={className} {...paperContact} type="button" disabled={action.disabled} title={action.title} onClick={action.onClick}>
       {children}{icon}

@@ -1,6 +1,6 @@
 // Verify what the Android build actually packaged, including the WebView's
 // JSON string boundary. This does not emulate Android's camera or WebView.
-import { execFileSync } from 'node:child_process'
+import { unzipSync, strFromU8 } from 'fflate'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
 const apk = fileURLToPath(new URL('./build/outputs/apk/debug/RetwinField-debug.apk', import.meta.url))
-const js = execFileSync('unzip', ['-p', apk, 'assets/registration.js'], { encoding: 'utf8' })
+const asset = 'assets/registration.js'
+const js = strFromU8(unzipSync(readFileSync(apk), { filter: entry => entry.name === asset })[asset])
 assert.equal(js, readFileSync(new URL('../shared/generated/registration.js', import.meta.url), 'utf8'))
 const context = {}
 const evaluate = source => runInNewContext(source, context)
@@ -81,7 +82,10 @@ const [nextBinding, nextLanes] = open(nextPlan)
 assert.equal(nextLanes, lanes)
 assert.notEqual(nextBinding, binding)
 assert.equal(call('nativeReport', nextPlan, JSON.stringify(data), binding), '')
-const report = parseSession(bridge('nativeReport', JSON.stringify(data)))
+const room = { floors:[path.slice(0,-1)], walls:[path.slice(0,2)] }
+const report = parseSession(bridge('nativeReport', JSON.stringify({...data,room})))
+assert.deepEqual(report.features.site.properties.roomDrawing, {...room,revision:report.attributes.handoff.reportRevision})
+assert.equal(bridge('nativeReport',JSON.stringify({...data,room:{...room,walls:[path]}})), '')
 assert.equal(report.attributes.handoff.jobId, job.thingId)
 assert.deepEqual(report.features.site.properties.nativePlacement, data)
 assert.equal(reportSource(report, [office]).localChanged, false)

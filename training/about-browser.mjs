@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { openAdvancedTool } from './settings-navigation.mjs'
+import { resumeLayout } from './model-step.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -91,7 +92,7 @@ async function downloadPlan(page) {
   await button('Download plan').click()
   const plan = JSON.parse(await readFile(await (await pending).path(), 'utf8'))
   await button('Close').click()
-  await button('Back').click()
+  await page.locator('.source-check summary').waitFor()
   return plan
 }
 
@@ -142,7 +143,7 @@ async function openDownloadedRoom(page) {
   saved.setDefaultTimeout(10000)
   saved.on('pageerror', e => errors.push(e.message))
   await saved.goto(url.href)
-  await saved.getByRole('button', {name:/Resume layout/}).click()
+  await resumeLayout(saved)
   await saved.getByText('Scale adjusted from A–B. Preview only.').waitFor()
   await saved.locator('.source-record summary').click()
   await saved.locator('.source-record svg').waitFor()

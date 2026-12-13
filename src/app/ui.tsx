@@ -80,6 +80,8 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 }
 
 export function Button({
+  id,
+  type = 'button',
   'data-preload': preload,
   children,
   onClick,
@@ -91,6 +93,8 @@ export function Button({
   title,
   ariaLabel,
 }: {
+  id?: string
+  type?: 'button' | 'submit'
   'data-preload'?: string
   children: ReactNode
   onClick?: () => void
@@ -104,7 +108,7 @@ export function Button({
 }) {
   const cls = ['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block'].filter(Boolean).join(' ')
   return (
-    <button type="button" className={cls} {...(variant !== 'ghost' && paperContact)} data-preload={preload} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
+    <button id={id} type={type} className={cls} {...(variant !== 'ghost' && paperContact)} data-preload={preload} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={title} aria-label={ariaLabel}>
       {children}
     </button>
   )

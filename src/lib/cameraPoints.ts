@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Points, ShaderMaterial,
-  Vector3, Vector4, type IUniform,
+  Vector3, Vector4, type Color, type IUniform,
 } from 'three'
 
 /** The visual asset sits under a metric plan transform. Keep imported attributes
@@ -15,6 +15,7 @@ export function isGaussian(g: BufferGeometry) {
 const vertexShader = `
 uniform vec2 viewport;
 uniform vec3 fallback;
+uniform vec3 splatInk;
 varying vec4 pigment;
 #ifdef SAMPLES
   attribute float radius;
@@ -58,14 +59,23 @@ void main() {
     gl_PointSize = size;
     conic = vec3(yy, -2.*xy, xx) * (size*size / max(.00001, xx*yy-xy*xy));
     pigment.a *= splatOpacity;
+    // Keep source shading and opacity while using one hue for the placed model.
+    if (splatInk != vec3(0.)) {
+      float light = sqrt(clamp(dot(pigment.rgb,vec3(.2126,.7152,.0722)),0.,1.));
+      pigment.rgb = splatInk * mix(.55,1.18,light);
+    }
   #elif defined(SAMPLES)
     float h = clamp((position.y-levels.x) / levels.y, 0., 1.);
     pigment.rgb = mix(vec3(.15,.46,.81), vec3(.38,.84,.98), h);
+    if (splatInk != vec3(0.)) pigment.rgb = splatInk * mix(.75,1.25,h);
     // A scanned floor should not cover the grid and the tape at grazing
     // angles. This applies only to synthetic mesh samples, never real data.
     pigment.a *= mix(.09,1.,smoothstep(.005,.042,abs(position.y)));
     gl_PointSize = clamp(.5*viewport.y*projectionMatrix[1][1]*radius/max(.001,clip.w), 1.6, 52.);
   #else
+    #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
+      if (splatInk != vec3(0.)) pigment.rgb = splatInk;
+    #endif
     // Actual scan points have no authored extent. Draw one circular sample
     // per source point. Do not fill gaps or apply the mesh's height tint.
     gl_PointSize = clamp(2. + viewport.y*.003/max(.01,clip.w), 2., 6.);
@@ -75,6 +85,7 @@ void main() {
 
 const fragmentShader = `
 uniform float visibility;
+uniform vec3 splatInk;
 varying vec4 pigment;
 #ifdef GAUSSIAN
   varying vec3 conic;
@@ -96,9 +107,10 @@ void main() {
     #endif
   #endif
   gl_FragColor = vec4(pigment.rgb, pigment.a * visibility * weight);
-  #ifndef SAMPLES
-    #include <colorspace_fragment>
+  #ifdef SAMPLES
+    if (splatInk == vec3(0.)) return; // original thumbnail gradient is already sRGB
   #endif
+  #include <colorspace_fragment>
 }
 `
 
@@ -145,13 +157,13 @@ function depthOrder(g: BufferGeometry) {
   }
 }
 
-export function cameraPoints(g: BufferGeometry, visibility: IUniform<number>, levels?: [number, number]) {
+export function cameraPoints(g: BufferGeometry, visibility: IUniform<number>, splatInk: Color, levels?: [number, number]) {
   const gaussian = isGaussian(g)
   const material = new ShaderMaterial({
     vertexShader, fragmentShader, transparent: true, depthWrite: false,
     vertexColors: !!g.attributes.color,
     uniforms: {
-      visibility, viewport: { value: [1,1] }, fallback: { value: [.18,.58,.96] },
+      visibility, splatInk: { value: splatInk }, viewport: { value: [1,1] }, fallback: { value: [.18,.58,.96] },
       levels: { value: levels ?? [0,1] },
     },
     defines: gaussian ? { GAUSSIAN: 1 } : levels ? { SAMPLES: 1 } : {},

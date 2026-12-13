@@ -13,7 +13,7 @@ export function claimPage(env: Env): Response {
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Field v1 · Retwin</title>
+<title>Pro v1 · retwin</title>
 <script nonce="${nonce}">
 (() => {
   let token = location.hash.slice(1)
@@ -74,7 +74,7 @@ export function claimPage(env: Env): Response {
         const data = await post('/inspect')
         if (!token) return
         if (data.kind === 'assign') {
-          show('Choose your field operator', 'One person can use Field v1 across their devices. Enter your own email or the email of the person who will run the tape-outs.')
+          show('Choose your field operator', 'One person can use Pro v1 across their devices. Enter your own email or the email of the person who will run the tape-outs.')
           submit.textContent = 'Send confirmation'
           get('operator').hidden = email.disabled = false
           if (test) email.value = sink
@@ -82,7 +82,7 @@ export function claimPage(env: Env): Response {
           show('Confirm your email', 'Confirm that you’re the field operator. You’ll get a private activation code for your devices.')
           submit.textContent = 'Confirm email'
         } else if (data.kind === 'recover') {
-          show('Recover your activation code', 'Get your existing Field v1 code to activate Retwin on another device.')
+          show('Recover your activation code', 'Get your existing Pro v1 code to activate retwin on another device.')
           submit.textContent = 'Recover code'
         } else throw 410
         kind = data.kind
@@ -111,7 +111,7 @@ export function claimPage(env: Env): Response {
           show('Confirmation queued', test ? 'The test address accepts mail without delivering it to a personal inbox.' :
             'The operator will receive a private link to confirm their email and get their activation code.')
         } else if (!assign && typeof result.code === 'string' && result.code) {
-          show('Your activation code', 'Copy the full code into Retwin Field on each device you use. Keep it private.')
+          show('Your activation code', 'Copy the full code into retwin on each device you use. Keep it private.')
           code.textContent = result.code
           get('result').hidden = false
         } else throw new Error()
@@ -177,7 +177,7 @@ export function claimPage(env: Env): Response {
 </style>
 </head>
 <body><main>
-  <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 128" role="img" aria-label="retwin"><path fill="#F8F7F1" transform="scale(2)" d="M0 64V18L18 0H64L50 14H14V50Z M24 64V24H64L50 38H38V50Z"/><g fill="#F8F7F1" transform="translate(155 18)"><path transform="translate(0 0)" d="M0 100V26H17V40C21 31 29 25 41 25H49L42 41H39C25 41 18 49 18 64V100Z" fill-rule="evenodd"/><path transform="translate(46 0)" d="M73 69H18C20 81 27 87 39 87C48 87 54 83 58 77L72 84C65 96 54 102 38 102C15 102 0 86 0 63C0 40 16 24 38 24C60 24 74 40 74 63C74 65 74 67 73 69ZM18 56H56C55 45 48 38 38 38C27 38 20 45 18 56Z" fill-rule="evenodd"/><path transform="translate(124 0)" d="M13 26V8L31 1V26H53L46 41H31V76Q31 85 40 85H49V100H37Q13 100 13 78V41H0V26Z" fill-rule="evenodd"/><path transform="translate(185 0)" d="M0 26H18.5L31 78L46 26H62L77 78L89.5 26H108L86 100H68L54 51L40 100H22Z" fill-rule="evenodd"/><path transform="translate(303 0)" d="M0 26H18V100H0ZM0 0H18V17H0Z" fill-rule="evenodd"/><path transform="translate(335 0)" d="M0 100V26H17V37C22 29 31 24 42 24C59 24 70 35 70 54V100H52V57C52 45 47 39.5 37 39.5C26 39.5 18 47 18 60V100Z" fill-rule="evenodd"/></g></svg><i aria-hidden="true"></i>Field v1</header>
+  <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 128" role="img" aria-label="retwin"><path fill="#F8F7F1" transform="scale(2)" d="M0 64V18L18 0H64L50 14H14V50Z M24 64V24H64L50 38H38V50Z"/><g fill="#F8F7F1" transform="translate(155 18)"><path transform="translate(0 0)" d="M0 100V26H17V40C21 31 29 25 41 25H49L42 41H39C25 41 18 49 18 64V100Z" fill-rule="evenodd"/><path transform="translate(46 0)" d="M73 69H18C20 81 27 87 39 87C48 87 54 83 58 77L72 84C65 96 54 102 38 102C15 102 0 86 0 63C0 40 16 24 38 24C60 24 74 40 74 63C74 65 74 67 73 69ZM18 56H56C55 45 48 38 38 38C27 38 20 45 18 56Z" fill-rule="evenodd"/><path transform="translate(124 0)" d="M13 26V8L31 1V26H53L46 41H31V76Q31 85 40 85H49V100H37Q13 100 13 78V41H0V26Z" fill-rule="evenodd"/><path transform="translate(185 0)" d="M0 26H18.5L31 78L46 26H62L77 78L89.5 26H108L86 100H68L54 51L40 100H22Z" fill-rule="evenodd"/><path transform="translate(303 0)" d="M0 26H18V100H0ZM0 0H18V17H0Z" fill-rule="evenodd"/><path transform="translate(335 0)" d="M0 100V26H17V37C22 29 31 24 42 24C59 24 70 35 70 54V100H52V57C52 45 47 39.5 37 39.5C26 39.5 18 47 18 60V100Z" fill-rule="evenodd"/></g></svg><i aria-hidden="true"></i>Pro v1</header>
   <section aria-labelledby="title">
     ${test ? '<strong>Test mode</strong>' : ''}
     <div aria-live="polite">

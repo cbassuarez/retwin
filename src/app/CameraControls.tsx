@@ -1,12 +1,14 @@
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Hash, Layers, LockKeyhole, SquarePen, RotateCcw, RotateCwSquare, Scan, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Box, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, EyeOff, Hash, Layers, LockKeyhole, SquarePen, RotateCcw, RotateCwSquare, Scan, TriangleAlert, Upload, X } from 'lucide-react'
 import { t } from '../i18n'
 import { planSafetyIssue } from '../lib/planSafety'
 import { changeCameraTape, clearsCameraRim } from '../lib/cameraStock'
 import { stockById, type TapeStock } from '../lib/tape'
-import type { SessionThing } from '../lib/session'
+import { store, type SessionThing } from '../lib/session'
 import { TapeGate, type CameraTape } from './TapeGate'
 import { Mitre } from './Mitre'
+import { openLayout } from './tapeIntent'
+import { modelThumbnail } from './turntable'
 import '../styles/cameraControls.css'
 
 // The XR frame loop writes to these elements directly. No per-frame React state
@@ -29,7 +31,7 @@ export function cameraNodes(root: HTMLDivElement) {
 }
 
 type CameraProps = CameraTape & { children?: ReactNode; caution?: string; simulated?: boolean; onAR?: (next?:SessionThing) => void }
-type Sheet = 'help' | 'appearance'
+type Sheet = 'help' | 'appearance' | 'model'
 
 export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function CameraControls(
   { children, caution, simulated = false, onAR, tapeSession, onStock, tapeReady }, ref,
@@ -43,13 +45,36 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
   const dialog = useRef<HTMLDivElement>(null)
   const help = useRef<HTMLButtonElement>(null)
   const appearance = useRef<HTMLButtonElement>(null)
+  const tray = useRef<HTMLButtonElement>(null)
+  const [models, setModels] = useState<SessionThing[]>()
+  const [shown, setShown] = useState<string>()
+
+  // A tap on the placed miniature offers another model. In the tray, a tap still
+  // suggests a placement. The camera interaction sends this event after a tap.
+  useEffect(() => {
+    const tile = tray.current
+    if (!tile) return
+    const open = () => setSheet('model')
+    tile.addEventListener('rc-model', open)
+    return () => tile.removeEventListener('rc-model', open)
+  }, [])
+  useEffect(() => {
+    if (sheet !== 'model') return
+    let live = true
+    // The model in view may not be saved yet. Show it first, with its tile image.
+    try { setShown(tray.current?.querySelector('canvas')?.toDataURL()) } catch { setShown(undefined) }
+    void store.listSessions().then(list => {
+      if (live) setModels(list.filter(s => s.attributes.handoff?.kind !== 'report' && s.features.twin.properties.scans.some(m => m.blobs.length)))
+    }).catch(() => { if (live) setModels([]) })
+    return () => { live = false }
+  }, [sheet])
 
   useEffect(() => {
     const bar = controls.current
     const root = bar?.parentElement
     const modal = dialog.current
     if (!sheet || !bar || !root || !modal) return
-    const opener = sheet === 'appearance' ? appearance.current : help.current
+    const opener = sheet === 'appearance' ? appearance.current : sheet === 'model' ? tray.current : help.current
     bar.inert = true
     const close = () => setSheet(undefined)
     const buttons = () => [...modal.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter(b => b.getClientRects().length > 0)
@@ -102,6 +127,8 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
 
   const modelTitle = t('Model appearance')
   const helpTitle = t('Placement help')
+  const changeTitle = t('Change model')
+  const sheetTitle = sheet === 'help' ? helpTitle : sheet === 'model' ? changeTitle : modelTitle
   const close = t('Close')
   return <div ref={ref} className={simulated ? 'rc-camera rc-sim running' : 'rc-camera'}
     data-units={tapeSession?.attributes.units} tabIndex={0}
@@ -176,7 +203,7 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
               aria-label={modelTitle} title={modelTitle} onClick={() => setSheet('appearance')}><Layers /></button>
           </div>
           <div className="rc-row">
-            <button type="button" className="rc-tray" aria-label={t('Drag onto the grid')} title={t('Drag onto the grid')}>
+            <button type="button" className="rc-tray" ref={tray} aria-label={t('Drag onto the grid')} title={t('Drag onto the grid')}>
               <canvas className="rc-thumbnail" width={160} height={136} aria-hidden="true" /><i><ArrowUp /></i>
             </button>
             <button className="rc-back" type="button" aria-label={t('Previous')} title={t('Previous')} hidden><ChevronLeft /></button>
@@ -204,10 +231,10 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
         }}>{picker==='launch' ? t('Open in AR') : t('Use this roll')}</Mitre>
       </>}
     </TapeGate>}
-    <div className="rc-shade" ref={dialog} role="dialog" aria-modal="true" aria-label={sheet === 'help' ? helpTitle : modelTitle}
+    <div className="rc-shade" ref={dialog} role="dialog" aria-modal="true" aria-label={sheetTitle}
       hidden={!sheet} onClick={e => { if (e.target === e.currentTarget) setSheet(undefined) }}>
       <div className="rc-sheet">
-        <div className="rc-sheet-head"><strong>{sheet === 'help' ? helpTitle : modelTitle}</strong>
+        <div className="rc-sheet-head"><strong>{sheetTitle}</strong>
           <button type="button" aria-label={close} title={close} onClick={() => setSheet(undefined)}><X /></button>
         </div>
         <div className="rc-styles" role="group" aria-label={modelTitle} hidden={sheet !== 'appearance'}>
@@ -216,6 +243,29 @@ export const CameraControls = forwardRef<HTMLDivElement, CameraProps>(function C
               <canvas width={160} height={136} aria-hidden="true" /><span>{[t('Splat'), t('Surface'), t('Wireframe')][index]}</span><Check />
             </button>)}
         </div>
+        {sheet === 'model' && <>
+          <p className="rc-model-note">{t('A new model clears this placement.')}</p>
+          <div className="rc-styles rc-models" role="group" aria-label={changeTitle} aria-busy={!models}>
+            {models && (tapeSession && !models.some(s => s.thingId === tapeSession.thingId) ? [tapeSession, ...models] : models).map(s => {
+              const current = s.thingId === tapeSession?.thingId, image = current && shown || modelThumbnail(s.thingId)
+              return <button type="button" key={s.thingId} aria-pressed={current} onClick={() => {
+                setSheet(undefined)
+                if (!current) openLayout(s.thingId)
+              }}>
+                {image ? <img src={image} alt="" /> : <span className="rc-model-icon" aria-hidden="true"><Box /></span>}
+                <span><bdi>{s.attributes.name || t('Untitled layout')}</bdi></span><Check />
+              </button>
+            })}
+            <button type="button" className="rc-model-upload" onClick={() => {
+              setSheet(undefined)
+              // From setup, close the camera. Setup has its own Change scan.
+              if (location.hash === '#start') controls.current?.querySelector<HTMLButtonElement>('.rc-exit')?.click()
+              else location.hash = 'start'
+            }}>
+              <span className="rc-model-icon" aria-hidden="true"><Upload /></span><span>{t('Upload a 3D file')}</span>
+            </button>
+          </div>
+        </>}
         <div className="rc-instructions" hidden={sheet !== 'help'}>
           <p className="rc-locked-tip">{t('Move around the twin. Edit placement to move it again.')}</p>
           <p className="rc-model-only">{t('Pull the miniature onto the grid, or tap it for a suggestion.')}</p>

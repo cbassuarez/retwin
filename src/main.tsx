@@ -8,6 +8,10 @@ import { installIntent } from './app/intent'
 import { isStandalone } from './app/install'
 import { locale, watchLanguage } from './i18n'
 import { isReadingPage } from './app/reading/paths'
+import { installNativeXR } from './lib/nativeXR'
+
+// In the retwin app's web view, present ARKit as WebXR before any camera code looks for it.
+installNativeXR()
 
 const root = document.getElementById('root')!
 applyMotion(root)

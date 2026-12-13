@@ -1,7 +1,6 @@
 // Exercise the real links and setup controls on a loopback production preview.
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
-import { openAdvancedTool } from './settings-navigation.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
@@ -97,8 +96,15 @@ async function journey(reducedMotion) {
   await handoff.waitFor({state:'hidden'})
   assert.equal(await page.evaluate(()=>window.handoffModel===document.querySelector('.page-2 .sp-model')),true)
   await turn(click('button', 'Open workspace'), '.sp-work', './#work')
-  await turn(() => openAdvancedTool(page, 'Floor plan'), '.desk .drawing')
-  await turn(click('button', 'Back to twin'), '.sp-work')
+  await turn(click('button', 'Settings'), '.settings-page h1')
+  await page.getByRole('switch', {name:/Floor plan tools/}).check()
+  await turn(click('button', 'Floor plan'), '.desk .drawing')
+  await turn(click('button', 'Back'), '.settings-page')
+  await turn(click('button', 'Session files'), '.step-page')
+  await turn(() => page.goBack(), '.settings-page')
+  await turn(() => page.goForward(), '.step-page')
+  await turn(click('button', 'Done'), '.settings-page')
+  await turn(click('button', 'Back'), '.sp-work')
   await page.close()
 }
 

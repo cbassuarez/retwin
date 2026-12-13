@@ -11,7 +11,7 @@ const artwork = [
   '.sp-model > canvas:first-child', '.draft-canvas canvas', '.scan-preview canvas',
   '.compare-view svg', '.placement-demo svg',
 ].join(',')
-const title = 'h1, .sp-panel h2, .desk-heading h2, .about-copy h2'
+const title = 'h1, .sp-panel h2, .desk-heading h2, .about-copy h2, .step-page h2, .rg header h2, .room-page header h2, .account-page header h2'
 const face = '.launch-actions .mitre.launch, .about-links .mitre.launch, .setup-bottom .mitre.launch'
 const tape = '.setup-roll > .tape-roll, .setup-roll > svg[role=img], .sp-roll .tape-roll, .sp-roll svg[role=img]'
 const blue = 'var(--retwin-blueprint)'
@@ -84,7 +84,7 @@ export function printLayers(old: ReturnType<typeof captureLayers>, root: HTMLEle
   // Setup's focus effect runs after its child commits. Measure the new
   // positions at the top of the step even if the user scrolled to Continue.
   if (old.scope === 'setup' && !sameCopy && old.scrolled) window.scrollTo(0, 0)
-  const reverse = to === 'home' || to === 'import' || from === 'tape' || from === 'drawing' || from === 'orbit'
+  const reverse = (from === 'settings' && to === 'plan') || (to === 'settings' && from !== 'plan') || to === 'home' || to === 'import' || from === 'tape' || from === 'drawing' || from === 'orbit'
   const duration = site ? (reverse ? 560 : 670) : old.scope === 'drawing' ? 355 : 475
   const all: Animation[] = []
   function play(el: Element, a: Keyframe, b: Keyframe, start = 0, end = 1, ease = glide) {
@@ -195,7 +195,7 @@ export function printLayers(old: ReturnType<typeof captureLayers>, root: HTMLEle
     if (header) ink(header, true, .22, .79)
     reveal('.setup-track', .27, .72)
   }
-  if (!sameCopy) reveal('.setup-copy > :not(h1,.launch-actions), .sp-panel > :not(h2), .desk-panel, .drop-scan > span', .22, .8, 9)
+  if (!sameCopy) reveal('.setup-copy > :not(h1,.launch-actions), .sp-panel > :not(h2), .desk-panel, .drop-scan > span, .step-page .step-body, .rg-scroll, .room-scroll, .account-page section', .22, .8, 9)
   if (!sameCopy) reveal(button ? '.setup-bottom > :not(.launch)' : '.setup-bottom', .43, .95, 6)
   reveal('.setup-roll > :not(canvas,svg), .drawing-bar, .sp-return, .sp-tools, .draft-tools, .scan-preview-tools', .43, .95, 6)
   if (to === 'field') reveal('.stage-controls, .stage-legend', .12, .77)

@@ -259,7 +259,10 @@ function spatial(canvas:HTMLCanvasElement,loupe:HTMLCanvasElement,props:Props,st
       tape.renderOrder=focused?5:3
       guides.add(tape)
       if(!focused && changes?.length){
-        const points=changes.flatMap(j=>j+1<path.length?[path[j],path[j+1]]:[])
+        const gaps=plan?.source?.runs[i]?.gaps
+        const points=gaps ? gaps.flatMap(([j,a,b])=>j+1<path.length ?
+          [path[j].clone().lerp(path[j+1],a),path[j].clone().lerp(path[j+1],b)] : []) :
+          changes.flatMap(j=>j+1<path.length?[path[j],path[j+1]]:[])
         const traces=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),
           new T.LineBasicMaterial({...flat,color:0xf87200}))
         traces.renderOrder=7;traces.userData.run=i;guides.add(traces)

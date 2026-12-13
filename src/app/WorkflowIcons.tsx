@@ -1,5 +1,5 @@
 import { Box, MoveHorizontal, Ruler, Save, SlidersHorizontal, type LucideIcon } from 'lucide-react'
-import type { StepId } from './StepDialog'
+import type { StepId } from './StepPage'
 
 const icons: Record<StepId, LucideIcon> = {
   key: SlidersHorizontal,

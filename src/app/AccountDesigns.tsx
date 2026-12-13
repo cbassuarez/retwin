@@ -148,17 +148,17 @@ export function AccountDesigns({ current, onOpen, request }: Props) {
         </Button>
       </div>
       {designs && (designs.length >= 100 ? <p>{full()}</p> : layout ? (
-        <div className="design-save">
+        <form className="design-save" onSubmit={event => { event.preventDefault(); save() }}>
           <label>
             {t('Design name')}
             <input type="text" maxLength={120} value={name} disabled={!!busy}
               onChange={event => setTitle({ id: layout.thingId, value: event.target.value })} />
           </label>
-          <Button variant="primary" disabled={!!busy || !name.trim()} onClick={save}>
+          <Button type="submit" variant="primary" disabled={!!busy || !name.trim()}>
             <CloudUpload aria-hidden />{busy === 'save' ? t('Saving…') : t('Save a copy')}
           </Button>
           <p>{t('This saves the named layout to your account. Scan files and notes stay on this device.')}</p>
-        </div>
+        </form>
       ) : <p>{t('Open a layout with tape lines, then return here to save a copy.')}</p>)}
       <p role="status" className={busy && designs ? 'sr-only' : undefined}>
         {busy === 'delete' ? t('Deleting…') : busy === 'save' ? t('Saving…') : busy ? t('Loading…') : message}

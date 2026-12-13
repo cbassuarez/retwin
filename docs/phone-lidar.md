@@ -90,6 +90,18 @@ The 500 mm grid could not identify a separated pair on either narrow rim section
 
 As a [negative control](../src/lib/sourceScans.test.ts), we simulated three readings that agreed exactly on a 2% increase, then a 2% decrease, on each cave scan. All four sets passed the numerical check. All four new sections failed the geometry check at 50.8 mm. Retwin kept the file scale in every case. The simulated readings test the rejection behavior only. They provide no evidence that either scan has a 2% scale error.
 
+### Windows repeat check, December 12, 2026
+
+The local Cave 2 and Cave 3 samples did not reproduce the earlier GLB result. Their triangle centroids matched the OBJ exports within 0.01 mm per coordinate. The cached luminance samples differed from a fresh Chromium import. Both input sets missed the development limits.
+
+| Sampled rim search | Diameter gap | Floor-to-center height gap |
+| --- | ---: | ---: |
+| Existing local sample caches | 31.34 mm | 25.03 mm |
+| Fresh OBJ and texture import | 27.01 mm | 25.11 mm |
+| Required for the repeatability test | < 2 mm | < 16 mm |
+
+The unmodified source at `d76aee4` produced the same cache failure. These are differences between estimates of the same room. They do not quantify error against a survey. Keep both layouts in preview. Reproducing the earlier result requires the original GLB files paired with their browser samples. Preserve each export and texture set separately when comparing results.
+
 ## Independent acceptance
 
 Record the physical readings **before** opening the predictions. Mark the exact rim edge and its center, then measure vertically to the original floor directly below it. Record side, station, height, direction, reference surface, units and repeat readings for each span. Use the same physical endpoints in every scan. Record measurement uncertainty and retain missed or ambiguous features. Reserve additional points for evaluation. A–B sets the scale, A–C and B–C influence whether Retwin accepts the adjustment, and any supplied plumb height sets the floor. Keep all of them out of the final independent score.

@@ -97,8 +97,10 @@ describe('paid account layout library', () => {
     }
     scan.reviewNote = 'Source measurements disagree. Preview only.'
     Object.assign(scan.sourceScale.extra!, { annotation: 'private comment' })
+    scan.sourceScale.previous = [{...scan.sourceScale.extra!, measured:3.06}]
     const saved = portableDesign(s).features.twin.properties.scans[0]
     expect(saved.reviewNote).toBe(scan.reviewNote)
+    expect(saved.sourceScale?.previous).toEqual([{points:[[4.08,3.06],[4.08,0]], measured:3.06}])
     expect(saved.sourceScale?.extra).toEqual({ points: [[4.08,3.06], [4.08,0]], measured: 3 })
   })
 

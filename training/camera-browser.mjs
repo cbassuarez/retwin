@@ -70,8 +70,17 @@ async function exercise(touch) {
     const b=await l.boundingBox()
     return [b.x+b.width/2,b.y+b.height/2]
   }
+  let lastTouch
   const pointer=async (type,[x,y]=[])=>{
-    if(touch)return cdp.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints:x==null?[]:[{x,y,id:1}]})
+    if(touch){
+      if(type==='End'){
+        // Finish the drag at rest. A synthetic fling can consume the next button tap.
+        await page.waitForTimeout(150)
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[lastTouch]})
+      }else lastTouch={x,y,id:1}
+      await cdp.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints:type==='End'?[]:[lastTouch]})
+      return
+    }
     if(type==='End')return page.mouse.up()
     await page.mouse.move(x,y)
     if(type==='Start')await page.mouse.down()

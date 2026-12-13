@@ -32,6 +32,14 @@ Reduce Motion skips the fades and pulse. Arrow keys nudge the focused preview, E
 - These thresholds control when to show an estimate. They do not establish absolute accuracy. The number is the local lateral distance from the observed tape center to the planned band center, subject to tracking, floor, tape-width and image error. Check critical dimensions independently.
 - The check uses camera pixels from the same XR view, separate from the virtual overlays. No raw camera access means visual comparison only. Replacing the tape, losing the edges, editing the pose or changing runs clears the observation history. Desktop simulation never supplies measurements.
 
+## Splat contrast in placement
+
+The room map stores geometry. To see the current lighting, Retwin samples the camera behind the placed model. It projects up to 1,024 representative splat centers from the current pose, then samples up to 64 occupied screen cells. This excludes the virtual grid, tape and model. The studio preview samples its background photo with the same crop as the visible room.
+
+Retwin compares the mean OKLab distance from those colors to blueprint blue and citron. The first sample sets the tint. Live placement checks at most four times per second, including after lock. A switch takes two consecutive readings with a lead of at least 0.035. If camera access is unavailable, the last choice holds, with blue as the initial fallback. Camera samples stay on the device and are cleared after scoring.
+
+The tint applies to mesh splats, Gaussian splats and uncolored points. It keeps the shading and opacity of the splats. RGB point clouds, model thumbnails, Surface, Wireframe and tape retain their own colors. No source attributes or room measurements change.
+
 ## Source fidelity
 
 - A mesh opens in **Splat** with deterministic area sampling. Only this approximation has a 160,000-sample cap. Surface and Wireframe use the original triangles.
@@ -44,7 +52,7 @@ Reduce Motion skips the fades and pulse. Arrow keys nudge the focused preview, E
 From the repository root, run the following with Playwright available. `RETWIN_TEST_PLY` is optional. To exercise the real scan, set it to the local path of [Open3D's PCL fragment](https://github.com/isl-org/open3d_downloads/releases/download/20220201-data/fragment.ply). An independent reader compares every XYZ value and recovered RGB byte in the draw buffers against all 196,133 original points.
 
 ```sh
-npm test -- cameraInteraction gaussianHit xrTape roomXR pointImport cameraTwin gridSnap spatial xrRoom
+npm test -- splatContrast cameraInteraction gaussianHit xrTape roomXR pointImport cameraTwin gridSnap spatial xrRoom
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```

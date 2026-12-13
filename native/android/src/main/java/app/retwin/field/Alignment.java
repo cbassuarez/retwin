@@ -125,6 +125,10 @@ final class Alignment {
     }
 
     boolean record(int revision, FieldPlan plan, int guide, int index, double missMm, float[] world) {
+        return record(revision,plan,guide,index,missMm,world,null);
+    }
+
+    boolean record(int revision, FieldPlan plan, int guide, int index, double missMm, float[] world, RoomSensing room) {
         if (revision != generation || interrupted != null || stopped() != null || !confirmed || !tracking ||
                 (latest != null && latest.plan != plan) || !Double.isFinite(missMm) ||
                 !plan.hasPoint(guide,index) || !upright(world) ||
@@ -133,24 +137,47 @@ final class Alignment {
             marks.put(new JSONObject().put("lineId", plan.ids.get(guide)).put("index", index)
                 .put("missMm", missMm).put("rollId", plan.rollId));
             generation++;
-            latest = new Snapshot(plan, observation(generation, world), missMm, marks.length());
+            latest = new Snapshot(plan, observation(generation, world, room), missMm, marks.length());
             return true;
         } catch (JSONException ex) { lost(); return false; }
     }
 
     String report(int revision, float[] world) throws JSONException {
+        return report(revision,world,null);
+    }
+
+    String report(int revision, float[] world, RoomSensing room) throws JSONException {
         // A camera move after a reading cannot relabel it with a later pose.
         if (latest != null && revision == generation && tracking && confirmed && upright(world))
             return latest.observation;
-        return observation(revision,world);
+        return observation(revision,world,room);
     }
 
     String observation(int revision, float[] world) throws JSONException {
+        return observation(revision,world,null);
+    }
+
+    private String observation(int revision, float[] world, RoomSensing room) throws JSONException {
         if (revision != generation || !confirmed || !tracking || placement == null || !upright(world))
             throw new JSONException(FieldText.RECONFIRM_POSITION.text());
-        return new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
+        return encode(world,room);
+    }
+
+    /** A locked quick placement may export geometry, but never carries a
+     * camera comparison into the independent readings or confirms a survey. */
+    String quickReport(int revision, float[] world, SpatialGuide guide) throws JSONException {
+        if (revision != generation || !tracking || !guide.locked() || !upright(placement) || !upright(world) ||
+                waiting || confirmed || matched!=0 || marks.length()!=0 || interrupted!=null)
+            throw new JSONException(FieldText.RECONFIRM_POSITION.text());
+        return encode(world,guide.room);
+    }
+
+    private String encode(float[] world, RoomSensing room) throws JSONException {
+        JSONObject record = new JSONObject().put("platform","android").put("x",world[12]).put("z",world[14])
             .put("angle",Math.atan2(world[2],world[0])).put("floorY",world[13])
-            .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks).toString();
+            .put("method",matched > 0 ? "match" : "manual").put("count",matched).put("marks",marks);
+        if (room!=null) record.put("room",room.drawing(placement));
+        return record.toString();
     }
 
     // The report represents only a translation and yaw. Do not flatten scale,

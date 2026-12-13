@@ -70,15 +70,21 @@ describe('locked field rolls',()=>{
       expect(lane).toMatchObject({id,pts,side,width:.048,color:stockById(changed).color})
       expect(lane.band).toEqual(laneGeometry(pts,'floor',side,.048).band)
     }
-    const capture = {...observation,platform}
+    const room = {floors:[[[0,0],[2,0],[2,2]]],walls:[[[1,2],[2,2]]]}
+    const capture = {...observation,platform,room}
+    expect(api.nativeReport(text,JSON.stringify({...capture,room:{...room,walls:[[[1,2]]]}}),binding,changed)).toBe('')
     const reportText = api.nativeReport(text,JSON.stringify(capture),binding,changed)
     const report = await importTransfer(parseSession(reportText),[original],async()=>false)
     expect(report.attributes.handoff).toMatchObject({jobId:issued.thingId,revision:planRevision(original),
       reportRevision:after[0].reportRevision})
+    expect(report.features.site.properties.roomDrawing).toEqual({...room,revision:after[0].reportRevision})
+    const altered = structuredClone(report)
+    altered.features.site.properties.roomDrawing!.walls[0][0][0] += .01
+    expect(()=>parseSession(JSON.stringify(altered))).toThrow()
     expect(reportSource(report,[original])).toMatchObject({localChanged:false,fieldChanged:true})
     expect(report.features.key).toEqual(issued.features.key)
     expect(report.features.tagMap).toEqual(issued.features.tagMap)
-    expect(report.features.site.properties).toMatchObject({nativePlacement:capture,tapeStockId:changed,tapeWidth:.048})
+    expect(report.features.site.properties).toMatchObject({nativePlacement:{...observation,platform},tapeStockId:changed,tapeWidth:.048})
     expect(report.features.site.properties.measuredTapeWidth).toBeUndefined()
     expect(report.features.layout.properties.lines[0].lane?.stockId).toBe(changed)
     expect(runSchedule(report).map(line=>line.width)).toEqual([.048,.048])

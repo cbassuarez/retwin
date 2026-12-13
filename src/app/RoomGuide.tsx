@@ -1,3 +1,4 @@
+import { recordRoom, type RoomOutline } from '../lib/roomDrawing'
 import { CameraControls, cameraNodes } from './CameraControls'
 import { createPortal } from 'react-dom'
 import { t as msg, displayMeasure } from '../i18n'
@@ -15,10 +16,14 @@ import { replaceLayoutStock, type SessionThing } from '../lib/session'
 import { TapeGate, type CameraTape } from './TapeGate'
 import { Mitre, paperContact } from './Mitre'
 import type { AppCtx } from './ctx'
-import { Close, ChevronLeft, ChevronRight, Download } from './icons'
-import { Dialog, fmtLen } from './ui'
-import { downloadFile,phonePlan,sharePlan,supportsPlanShare } from '../lib/transfer'
+import { usePageEscape } from './useToolPages'
+import { ChevronLeft, ChevronRight, Download } from './icons'
+import { Smartphone } from 'lucide-react'
+import { fmtLen } from './ui'
+import { appClip, appleTouch, clipLink } from '../lib/appClip'
 import { TransferActions } from './PhoneTransfer'
+import { PhoneCode } from './PhoneCode'
+import { clearTape, wantsTape } from './tapeIntent'
 import { sourceNotice } from './sourceNotice'
 import '../styles/roomGuide.css'
 
@@ -138,22 +143,25 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
 const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
 
 type PickerState = {onPicker?:(open:boolean)=>void}
-export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker}:CameraTape & PickerState & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+type Capture = {onRoom?:(room:RoomOutline)=>void}
+export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker,onRoom}:CameraTape & PickerState & Capture & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
   const plan=useMemo(()=>roomGuide(session),[session])
   const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
   return plan?<div className="sp-direct">
-    <CameraEntry session={session} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+    <CameraEntry session={session} onRoom={onRoom} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
       scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
   </div>:null
 }
 
-type EntryProps = CameraTape & {
+type EntryProps = CameraTape & Capture & {
   session:SessionThing; direct?:boolean; onLaunch?:()=>void; disabled?:boolean
   plan:Plan; unit:AppCtx['units']; scan:SpatialOverlay['scan']; floorY:number; measured:boolean
 }
 
 function CameraEntry(props:EntryProps & PickerState) {
-  const [picking, setPicking] = useState(false)
+  // A layout chosen in the model step opens here at its tape picker.
+  const [picking, setPicking] = useState(()=>!!props.direct && !props.tapeReady && wantsTape(props.session.thingId))
+  useEffect(()=>{if(picking){clearTape();props.onPicker?.(true)}},[])// eslint-disable-line react-hooks/exhaustive-deps
   function pick(open:boolean) {setPicking(open);props.onPicker?.(open)}
   if (props.tapeReady) return <Preview {...props}/>
   return <>
@@ -169,12 +177,17 @@ function CameraEntry(props:EntryProps & PickerState) {
   </>
 }
 
-function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady}:EntryProps) {
+function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom}:EntryProps) {
+  // Tape can change while the original async XR session stays open.
+  const capture = useRef(onRoom)
+  capture.current = onRoom
   const [apple] = useState(()=>document.createElement('a').relList.supports?.('ar') ?? false)
   const [xr, setXR] = useState<boolean>()
   const [unlocked,unlock]=useState<Plan>()
   const preview=unlocked===plan
-  const [shared,markShared]=useState<Plan>()
+  const [sending,send]=useState(false)
+  // Safari has no WebXR. On iPhone the camera opens in the App Clip, once it exists.
+  const [clip]=useState(()=>!!appClip&&appleTouch())
   const [blocked,markBlocked]=useState<Plan>()
   const caution=sourceNotice(session)
   const [tapeOnly,showTapeOnly]=useState(false)
@@ -215,18 +228,16 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     return ()=>{ cancelled = true; if (href) URL.revokeObjectURL(href) }
   },[assetKey])
   useEffect(()=>()=>controller.current?.abort(),[])
-  async function sendToField(){
+  async function openClip(){
     if(disabled||busy)return
     setBusy(true)
     setError('')
     try{
-      const file=phonePlan(session)
+      const url=await clipLink(session)
+      if(!url){setError('This plan is too large for the App Clip.');return}
       onLaunch?.()
-      const result=supportsPlanShare(navigator,file)?await sharePlan(navigator,file):'unavailable'
-      if(result==='unavailable')downloadFile(file)
-      else if(result!=='shared')return
-      markShared(plan)
-    }catch{setError('The export failed. Check the download settings and try again.')}
+      location.assign(url)
+    }catch{setError('Retwin cannot create this file. Check the lines and measurements.')}
     finally{setBusy(false)}
   }
   async function start() {
@@ -237,14 +248,14 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     setError('')
     try {
       const root=overlay.current!
-      if(measured)await placeXR(plan,{root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!},controller.current.signal,true)
-      else {
-        const nodes=cameraNodes(root)
-        await placeXR(plan,{...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}},controller.current.signal)
-      }
+      const nodes = measured ? undefined : cameraNodes(root)
+      const controls = nodes ? {...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}}
+        : {root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!}
+      const room = await placeXR(plan,controls,controller.current.signal,measured)
+      if (room) capture.current?.(room)
     } catch {
       markBlocked(plan)
-      setError('AR could not start. Check camera permission or use the field app or Advanced.')
+      setError('AR could not start. Check camera permission or use Advanced.')
     } finally { setBusy(false) }
   }
   return <div className="rg-preview">
@@ -253,8 +264,11 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     {error && <p role="alert">{msg(error)}</p>}
     {direct && scan && (xr===false||blocked===plan) && <Mitre secondary={!!xr} disabled={disabled||busy}
       onClick={()=>showStudio(true)}>{msg('Preview placement')}</Mitre>}
-    {direct&&(xr===false||blocked===plan)&&<><button className={scan || xr ? "rg-launch rg-field" : "rg-launch crepe crepe-primary"} {...paperContact} disabled={busy||disabled} onClick={sendToField}><Download aria-hidden/>{msg("Use Retwin Field")}</button>
-       <p role="status">{shared===plan?msg("Check that the file arrived."):msg("Open the file in Retwin Field to snap to the room.")}</p></>}
+    {direct&&(xr===false||blocked===plan)&&(clip
+      ? <button className="rg-launch crepe crepe-primary" {...paperContact} disabled={busy||disabled} onClick={openClip}>{busy?msg("Opening camera…"):msg("Open camera")}</button>
+      : <button className={scan || xr ? "rg-launch rg-field" : "rg-launch crepe crepe-primary"} {...paperContact} disabled={busy||disabled}
+          onClick={()=>{onLaunch?.();send(true)}}><Smartphone aria-hidden/>{msg("Send to phone")}</button>)}
+    {sending&&<PhoneCode session={session} onClose={()=>send(false)}/>}
     {!xr&&xr!==undefined&&<details className="rg-unlocked" open={preview}
       onToggle={e=>{unlock(e.currentTarget.open?plan:undefined);showTapeOnly(false)}}>
       <summary>{msg("Advanced · Unlocked preview")}</summary>
@@ -262,14 +276,14 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
         <p>{msg("Preview only. No snapping or wall checks.")}</p>
         {apple && url && !disabled ? <a className="rg-launch" onClick={onLaunch} rel="ar" href={url+'#allowsContentScaling=0'}><img src={thumbnail()} alt={msg("Quick Look preview")}/></a> :
         !apple && url ? <a className="rg-export" href={url} download="retwin-floor.usdz"><Download size={18}/>{msg("Save for iPhone · USDZ")}</a> :
-        !error && <p>{plan.corners.length > 10000 ? msg("For a large plan, use the field app or the measurements below.") : msg("Preparing the floor preview…")}</p>}
+        !error && <p>{plan.corners.length > 10000 ? msg("For a large plan, use the measurements below.") : msg("Preparing the floor preview…")}</p>}
         {apple && !measured && url && <button className="sp-isolate" aria-pressed={tapeOnly} onClick={()=>showTapeOnly(!tapeOnly)}>{tapeOnly?msg('Include grid'):msg('Tape only')}</button>}
       </>}
     </details>}
     {!direct&&measured&&<p>{msg('Set A and B {span} apart.',{span:displayMeasure(fmtLen(plan.span,unit))+' '+unit})+' '+(xr?msg("Sight A, B, then both again."):msg("Align the rings with your marks."))}</p>}
-    {!direct&&<p>{xr?msg("Camera checks are local estimates."):msg("Use Retwin Field for guided tape checks.")} {msg("Verify critical marks independently.")}</p>}
+    {!direct&&<p>{xr?msg("Camera checks are local estimates."):msg("Send the plan to a phone for guided tape checks.")} {msg("Verify critical marks independently.")}</p>}
     {!direct&&!measured&&scan&&<button className="rg-export" type="button" disabled={disabled||busy} onClick={()=>showStudio(true)}>{msg('Preview placement')}</button>}
-    {studio&&scan&&<Suspense fallback={<p role="status">{msg('Preparing camera…')}</p>}><StudioPreview session={session} scan={scan} onStock={onStock} tapeReady onClose={()=>showStudio(false)}/></Suspense>}
+    {studio&&scan&&<Suspense fallback={<p role="status">{msg('Preparing camera…')}</p>}><StudioPreview onLaunch={onLaunch} onRoom={onRoom} session={session} scan={scan} onStock={onStock} tapeReady onClose={()=>showStudio(false)}/></Suspense>}
     {!measured ? direct && tapeReady ? createPortal(<CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/>,document.body)
       : <CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/> : <div ref={overlay} className="rg-xr">
       <div className="rg-toolbar">
@@ -306,10 +320,11 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
   const placed = !!session.features.site.properties.floorMap
   const mixed = lines.some(l=>l.plane!=='floor')
   const start = plan?.corners.findIndex(p=>p.line===lines[focus]) ?? -1
-  return <Dialog labelledBy="rg-title" className={checking?"rg":"rg rg-start"} onClose={checking?()=>showChecks(false):close}>
+  usePageEscape(checking ? () => showChecks(false) : close)
+  return <main aria-labelledby="rg-title" className={checking?"rg":"rg rg-start"}>
     <header className="rg-row">
-      <h2 id="rg-title" tabIndex={-1} data-autofocus>{msg("Placement tools")}</h2>
-      <button onClick={close} aria-label={msg("Close")}><Close/></button>
+      <h2 id="rg-title" tabIndex={-1} autoFocus>{msg("Placement tools")}</h2>
+      <button onClick={checking ? () => showChecks(false) : close}><ChevronLeft/> {msg("Back")}</button>
     </header>
     <div className="rg-scroll" ref={scroll}>
       {checking && plan && spots.length>0 && <RoomChecks plan={plan} spots={spots} unit={unit} limit={limit} back={()=>showChecks(false)}
@@ -318,11 +333,11 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
       {plan ? <>
         {mixed && <p>{msg("Showing floor lines only. Use Advanced for walls.")}</p>}
         {note&&<p className="sp-notice">{note}</p>}
-        <CameraEntry session={session} plan={plan} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
+        <CameraEntry session={session} plan={plan} onRoom={room=>ctx.patch(d=>recordRoom(d,room))} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
           scan={scan&&meta?{object:scan.object,meta}:undefined}/>
         <details>
-          <summary>{msg("Use Retwin Field on a phone")}</summary>
-          <p>{msg("Open this layout in the preview app to place, tape and check the work. The scan stays on this device.")}</p>
+          <summary>{msg("Continue on a phone")}</summary>
+          <p>{msg("Open this layout on your phone to place, tape and check the work. The scan stays on this device.")}</p>
           {plan.compact&&<p>{msg("The app uses outside marks. Switch back before transferring.")}</p>}
           <TransferActions session={session} report={false} onStock={setTape}/>
         </details>
@@ -341,9 +356,9 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
         <p>{msg("Use measured references to return to the same position and check camera alignment.")}</p>
         {!mixed && plan && <button data-preload="placement" onClick={tags}>{placed?msg("Edit placement"):msg("Survey with floor tags")} <ChevronRight/></button>}
         {!placed && <button onClick={wall}>{msg("Wall camera")} <ChevronRight/></button>}
-        <button onClick={()=>{close();ctx.openTagSheet()}}>{msg("Print tags")} <ChevronRight/></button>
+        <button onClick={ctx.openTagSheet}>{msg("Print tags")} <ChevronRight/></button>
       </details>
       </div>
     </div>
-  </Dialog>
+  </main>
 }

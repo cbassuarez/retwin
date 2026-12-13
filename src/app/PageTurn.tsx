@@ -12,7 +12,7 @@ const roots = {
 type Props = {
   scope?: keyof typeof roots
   scene: 'home' | 'about' | 'start' | 'loading' | 'plan' | 'field' | 'report' |
-    'import' | 'tape' | 'twin' | 'drawing' | 'floor' | 'orbit'
+    'settings' | 'placement' | 'tags' | 'account' | 'workflow' | 'import' | 'tape' | 'twin' | 'drawing' | 'floor' | 'orbit'
   project?: string
   children: ReactNode
 }

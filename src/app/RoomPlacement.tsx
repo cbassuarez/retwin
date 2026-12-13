@@ -9,8 +9,7 @@ import { detectTags } from '../lib/vision'
 import { floorPrintIds } from '../lib/tags'
 import { measure, metres, unitValue, type Units } from '../lib/units'
 import type { LayoutLine } from '../lib/session'
-import { Dialog } from './ui'
-import { Close, Printer } from './icons'
+import { ChevronLeft, Printer } from './icons'
 import type { AppCtx } from './ctx'
 import '../styles/placement.css'
 
@@ -68,7 +67,7 @@ function Preview({lines,marks,placement,check}:{lines:LayoutLine[];marks:FloorMa
   </svg>
 }
 
-export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print:()=>void}) {
+export function RoomPlacement({ctx,close,done,print}:{ctx:AppCtx;close:()=>void;done:()=>void;print:()=>void}) {
   const { units }=ctx
   const f=ctx.session.features
   const old=f.site.properties.floorMap
@@ -178,17 +177,18 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
     setSaving(true)
     try {
       await ctx.commit(d=>{
+        delete d.features.site.properties.roomDrawing
         if(value) d.features.site.properties.floorMap={...value,survey,confirmedAt}
         else delete d.features.site.properties.floorMap
       })
-      close()
+      done()
     } catch(e) {
       warn(e instanceof Error?e.message:'Could not save placement. Try again.')
       setSaving(false)
     }
   }
-  return <Dialog labelledBy="place-title" className="room-dialog" onClose={close}>
-    <header><h2 id="place-title">{msg("Printed floor tags")}</h2><button aria-label={msg("Close")} onClick={close}><Close/></button></header>
+  return <main aria-labelledby="place-title" className="room-page">
+    <header><h2 id="place-title" tabIndex={-1} autoFocus>{msg("Printed floor tags")}</h2><button onClick={close}><ChevronLeft/> {msg("Back")}</button></header>
     <div className="room-scroll">
       {!rows.length ? <>
         {live ? <>
@@ -256,5 +256,5 @@ export function RoomPlacement({ctx,close,print}:{ctx:AppCtx;close:()=>void;print
       </>}
       {old&&<button className="room-alt" disabled={saving} onClick={()=>apply()}>{msg("Use wall reference instead")}</button>}
     </div>
-  </Dialog>
+  </main>
 }

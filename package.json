@@ -16,7 +16,7 @@
     "train": "node training/train.mjs",
     "train:registration": "node training/register.mjs",
     "test:registration": "node training/registration-benchmark.mjs",
-    "test:never": "node native/shared/build.mjs --verify && vitest run neverEvents planSafety field.test fieldFrames floorMap transfer nativePlacement registration.test trainingRecord roomGuide roomXR roomControl fieldSheet invariance --maxWorkers=2",
+    "test:never": "node native/shared/build.mjs --verify && vitest run neverEvents planSafety field.test fieldFrames floorMap transfer nativePlacement registration.test trainingRecord roomGuide roomXR roomControl fieldSheet roomDrawing nativeTape sourceScale invariance --maxWorkers=2",
     "test:storage": "node training/storage-browser.mjs",
     "test:browser": "node training/browser.mjs",
     "test:intent": "node training/intent-browser.mjs",

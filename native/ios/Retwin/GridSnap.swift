@@ -15,6 +15,10 @@ struct GridSnap {
     let raised: [XZ]
     let observer: XZ
     var elevated: [[XZ]] = []
+    /// The LiDAR room model, when the phone has one at this floor height.
+    /// Either the floor plane or the room model can support a placement.
+    /// Every source of obstacles can block one.
+    var mesh: RoomModel?
     private var step: Float { 1 / Float(FloorGridBasis.divisions) }
     private let clearance: Float = 0.08
     private let quarter = Float.pi / 2
@@ -39,7 +43,7 @@ struct GridSnap {
         return a + (b - a) * ((enter + exit) * 0.5)
     }
 
-    func supportsCenter(_ p: XZ) -> Bool { contains(p, in: floor) }
+    func supportsCenter(_ p: XZ) -> Bool { contains(p, in: floor) || mesh?.isFloor(p) == true }
 
     private func contains(_ p: XZ, in polygon: [XZ]) -> Bool {
         guard polygon.count >= 3 else { return false }
@@ -56,7 +60,13 @@ struct GridSnap {
     /// Center inside and no boundary crossing implies support for the whole
     /// envelope, including a concave notch that misses all four corners.
     func supported(_ pose: Placement) -> Bool {
-        guard supportsCenter(pose.center) else { return false }
+        if planeSupports(pose) { return true }
+        guard let mesh else { return false }
+        return mesh.covers(pose, half: size * 0.5) { contains($0, in: floor) }
+    }
+
+    private func planeSupports(_ pose: Placement) -> Bool {
+        guard contains(pose.center, in: floor) else { return false }
         let half = size * 0.5
         var a = floor[floor.count-1]
         for b in floor {
@@ -78,7 +88,8 @@ struct GridSnap {
                 a = b
             }
         }
-        return Surface.obstruction(pose: pose, size: size, walls: walls, raised: raised)
+        if let hit = Surface.obstruction(pose: pose, size: size, walls: walls, raised: raised) { return hit }
+        return mesh?.blocker(pose, half: half)
     }
 
     /// Forbid jumping to an otherwise clear cell across an observed partition.

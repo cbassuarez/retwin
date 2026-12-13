@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Link2, LogOut, Mail, X } from 'lucide-react'
+import { Check, ChevronDown, Link2, LogOut, Mail, ArrowLeft } from 'lucide-react'
 import { t } from '../i18n'
 import type { SessionThing } from '../lib/session'
 import { accountRequest, leaveForAuth } from './accountClient'
 import { AccountDesigns } from './AccountDesigns'
-import { Button, Dialog } from './ui'
+import { Button } from './ui'
 import '../styles/account.css'
 
 type Session = { paid: boolean; csrf?: string; email?: string; methods?: ('google' | 'password')[] }
@@ -110,14 +109,14 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
 
   const methods = session?.methods ?? []
   const error = notice(message)
-  return createPortal(<Dialog className="account-dialog" labelledBy={id} onClose={onClose}>
+  return <main className="account-page" aria-labelledby={id}>
     <div className="account-body">
       <header>
         <div>
-          <h2 id={id} tabIndex={-1} data-autofocus>{t('Account')}</h2>
+          <h2 id={id} tabIndex={-1} autoFocus>{t('Account')}</h2>
           {session?.email && <p><bdi>{session.email}</bdi></p>}
         </div>
-        <button type="button" aria-label={t('Close')} onClick={onClose}><X aria-hidden /></button>
+        <button type="button" aria-label={t('Back')} onClick={onClose}><ArrowLeft aria-hidden /></button>
       </header>
       {error && <p className="account-notice" role="alert">{error}</p>}
       {!session ? message === 'unavailable'
@@ -136,10 +135,8 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
           {session.paid && session.csrf && <>
             <AccountDesigns key={session.csrf} current={current} request={request}
               onOpen={async design => {
-                // The workspace remounts the account panel during import. Close
-                // it from the parent even if the old library has unmounted.
+                if (!canLeave()) { setMessage('saving'); return }
                 await onOpen(design)
-                onClose()
               }} />
             <details className="account-methods">
               <summary>{t('Sign-in methods')}<ChevronDown aria-hidden /></summary>
@@ -162,5 +159,5 @@ export default function Account({ status, current, canLeave, onOpen, onClose }: 
         </Button>}
       </footer>
     </div>
-  </Dialog>, document.body)
+  </main>
 }

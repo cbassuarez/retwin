@@ -132,14 +132,20 @@ def phone_ends(lines, axis, station, segments):
         p, q = a[mask], b[mask]
         t = (station - p[:, cross]) / (q[:, cross] - p[:, cross])
         positions = p[:, axis] + (q[:, axis] - p[:, axis])*t
-        hits.extend((float(value), run, edge) for value, edge in zip(positions, np.flatnonzero(mask)))
+        hits.extend((float(value), run, edge, fraction) for value, edge, fraction in zip(positions, np.flatnonzero(mask), t))
     if len(hits) < 2 or min(hits)[0] == max(hits)[0]:
         return None, None
     ends = [min(hits)[0], max(hits)[0]]
     # Same order as phoneM, low then high. At exactly coincident hits, count
     # any highlighted incident segment selected by the crossing rule.
+    def marked(ranges, edge, fraction):
+        if not ranges or isinstance(ranges[0], int):
+            return edge in ranges
+        return any(i == edge and start <= fraction <= stop for i, start, stop in ranges)
+
     flags = {
-        name: [any(edge in runs[run] for value, run, edge in hits if value == end) for end in ends]
+        name: [any(marked(runs[run], edge, fraction) for value, run, edge, fraction in hits if value == end)
+               for end in ends]
         for name, runs in segments.items()
     }
     return ends, flags

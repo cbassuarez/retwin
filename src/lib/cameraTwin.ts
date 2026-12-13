@@ -4,6 +4,7 @@ import {
   ShaderMaterial, Vector3, type IUniform, type Raycaster,
 } from 'three'
 import { cameraPoints, isGaussian } from './cameraPoints'
+import { projectedSamples, splatProbes } from './splatContrast'
 import { gaussianHit } from './gaussianHit'
 import { previewFrame } from './previewFrame'
 import type { RoomGuide } from './roomGuide'
@@ -167,8 +168,14 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
   const source: CameraSource = clouds.length ? (clouds.some(p=>isGaussian(p.geometry)) ? 'gaussian' : 'cloud')
     : sample ? 'mesh' : 'empty'
   const styles: CameraStyle[] = source==='empty' ? [] : meshes.length ? ['splat','surface','wireframe'] : ['splat']
-  const points = clouds.map(p=>attach(group,cameraPoints(p.geometry,visibility),p.matrix))
-  if (sample) points.push(attach(group,cameraPoints(sample.g,visibility,sample.levels)))
+  // Plain RGB point clouds retain their recorded colors. The placement
+  // renderer opts into contrast only after the source thumbnails are drawn.
+  const splatInk = new Color(0)
+  const adaptive = sample ? [{geometry:sample.g,matrix:new Matrix4()}]
+    : clouds.filter(({geometry:g})=>isGaussian(g) || !g.attributes.color)
+  const probes = splatProbes(adaptive)
+  const points = clouds.map(p=>attach(group,cameraPoints(p.geometry,visibility,splatInk),p.matrix))
+  if (sample) points.push(attach(group,cameraPoints(sample.g,visibility,splatInk,sample.levels)))
   const levels: Levels = sample?.levels ?? [0,2]
   const panels = meshes.map(p=>attach(group,new Mesh(p.geometry, glass(p.matrix,levels,visibility)),p.matrix))
   // Small CAD files benefit from crisp cut-edge highlights. A scanned mesh's
@@ -204,8 +211,19 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
     }
     for (const edge of contours) {
       edge.visible = visibility.value>0 && (!clouds.length || value!=='splat')
-      edge.material.color.copy(value==='wireframe' ? section : ink)
+      edge.material.color = value==='wireframe' ? section : value==='splat' && splatInk.getHex() ? splatInk : ink
     }
+  }
+  function tint(rgb:number) {
+    if (splatInk.getHex()===rgb) return
+    splatInk.setHex(rgb)
+    if (selected==='splat') for (const edge of contours) edge.material.color = splatInk
+  }
+  function backdrop(projectionView: Matrix4) {
+    if (!probes.length || selected!=='splat' || !visibility.value || disposed) return []
+    for (let node:typeof group.parent = group; node; node=node.parent) if (!node.visible) return []
+    group.updateWorldMatrix(true,false)
+    return projectedSamples(probes, new Matrix4().multiplyMatrices(projectionView,group.matrixWorld))
   }
   function opacity(value: number) {
     const hidden = visibility.value===0
@@ -243,7 +261,7 @@ export function cameraTwin(plan: Pick<RoomGuide,'center'>, {scan,floorY}: LocalT
   }
   style(selected)
   opacity(1)
-  return {group,source,styles,style,opacity,hit,hasMask:masks.length>0,
+  return {group,source,styles,style,opacity,hit,backdrop,tint,hasMask:masks.length>0,
     get occlusion(){return selected==='splat'?visibility.value:0},dispose() {
     if (disposed) return
     disposed = true

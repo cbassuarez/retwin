@@ -105,3 +105,9 @@ python3 training/test_survey_validation.py
 ```
 
 The [importer runner](../training/phone-survey.mjs) calls production geometry code. The [survey script](../training/phone-survey.py) contains the dataset-specific registration, station selection and scoring. The JSON retains both endpoints, the highlighted segments at each crossing, the sign of each length difference and the grid comparisons. The separate leveling trial appears under `levelingTrial`. It never changes the production results.
+
+### Locating sensitive sections
+
+The original comparison above scores entire segments. The viewer now highlights the contiguous 5 mm sample cells that missed a probe. An affected run still requires review. Neither the probe heights nor the physical tolerance changed. For highly fragmented edges the viewer falls back to full segments.
+
+The offline comparison retains the original fixed and adaptive columns alongside `localized`. The last column tests the actual crossing fraction on each edge. Compare both flagged in-tolerance spans and missed out-of-tolerance spans before drawing conclusions from another survey. The historical counts above have not been recomputed for the localized display.

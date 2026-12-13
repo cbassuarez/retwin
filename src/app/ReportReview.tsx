@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { coverageHintText, fieldIssueText } from '../i18n/field'
 import { checkResult } from '../lib/checks'
 import type { SessionThing } from '../lib/session'
+import { printedRoom } from '../lib/roomDrawing'
 import { reportSource } from '../lib/transfer'
 import { measure, unitValue } from '../lib/units'
 import { stockById } from '../lib/tape'
@@ -39,6 +40,7 @@ export function ReportReview({ session, sessions, onClose, onOpen }: {
   const camera = session.features.camera.properties
   const ar=session.features.site.properties.nativePlacement
   const floorMap = session.features.site.properties.floorMap
+  const room = printedRoom(session)
   const result = checkResult(session)
   const mismatch = localChanged || fieldChanged
   return (
@@ -73,6 +75,13 @@ export function ReportReview({ session, sessions, onClose, onOpen }: {
           {scan.reviewNote && <p className="callout">{msg(scan.reviewNote)}</p>}
           <SourceRecord scan={scan} units={units} lines={lines} />
         </section>)}
+        {session.features.site.properties.roomDrawing && !floorMap && <section>
+          <h2>{msg('Approximate coverage')}</h2>
+          {room ? <>
+            <p>{msg('Observed floor')} · {room.floors.length} &nbsp; {msg('Observed walls')} · {room.walls.length}</p>
+            <p className="hint">{msg('Gaps are unknown. Floor edges do not indicate walls.')}</p>
+          </> : <p>{msg('No current room observations.')}</p>}
+        </section>}
         {floorMap && <section>
           <h2>{msg("Floor placement")}</h2>
           <p>{msg('{count} floor tags',{count:floorMap.marks.length})} · {floorMap.method === 'camera' ? msg("Camera measurements") : msg("Manual measurements")}</p>

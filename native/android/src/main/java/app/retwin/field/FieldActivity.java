@@ -44,7 +44,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
     private Uri source, frozenSource;
     private int shownRevision = -1, exporting = -1;
     private Button start, pick, match, confirm, save, retry, reference;
-    private CheckBox useMarks, surveyMode;
+    private CheckBox useMarks, surveyMode, floorTools;
     private View surveyActions, spatialActions;
     private Button primary, previous, next, align, close, reset;
     private Button roll;
@@ -140,7 +140,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             surface.queueEvent(() -> renderer.match(revision));
         });
         confirm = action(actions, FieldText.CONFIRM_POSITION.text(), this::askToConfirm);
-        save = action(actions, FieldText.RETURN_REPORT.text(), () -> {
+        save = action(field, FieldText.RETURN_REPORT.text(), () -> {
             int revision = shownRevision;
             surface.queueEvent(() -> renderer.report(revision));
         });
@@ -174,11 +174,11 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         scroll.addView(panel);
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.drawable.return_mark);
-        mark.setContentDescription("Retwin Field");
+        mark.setContentDescription("retwin");
         LinearLayout.LayoutParams markLayout = new LinearLayout.LayoutParams(dp(44), dp(44));
         markLayout.setMargins(dp(6), dp(10), dp(6), dp(10));
         panel.addView(mark, markLayout);
-        text(panel, "Retwin Field", 32, 0xff17212b);
+        text(panel, "retwin", 32, 0xff17212b);
         text(panel, FieldText.START_INTRO.text(), 17, 0xff48525f);
         summary = text(panel, FieldText.LOADING_TOOLS.text(), 16, 0xff154a99);
         sourceWarning = text(panel, "", 16, 0xff8c4200);
@@ -198,6 +198,17 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         LinearLayout advanced = column();
         Button options = disclosure(settings, FieldText.ADVANCED_CHECKS.text(), advanced,
                 () -> surveyMode.setChecked(false));
+        // Pro floor plan tools stay off by default: quick placement uses what the
+        // camera saw. They are free in the preview. A paid build checks its
+        // entitlement here. Independent checks and their stops are never Pro.
+        floorTools = new CheckBox(this);
+        floorTools.setText(FieldText.FLOOR_PLAN_TOOLS.text());
+        floorTools.setTextSize(16);
+        floorTools.setTextColor(0xff17212b);
+        floorTools.setMinHeight(dp(48));
+        floorTools.setChecked(getSharedPreferences("retwin", MODE_PRIVATE).getBoolean("floorPlanTools", false));
+        advanced.addView(floorTools);
+        text(advanced, FieldText.FLOOR_PLAN_HELP.text(), 14, 0xff48525f);
         text(advanced, FieldText.PLACE_IN_ROOM.text(), 20, 0xff17212b);
         surveyMode=new CheckBox(this);
         surveyMode.setText(FieldText.MANUAL_POSITION.text());
@@ -216,6 +227,13 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
         start.setEnabled(false);
         TextView quickGuide = text(advanced, FieldText.MANUAL_HELP.text(), 16, 0xff48525f);
         TextView wallGuide = text(advanced, FieldText.WALL_HELP.text(), 16, 0xff48525f);
+        wallGuide.setVisibility(floorTools.isChecked() ? View.VISIBLE : View.GONE);
+        floorTools.setOnCheckedChangeListener((view, checked) -> {
+            getSharedPreferences("retwin", MODE_PRIVATE).edit().putBoolean("floorPlanTools", checked).apply();
+            if (!checked) useMarks.setChecked(false);
+            useMarks.setVisibility(checked && plan != null && plan.marks != null ? View.VISIBLE : View.GONE);
+            wallGuide.setVisibility(checked && !useMarks.isChecked() ? View.VISIBLE : View.GONE);
+        });
         surveyMode.setOnCheckedChangeListener((view,checked)->{
             if (!checked) useMarks.setChecked(false);
             options.setText(checked ? FieldText.ADVANCED_CHECKS_ON.text() : FieldText.ADVANCED_CHECKS.text());
@@ -225,7 +243,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             if (checked) surveyMode.setChecked(true);
             marksSetup.setVisibility(checked ? View.VISIBLE : View.GONE);
             quickGuide.setVisibility(checked ? View.GONE : View.VISIBLE);
-            wallGuide.setVisibility(checked ? View.GONE : View.VISIBLE);
+            wallGuide.setVisibility(!checked && floorTools.isChecked() ? View.VISIBLE : View.GONE);
         });
         text(advanced, FieldText.GUIDE_HELP.text(), 16, 0xff48525f);
         text(advanced, FieldText.CHECKS_HELP.text() + " " + FieldText.UNSAVED_WARNING.text(), 16, 0xff48525f);
@@ -319,7 +337,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
                                         rollInk();
                                         if (incoming.marks != null) {
                                             marksSetup.setText(incoming.marks.setup);
-                                            useMarks.setVisibility(View.VISIBLE);
+                                            if (floorTools.isChecked()) useMarks.setVisibility(View.VISIBLE);
                                         }
                                         source = uri;
                                         summary.setText(incoming.name);
@@ -544,6 +562,10 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             if (stage!=current && current!=SpatialGuide.Stage.FIND)
                 controls.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             stage=current;
+            if (shownRevision!=revision) exporting=-1;
+            boolean locked=stage==SpatialGuide.Stage.CHECK || stage==SpatialGuide.Stage.TAPE;
+            save.setVisibility(locked ? View.VISIBLE : View.GONE);
+            save.setEnabled(locked && ready && exporting==-1);
             shownRevision=revision;
             boolean placing=stage==SpatialGuide.Stage.PLACE;
             boolean finding=stage==SpatialGuide.Stage.FIND;
@@ -594,7 +616,7 @@ public final class FieldActivity extends Activity implements FloorRenderer.Callb
             reference.setEnabled(ready);
             captureAction = action;
             if (action != null) reference.setText(action.label.text());
-            match.setVisibility(canMatch && !canConfirm ? View.VISIBLE : View.GONE);
+            match.setVisibility(canMatch && !canConfirm && floorTools.isChecked() ? View.VISIBLE : View.GONE);
             confirm.setVisibility(canConfirm ? View.VISIBLE : View.GONE);
             save.setVisibility(confirmed ? View.VISIBLE : View.GONE);
             match.setEnabled(canMatch);

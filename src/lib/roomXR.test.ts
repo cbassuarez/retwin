@@ -14,12 +14,13 @@ const gpu = vi.hoisted(()=>({
   space:new EventTarget(),
   loop: null as ((t:number,f:XRFrame)=>void) | null,
   mesh: null as Group | null,
+  presenting: false,
   dispose:vi.fn(),
 }))
 vi.mock('three',async importOriginal=>({
   ...await importOriginal<typeof import('three')>(),
   WebGLRenderer:class {
-    xr={setReferenceSpaceType:vi.fn(),setSession:vi.fn(),getReferenceSpace:()=>gpu.space}
+    xr={setReferenceSpaceType:vi.fn(),setSession:vi.fn(),getReferenceSpace:()=>gpu.space,isPresenting:gpu.presenting}
     setAnimationLoop(fn:typeof gpu.loop) { gpu.loop = fn }
     render(scene:Scene) { gpu.mesh = scene.children[0] as Group }
     dispose = gpu.dispose
@@ -91,7 +92,7 @@ it.each(['drift','invalid pose','replayed time','stalled stream'])(
   expect(gpu.loop).toBeNull()
 })
 
-it('hides the guide until both returns, rejects a transverse slip and allows a fresh attempt',async()=>{
+it.each(['visibility loss','exit'])('requires both returns before measured placement and handles %s',async mode=>{
   const sessionPlan = newSession('rim')
   sessionPlan.features.layout.properties.lines = [{id:'m',label:'marks',source:'manual',plane:'floor',
     pts:[[0,0,0],[3,0,0],[3,0,2],[0,0,2]]}]
@@ -109,7 +110,9 @@ it('hides the guide until both returns, rejects a transverse slip and allows a f
   let time=0
   function sight(x:number,z:number) {
     const pose = (y:number)=>({transform:{position:{x,y,z},matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]}})
-    const frame = {getViewerPose:()=>pose(1.5),getHitTestResults:()=>[{getPose:()=>pose(0)}]} as unknown as XRFrame
+    const plane = {planeSpace:{},polygon:[[0,0],[3,0],[3,2]].map(([x,z])=>({x,y:0,z}))}
+    const frame = {getViewerPose:()=>pose(1.5),getHitTestResults:()=>[{getPose:()=>pose(0)}],
+      detectedPlanes:new Set([plane]), getPose:()=>pose(0)} as unknown as XRFrame
     const tick = ()=>gpu.loop!(time+=33,frame)
     for(let i=0;i<14;i++)tick()
     expect(gpu.mesh!.visible).toBe(false)
@@ -126,6 +129,14 @@ it('hides the guide until both returns, rejects a transverse slip and allows a f
   expect(gpu.mesh!.position.x).toBeCloseTo(1.5)
   expect(gpu.mesh!.position.z).toBeCloseTo(plan.center.z-plan.a.z)
   expect(controls.hint.textContent).toContain('Unanchored preview')
+  if(mode==='exit'){
+    controls.exit.onclick!({} as PointerEvent)
+    const room = await run
+    expect(room?.floors).toHaveLength(1)
+    expect(room?.floors[0][0][0]).toBeCloseTo(3)
+    expect(room?.walls).toEqual([])
+    return
+  }
   session.dispatchEvent(new Event('visibilitychange'))
   expect(gpu.mesh!.visible).toBe(false)
   expect(controls.accept.textContent).toBe('Set A')
@@ -133,7 +144,7 @@ it('hides the guide until both returns, rejects a transverse slip and allows a f
   await run
 })
 
-it.each(['plane','hit only'])('takes the spatial path from stable floor to tape, local check and tracking loss without typing or marks (%s)',async mode=>{
+it.each(['plane','hit only','exit','abort','lost'])('takes the spatial path from stable floor to tape, local check and tracking loss without typing or marks (%s)',async mode=>{
   const plan=newSession('wall')
   plan.features.layout.properties.lines=[
     {id:'a',label:'a',plane:'floor',source:'manual',pts:[[0,0,0],[2,0,0]]},
@@ -265,6 +276,23 @@ it.each(['plane','hit only'])('takes the spatial path from stable floor to tape,
   expect(controls.root.dataset.step).toBe('tape')
   expect(held.position.equals(before)).toBe(true)
   expect(held.children.map(c=>c.uuid)).toEqual(bands)
+  if(mode==='exit'||mode==='lost'||mode==='abort') {
+    if(mode==='lost'){lost=true;tick()}
+    if(mode==='abort')controller.abort()
+    else tap(controls.exit)
+    const drawing=await run
+    if(mode!=='exit')expect(drawing).toBeUndefined()
+    else {
+      expect(drawing?.walls).toHaveLength(1)
+      expect(drawing?.floors).toHaveLength(1)
+      expect(drawing?.floors[0]).toHaveLength(4)
+      const center=roomGuide(plan)!.center
+      const corner=new Vector3(-4,0,-4).sub(held.position).applyQuaternion(held.quaternion.clone().invert())
+      expect(drawing!.floors[0][0][0]).toBeCloseTo(center.x+corner.x)
+      expect(drawing!.floors[0][0][1]).toBeCloseTo(center.z+corner.z)
+    }
+    return
+  }
   // A wall through the current run must still withdraw the guide.
   wallZ=-1
   tick()
@@ -318,6 +346,10 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
   Object.setPrototypeOf(proto,{setSize:vi.fn(),forceContextLoss:vi.fn()})
   const controller = new AbortController()
   const run = placeXR(roomGuide(plan)!,controls,controller.signal)
+  // Edit and roll gestures timestamp their snap with performance.now().
+  // Use the same clock for gestures and XR frames, including under CPU load.
+  let time=0
+  const clock=vi.spyOn(performance,'now').mockImplementation(()=>time)
   try {
     await vi.waitFor(()=>expect(gpu.loop).toBeTruthy())
     const view = new PerspectiveCamera(62,.55,.02,30)
@@ -327,7 +359,7 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
     const transform = {position:view.position,matrix:view.matrixWorld.elements}
     const viewer = {transform,views:[{transform,projectionMatrix:view.projectionMatrix.elements}]}
     const floor = {transform:{position:{x:0,y:0,z:-1},matrix:new Matrix4().makeTranslation(0,0,-1).elements}}
-    let lost=false,time=0,hasFloor=true
+    let lost=false,hasFloor=true
     const frame = {session,getViewerPose:()=>lost?null:viewer,getHitTestResults:()=>hasFloor?[{getPose:()=>floor}]:[]} as unknown as XRFrame
     const tick = (n=1)=>{for(let i=0;i<n;i++)gpu.loop!(time+=33,frame)}
     const tap = ()=>controls.accept.onclick!({} as PointerEvent)
@@ -380,6 +412,17 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
     expect(gpu.mesh!.position.toArray()).toEqual([0,0,-1])
     expect(controls.accept.disabled).toBe(false)
     expect(tools.ring.hidden).toBe(false)
+    // Out of the tray, a tap on the tile offers another model and leaves the twin in place.
+    expect(root.dataset.tray).toBe('false')
+    expect(tools.tray.setAttribute).toHaveBeenLastCalledWith('aria-label','Change model')
+    let offered=0
+    tools.tray.addEventListener('rc-model',()=>offered++)
+    pointer('pointerdown',60,745,tools.tray)
+    pointer('pointerup',60,745)
+    tick(8)
+    expect(offered).toBe(1)
+    expect(gpu.mesh!.position.toArray()).toEqual([0,0,-1])
+    expect(controls.accept.disabled).toBe(false)
     const poseBefore=gpu.mesh!.position.toArray()
     const replacement=measuredStock(32)
     expect(changeCameraTape(root,replacement)).toBe(!visualBounds)
@@ -550,7 +593,43 @@ it.each(['tape plan','visual only'])('routes camera tray, cloud hits and trackin
     expect(mesh.visible).toBe(false)
   } finally {
     controller.abort()
+    clock.mockRestore()
     Object.setPrototypeOf(proto,original)
     await run
   }
+})
+
+it('ignores page animation frames while the session presents, and stops without one', async () => {
+  const plan = newSession('rim')
+  plan.features.layout.properties.lines = [{id:'f',label:'floor',source:'manual',plane:'floor',pts:[[2,0,4],[6,0,6]]}]
+  const session = Object.assign(new EventTarget(),{
+    domOverlayState:{type:'screen'}, visibilityState:'visible',
+    requestReferenceSpace:async()=>({}), requestHitTestSource:async()=>({cancel:vi.fn()}),
+    end:async()=>{session.dispatchEvent(new Event('end'))},
+  })
+  vi.stubGlobal('navigator',{xr:{requestSession:async()=>session}})
+  vi.stubGlobal('XRRigidTransform',class {})
+  const controls = {root:{classList:{add:vi.fn(),remove:vi.fn()},dataset:{}},reset:{},hint:{},accept:{},exit:{}} as unknown as XRControls
+  const pose = (x:number,y:number,z:number)=>({transform:{position:{x,y,z},matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]}})
+  const frame = {getViewerPose:()=>pose(0,1.5,0), getHitTestResults:()=>[{getPose:()=>pose(0,0,0)}], getPose:()=>pose(0,0,0)} as unknown as XRFrame
+  for (const presenting of [true,false]) {
+    gpu.presenting = presenting
+    const controller = new AbortController()
+    const run = placeXR(roomGuide(plan)!, controls, controller.signal)
+    await vi.waitFor(()=>expect(gpu.loop).toBeTruthy())
+    let time = 0
+    for (let i = 0; i < 14; i++) {
+      gpu.loop!(time += 33, frame)
+      gpu.loop!(time += 1, undefined as unknown as XRFrame)
+      if (!presenting) break
+    }
+    if (presenting) {
+      expect(gpu.loop).toBeTruthy()
+      expect(controls.accept.disabled).toBe(false)
+      controller.abort()
+    }
+    await run
+    expect(gpu.loop).toBeNull()
+  }
+  gpu.presenting = false
 })

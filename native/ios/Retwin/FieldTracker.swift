@@ -1,5 +1,6 @@
 import ARKit
 import AVFoundation
+import Metal
 import RealityKit
 import SwiftUI
 
@@ -18,6 +19,36 @@ private extension ARPlaneAnchor {
     var unclassified: Bool {
         if case .none = classification { return true }
         return false
+    }
+}
+
+private extension MeshChunk {
+    /// Copy one scene reconstruction anchor into world space. The Metal
+    /// buffers belong to ARKit and must not outlive the delegate callback.
+    init?(_ anchor: ARMeshAnchor) {
+        let geometry = anchor.geometry
+        let source = geometry.vertices, element = geometry.faces
+        guard source.format == .float3, element.indexCountPerPrimitive == 3, element.bytesPerIndex == 4,
+              (1...65_536).contains(source.count), (1...131_072).contains(element.count) else { return nil }
+        let transform = anchor.transform
+        let base = source.buffer.contents().advanced(by: source.offset)
+        var points = [XYZ]()
+        points.reserveCapacity(source.count)
+        for i in 0..<source.count {
+            let p = base.advanced(by: i * source.stride).assumingMemoryBound(to: Float.self)
+            let world = transform * SIMD4(p[0], p[1], p[2], 1)
+            points.append(XYZ(world.x, world.y, world.z))
+        }
+        let indices = element.buffer.contents().assumingMemoryBound(to: UInt32.self)
+        var faces = [SIMD3<UInt32>]()
+        faces.reserveCapacity(element.count)
+        for i in 0..<element.count { faces.append(SIMD3(indices[3*i], indices[3*i+1], indices[3*i+2])) }
+        var kinds = [UInt8]()
+        if let labels = geometry.classification, labels.format == .uchar, labels.count == element.count {
+            let start = labels.buffer.contents().advanced(by: labels.offset)
+            kinds = (0..<labels.count).map { start.advanced(by: $0 * labels.stride).assumingMemoryBound(to: UInt8.self).pointee }
+        }
+        self.init(id: anchor.identifier, vertices: points, faces: faces, kinds: kinds)
     }
 }
 
@@ -125,6 +156,16 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     @Published private(set) var offset = XZ.zero { didSet { reposition() } }
     let supported = ARWorldTrackingConfiguration.isSupported
     let depth = ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
+    /// LiDAR devices build the room model from ARKit scene reconstruction.
+    let meshing = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) ||
+        ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
+    private var roomBuilder = RoomBuilder()
+    private var room: RoomModel?
+    private var roomFloor: RoomFloor?
+    private var sentFloor: RoomFloor?
+    private var meshPending = Set<UUID>()
+    private var meshRemoved = [UUID]()
+    private var meshSentAt = -Double.infinity
 
     private let solver = Solver()
     private var anchor: ARAnchor?
@@ -185,7 +226,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         defer { starting = false }
         let token = generation
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            error = fieldText("Allow camera access for Retwin Field in Settings.")
+            error = fieldText("Allow camera access for retwin in Settings.")
             return
         }
         guard generation == token, view == nil, !opening, self.plan?.binding == plan.binding else { return }
@@ -220,9 +261,16 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         config.worldAlignment = .gravity
         config.planeDetection = [.horizontal, .vertical]
         if depth { config.frameSemantics.insert(.sceneDepth) }
+        // Occlusion stays off. Floor mesh noise would hide tape guides that lie on the floor.
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) {
+            config.sceneReconstruction = .meshWithClassification
+        } else if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            config.sceneReconstruction = .mesh
+        }
+        dropRoom()
         camera.session.delegateQueue = .main
         camera.session.delegate = self
-        status = fieldText("Move slowly to find the floor.")
+        status = meshing ? fieldText("Walk slowly. Show the floor around the work area.") : fieldText("Move slowly to find the floor.")
         view = camera
         camera.session.run(config, options: [.resetTracking, .removeExistingAnchors])
         watchdog = Task { [weak self] in
@@ -244,6 +292,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         watchdog = nil
         view?.session.delegate = nil
         reset()
+        dropRoom()
         view?.session.pause()
         checkpoints = nil
         guides = nil
@@ -254,9 +303,63 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
 
     func rescan() {
         reset(keepRoomChoice: true)
+        dropRoom()
         if let session = view?.session, let configuration = session.configuration {
             session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
         }
+    }
+
+    /// The room model lives as long as the tracking session. A withdrawal or a
+    /// pause keeps it. A new session or a tracking reset starts it again.
+    private func dropRoom() {
+        roomBuilder = RoomBuilder()
+        room = nil
+        roomFloor = nil
+        sentFloor = nil
+        meshPending.removeAll()
+        meshRemoved.removeAll()
+        meshSentAt = -.infinity
+    }
+
+    private func noteMesh(_ anchors: [ARAnchor]) {
+        guard meshing else { return }
+        for case let mesh as ARMeshAnchor in anchors { meshPending.insert(mesh.identifier) }
+    }
+
+    private func noteFloor(_ y: Float, _ frame: ARFrame) {
+        guard meshing, roomFloor.map({ abs($0.y - y) > RoomModel.floorBand }) ?? true else { return }
+        roomFloor = RoomFloor(y: y, center: frame.camera.transform.columns.3.xz)
+    }
+
+    /// Copy the newest geometry of changed mesh anchors at most twice a second.
+    private func flushMesh(_ frame: ARFrame) {
+        guard meshing, frame.timestamp - meshSentAt >= 0.5 else { return }
+        var present = Set<UUID>()
+        var changed = [MeshChunk]()
+        for case let mesh as ARMeshAnchor in frame.anchors {
+            present.insert(mesh.identifier)
+            guard changed.count < 64, meshPending.contains(mesh.identifier) else { continue }
+            meshPending.remove(mesh.identifier)
+            if let chunk = MeshChunk(mesh) { changed.append(chunk) }
+        }
+        meshPending.formIntersection(present)
+        let removed = meshRemoved
+        guard !changed.isEmpty || !removed.isEmpty || roomFloor != sentFloor else { return }
+        meshSentAt = frame.timestamp
+        meshRemoved.removeAll()
+        sentFloor = roomFloor
+        let builder = roomBuilder, floor = roomFloor
+        Task { [weak self] in
+            let next = await builder.update(changed, removed: removed, floor: floor)
+            guard let self, self.roomBuilder === builder, let next,
+                  next.revision > (self.room?.revision ?? 0) else { return }
+            self.room = next
+        }
+    }
+
+    private func usableRoom(_ level: Float) -> RoomModel? {
+        guard let room, abs(room.floorY - level) <= RoomModel.floorBand else { return nil }
+        return room
     }
 
     private func reset(keepRoomChoice: Bool = false) {
@@ -541,7 +644,8 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
                 return
             }
         }
-        record = FieldRecord(placement: pose, plan: plan, matches: matchCount)
+        record = FieldRecord(placement: pose, plan: plan, matches: matchCount,
+                             room: fieldRoom(frame, pose: pose, plan: plan))
         lockedSize = plan.occupiedSize
         approved = true
         matchNote = ""
@@ -722,8 +826,15 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
 
     nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { false }
 
+    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        guard session === view?.session else { return }
+        noteMesh(anchors)
+    }
+
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-        guard session === view?.session, tracking, !approved, !recovering,
+        guard session === view?.session else { return }
+        noteMesh(anchors)
+        guard tracking, !approved, !recovering,
               let camera = currentFrame()?.camera.transform.columns.3 else { return }
         grid.changed(anchors)
         for case let wall as ARPlaneAnchor in anchors where wall.alignment == .vertical {
@@ -757,6 +868,10 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
         guard session === view?.session else { return }
         for removed in anchors {
+            if removed is ARMeshAnchor {
+                meshPending.remove(removed.identifier)
+                meshRemoved.append(removed.identifier)
+            }
             grid.clear(removing: removed.identifier)
             tracks[removed.identifier] = nil
             if removed.identifier == anchor?.identifier || removed.identifier == tip?.identifier ||
@@ -781,6 +896,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         case .ready: break
         }
         tracking = true
+        flushMesh(current)
         if proposed != nil && !checkPlacement(current) { return }
         if recovering {
             if !canResume {
@@ -823,6 +939,7 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
                 } else { span = nil }
             }
             aim.add(hit, at: current.timestamp)
+            if let hit { noteFloor(hit.position.y, current) }
             var ready = false
             let instruction: String
             if method == .grid {
@@ -878,7 +995,8 @@ final class FieldTracker: NSObject, ObservableObject, @preconcurrency ARSessionD
         }
         guard frame.timestamp - lastFrame > 0.20 else { return }
         lastFrame = frame.timestamp
-        let sensor = frame.sceneDepth.map(depthReading) ?? (depth ? fieldText("Depth pending") : fieldText("Camera + motion"))
+        var sensor = frame.sceneDepth.map(depthReading) ?? (depth ? fieldText("Depth pending") : fieldText("Camera + motion"))
+        if let room { sensor = fieldFormat("%@ · Room model: %.1f m² of floor", sensor, room.floorArea) }
         if separateRoom {
             diagnostics = sensor
             return
@@ -1148,7 +1266,7 @@ extension FieldTracker {
 
     // Any observed vertical partition can block a snap. Only stable walls
     // observed from separated viewpoints can attract a keyed placement.
-    private func walls(_ frame: ARFrame) -> [Wall] {
+    private func walls(_ frame: ARFrame, forPrint: Bool = false) -> [Wall] {
         frame.anchors.compactMap { a -> Wall? in
             guard let wall = a as? ARPlaneAnchor, wall.alignment == .vertical else { return nil }
             let m = wall.transform, c = (m * SIMD4(wall.center,1)).xz
@@ -1163,8 +1281,31 @@ extension FieldTracker {
                 return Wall(a: c + a * axis, b: c + b * axis, range: multi.range,
                             incidence: multi.incidence, scatter: multi.scatter, views: multi.views)
             }
+            // Keep single-view obstacles in collision tests. Print a wall only
+            // when classified by ARKit or supported by the observations above.
+            if forPrint && wall.classification != .wall { return nil }
             return Wall(a: c + a * axis, b: c + b * axis, range: 0, incidence: 0, scatter: 0, views: 1)
         }
+    }
+
+    /// Called only on approval, after checkPlacement verified this same frame.
+    private func fieldRoom(_ frame: ARFrame, pose: Placement, plan: Plan) -> FieldRoom? {
+        guard let id = evidence?.floor.id else { return nil }
+        var floors = [[XZ]]()
+        for case let plane as ARPlaneAnchor in frame.anchors where plane.alignment == .horizontal {
+            let accepted = plane.identifier == id
+            let level = (plane.transform * SIMD4(plane.center,1)).y
+            guard accepted || (plane.classification == .floor && abs(level - pose.floorY) <= plan.driftLimit) else { continue }
+            let vertices = plane.geometry.boundaryVertices
+            guard (3...2048).contains(vertices.count) else { continue }
+            let polygon = vertices.map { (plane.transform * SIMD4($0,1)).xz }
+            if accepted { floors.insert(polygon, at: 0) }
+            else if floors.count < 64 { floors.append(polygon) }
+        }
+        let mesh = usableRoom(pose.floorY)
+        if let mesh { floors = mesh.floorOutlines(around: pose.center) + floors }
+        return FieldRoom(placement: pose, planCenter: plan.center, floors: floors,
+                         walls: RoomModel.adding(mesh?.walls ?? [], to: walls(frame, forPrint: true)))
     }
 
     private func proposeGrid(frame: ARFrame, floor: FloorObservation, point: FloorAim.Hit, view: ARView, plan: Plan) {
@@ -1192,6 +1333,7 @@ extension FieldTracker {
     }
 
     private func observeDepth(_ frame: ARFrame, floorY: Float) {
+        noteFloor(floorY, frame)
         guard frame.timestamp - sampledAt >= 0.12 else { return }
         sampledAt = frame.timestamp
         raised = obstacleMap.add(CameraSamples(frame).floorSamples(floorY: floorY).raised, time: frame.timestamp)
@@ -1208,8 +1350,10 @@ extension FieldTracker {
                   (0.09...2.2).contains((other.transform * SIMD4(other.center,1)).y - level) else { return nil }
             return other.geometry.boundaryVertices.map { (other.transform * SIMD4($0,1)).xz }
         }
-        return GridSnap(grid: axes, size: plan.occupiedSize, floor: boundary, walls: walls(frame),
-                        raised: raised, observer: frame.camera.transform.columns.3.xz, elevated: raisedPlanes)
+        let mesh = usableRoom(level)
+        return GridSnap(grid: axes, size: plan.occupiedSize, floor: boundary,
+                        walls: RoomModel.adding(mesh?.walls ?? [], to: walls(frame)),
+                        raised: raised, observer: frame.camera.transform.columns.3.xz, elevated: raisedPlanes, mesh: mesh)
     }
 
     // Drag and rotation supply intent only. No continuous touch transform ever
@@ -1279,7 +1423,9 @@ extension FieldTracker {
             return hit.anchor?.identifier == floor && abs(hit.worldTransform.columns.3.y - pose.floorY) <= plan.driftLimit
         }
         guard hitFloor(pose.center) else { return false }
-        if corners {
+        // The floor plane is often smaller than the floor that the mesh has seen.
+        // The center raycast above still rules out a tabletop over the floor.
+        if corners, usableRoom(pose.floorY)?.covers(pose, half: plan.occupiedSize / 2) != true {
             let r = plan.occupiedSize / 2
             for v in [r,-r,XZ(-r.x,r.y),XZ(r.x,-r.y)] {
                 if !hitFloor(pose.center + Placement.rotate(v, by: pose.angle)) { return false }

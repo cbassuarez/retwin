@@ -3,7 +3,7 @@ import { decimalInput, displayMeasure, locale, t } from '../i18n'
 import { endName, extraSpans, spanVisible } from '../lib/extraSpan'
 import type { Vec3 } from '../lib/linalg'
 import { limit } from '../lib/sourceReview'
-import { spanResult, type ExtraSpan, type SourceScale } from '../lib/sourceScale'
+import { maxReadings, spanResult, type ExtraSpan, type SourceScale } from '../lib/sourceScale'
 import { measure, metres, type Units } from '../lib/units'
 import { drawing } from './sourceSectionPath'
 
@@ -50,11 +50,21 @@ export function ExtraRecord({ units, scale, extra, lines }: Context & { extra: E
   </div>
 }
 
-function Reading({ before, lines, omit, scale, units, onCompare }: Input) {
-  // An explicit remeasurement stays on the original pair. The last result
-  // remains on the plan until its replacement is recorded.
-  const choices = useMemo(() => scale.extra ? [scale.extra.points] :
-    extraSpans(before, lines, omit, scale), [before, lines, omit, scale])
+export function PreviousReadings({scale,units,lines}: Context) {
+  const [expanded,setExpanded] = useState(false)
+  if (!scale.previous?.length) return null
+  return <details className="source-check" onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary>{t('Previous readings')} · {scale.previous.length}</summary>
+    {expanded && scale.previous.map((extra,i) =>
+      <ExtraRecord key={i} units={units} scale={scale} extra={extra} lines={lines} />)}
+  </details>
+}
+
+function Reading({ before, lines, omit, scale, units, onCompare, repeat }: Input & { repeat?:boolean }) {
+  const choices = useMemo(() => repeat && scale.extra ? [scale.extra.points] :
+    extraSpans(before, lines, omit, scale).filter(pair =>
+      !scale.extra || JSON.stringify(pair) !== JSON.stringify(scale.extra.points)),
+    [before, lines, omit, scale, repeat])
   const [index, choose] = useState(0)
   const [raw, setRaw] = useState('')
   const points = choices[index]
@@ -88,12 +98,18 @@ function Reading({ before, lines, omit, scale, units, onCompare }: Input) {
 export function ExtraDistance(props: Input) {
   const { scale, units, lines, omit } = props
   const [open, show] = useState(false)
+  const [repeat, setRepeat] = useState(false)
   const shown = useMemo(() => lines.filter((_,i) => !omit.includes(i)), [lines, omit])
   if (scale.extra) return <>
     <ExtraRecord units={units} scale={scale} extra={scale.extra} lines={shown} />
-    {spanVisible(scale.extra.points, shown) && (open
-      ? <Reading key={locale()} {...props} onCompare={value => { show(false); props.onCompare(value) }} />
-      : <button type="button" className="sp-link" onClick={() => show(true)}>{t('Record again')}</button>)}
+    <PreviousReadings units={units} scale={scale} lines={shown} />
+    {(scale.previous?.length ?? 0)+1 >= maxReadings ? <p>{t('Reading limit reached.')}</p> : open ? <>
+      <Reading key={locale()} {...props} repeat={repeat} onCompare={value => { show(false); props.onCompare(value) }} />
+      <button type="button" className="sp-link" onClick={()=>show(false)}>{t('Cancel')}</button>
+    </> : <div className="sp-links">
+      {spanVisible(scale.extra.points,shown) && <button type="button" onClick={() => { setRepeat(true); show(true) }}>{t('Record again')}</button>}
+      <button type="button" onClick={() => { setRepeat(false); show(true) }}>{t('Check another distance')}</button>
+    </div>}
   </>
   return <details className="source-check" onToggle={e => show(e.currentTarget.open)}>
     <summary>{t('Check another distance')}</summary>

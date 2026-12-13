@@ -290,3 +290,13 @@ it('revokes the session server-side on logout and returns the fixed provider log
   expect(await old.session()).toEqual({ paid: false })
   expect((await old.request('/designs', { csrf })).status).toBe(401)
 })
+
+it('lists only the retwin iPhone apps that may finish sign-in', async () => {
+  const get = (extra: object) => worker.fetch(new Request(config.ORIGIN + '/.well-known/apple-app-site-association'),
+    { ...config, ...extra } as Parameters<typeof worker.fetch>[1])
+  expect((await get({})).status).toBe(404)
+  const response = await get({ APPLE_APP_IDS: 'ABCDE12345.app.retwin, ABCDE12345.app.retwin.Clip,ABCDE12345.com.other' })
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Content-Type')).toMatch(/^application\/json/)
+  expect(await response.json()).toEqual({ webcredentials: { apps: ['ABCDE12345.app.retwin', 'ABCDE12345.app.retwin.Clip'] } })
+})

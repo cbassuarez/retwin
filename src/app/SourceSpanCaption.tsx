@@ -14,9 +14,11 @@ export function printedSpan(session: SessionThing) {
   if (!scale?.extra || section?.cut !== scale.cut || section.contact) return
   const paths = layout.properties.lines.filter(l => l.source === 'twin-section' &&
     l.scanId === id && l.plane === 'floor').map(l => l.pts)
-  const { points, measured } = scale.extra
-  if (!spanVisible(points, paths)) return
-  return { points, measured, cut: scale.cut, end: endName(scale, points), ...spanResult(scale.extra) }
+  const conflict = [scale.extra,...(scale.previous ?? [])].find(item =>
+    spanResult(item).disagrees && spanVisible(item.points,paths))
+  if (!conflict) return
+  const { points, measured } = conflict
+  return { points, measured, cut: scale.cut, end: endName(scale, points), ...spanResult(conflict) }
 }
 
 export function SourceSpanCaption({ span, units }: {

@@ -271,7 +271,12 @@ export class CameraInteraction {
     if(!g||g.id!==e.pointerId)return
     if(!g.moved&&(g.tile||g.relative)){
       this.end()
-      this.intent.pick()
+      // In the tray, a tap suggests a placement. Out of it, the tile shows the
+      // model, and a tap offers another one. The placement stays as it was.
+      if(g.tile&&this.root.dataset.tray==='false'){
+        this.intent.cancel()
+        this.ui.tray.dispatchEvent(new Event('rc-model'))
+      }else this.intent.pick()
       return
     }
     if(!g.moved)this.moveTo(this.point(e))
@@ -307,7 +312,12 @@ export class CameraInteraction {
     this.frame=frame
     this.anchor=frame&&point&&this.width?projectAnchor(frame,point,this.width,this.height):null
     const root=this.root,{ring,loupe,turn,appearance,status:label}=this.ui
-    if(root.dataset.tray!==String(tray))root.dataset.tray=String(tray)
+    if(root.dataset.tray!==String(tray)){
+      root.dataset.tray=String(tray)
+      const label=tray?t('Drag onto the grid'):t('Change model')
+      this.ui.tray.setAttribute('aria-label',label)
+      this.ui.tray.title=label
+    }
     if(root.dataset.blocked!==String(blocked))root.dataset.blocked=String(blocked)
     setText(label,status)
     turn.disabled=this.dragging

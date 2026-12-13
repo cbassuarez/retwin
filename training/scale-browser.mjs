@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { openAdvancedTool } from './settings-navigation.mjs'
+import { resumeLayout } from './model-step.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = new URL(process.env.RETWIN_URL || 'http://127.0.0.1:4173/')
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(url.hostname))
@@ -75,9 +76,13 @@ try {
       await button('Record again').click()
       await input.fill('0')
       assert.equal(await record.locator('.sp-notice').count(),1)
-      await input.fill('950')
+      await input.fill('980')
       await compare.click()
       await button('Choose tape').click()
+      // Without WebXR the tape step offers the phone code, not the camera.
+      await shot('tape')
+      await button('Send to phone').filter({visible:true}).click()
+      await page.locator('dialog.phone-handoff[open]').waitFor()
     } else {
       assert.match(await record.innerText(),/agrees within 0.25 in/)
       await button('Send to phone').click()
@@ -85,22 +90,31 @@ try {
       assert.equal(await page.locator('dialog.tape-gate[open], .setup .page-1').count(),0)
     }
     const pending=page.waitForEvent('download')
-    await (error ? page.getByRole('button',{name:'Use Retwin Field'}) : button('Download plan')).click()
+    await button('Download plan').click()
     const doc=JSON.parse(await readFile(await (await pending).path(),'utf8'))
     const scan=doc.features.twin.properties.scans[0], {factor,extra}=scan.sourceScale
     assert.equal(scan.reviewNote,error?'Source measurements disagree. Preview only.':'Scale adjusted from A–B. Preview only.')
     assert.ok(Math.abs(factor - 1/1.02)<1e-6)
     assert.equal(doc.features.checks.properties.entries.length,0)
     const [[x,z],[u,v]]=extra.points
-    assert.ok(Math.abs(Math.hypot(x-u,z-v)-extra.measured-error)<1e-6)
+    assert.ok(Math.abs(Math.hypot(x-u,z-v)-extra.measured)<1e-6)
+    if(error)assert.deepEqual(scan.sourceScale.previous,[{points:extra.points,measured:.95}])
     const saved=await context.newPage()
     saved.setDefaultTimeout(12000)
     await saved.goto(url.href)
-    await saved.getByRole('button',{name:/Resume layout/}).click()
+    await resumeLayout(saved)
     await saved.locator('.source-record summary').click()
     const restored=saved.locator('.source-record .extra-record')
     await restored.waitFor()
-    assert.equal(await restored.locator('.sp-notice').count(),error ? 1 : 0)
+    assert.equal(await restored.locator('.sp-notice').count(),0)
+    if(error){
+      const previous=saved.locator('.source-record .source-check summary')
+      await previous.click()
+      await saved.locator('.source-record .source-check .extra-record .sp-notice').waitFor()
+      assert.equal(await saved.locator('.source-record .extra-record .sp-notice').count(),1)
+      await previous.click()
+      await saved.locator('.source-record .source-check .extra-record').waitFor({state:'detached'})
+    }
     assert.equal(await restored.locator('circle').count(),2)
     await openAdvancedTool(saved,'Floor plan')
     await saved.getByRole('button',{name:'Field sheet',exact:true}).click()

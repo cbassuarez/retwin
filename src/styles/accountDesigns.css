@@ -77,3 +77,10 @@
   .design-detail { display: grid; }
   .design-heading { gap: 6px; }
 }
+
+.design-row > .btn:first-child > span, .design-detail time { min-width: 0; overflow-wrap: anywhere; }
+.design-row .design-open { flex-shrink: 0; }
+.design-row bdi { white-space: normal; overflow-wrap: anywhere; }
+@container designs (max-width: 395px) {
+  .design-row > .btn:first-child, .design-detail { grid-template-columns: minmax(0,1fr); }
+}

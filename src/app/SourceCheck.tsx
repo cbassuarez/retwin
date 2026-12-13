@@ -6,7 +6,7 @@ import { compareDimensions, letters, spans, usableTriangle, type SourceDimension
 import { limit, type SourceComparison } from '../lib/sourceReview'
 import { scaleCandidate, type SourceScale } from '../lib/sourceScale'
 import { drawing } from './sourceSectionPath'
-import { ExtraRecord } from './ExtraDistance'
+import { ExtraRecord, PreviousReadings } from './ExtraDistance'
 import { measure, metres, type Units } from '../lib/units'
 import '../styles/sourceCheck.css'
 
@@ -67,6 +67,7 @@ export function SourceRecord({ scan, units, lines }: { scan: ScanMeta; units: Un
     </div>}
     {scale ? <>
       <ScaleReceipt scale={scale} units={units} />
+      {open && <PreviousReadings scale={scale} units={units} lines={paths} />}
       {open && scale.extra && <ExtraRecord units={units} scale={scale} extra={scale.extra} lines={paths} />}
     </> : <>
     <dl className="source-gaps">
