@@ -21,6 +21,13 @@ development keys.
 
 Before activation:
 
+Existing identities now return through their bound provider subject and account
+ID, even when a provider changes the verified email. The proof-of-both linking
+flow also accepts a different verified address, including Apple's private relay.
+A matching email never authenticates or merges an existing account, and linking
+does not move another account's identity or legacy license. This correction does
+not add Apple purchase claims or enable the production account UI.
+
 1. Done: [schema.sql](schema.sql), then [designs.sql](designs.sql), applied as
    additive migrations. The configured `retwin-licenses-live` D1 database already
    contains live licensing orders. Preserve those tables and records; do not

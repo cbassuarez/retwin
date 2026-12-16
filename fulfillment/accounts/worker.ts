@@ -60,6 +60,14 @@ function current(db: Database, hash: string, now: number) {
     JOIN accounts a ON a.id=i.account_id WHERE s.digest=? AND s.expires_at>?`).bind(hash, now).first<Session>()
 }
 
+// A provider subject remains the login key when its verified email changes or
+// is an Apple relay address. The account's email is only its original contact.
+function accountForSubject(db: Database, subject: string, now: number) {
+  return db.prepare(`SELECT a.id,${paidAt(now)} AS paid FROM account_identities i
+    JOIN accounts a ON a.id=i.account_id WHERE i.subject=?`)
+    .bind(subject).first<{ id: string; paid: number }>()
+}
+
 // A link starts with a fresh sign-in to the existing identity. After that
 // proof, a new single-use transaction asks for the connection being linked.
 async function begin(env: Env, now: number, stage: Login['stage'], view: Login['view'],
@@ -105,10 +113,11 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
     if (!method) return done('error')
     const subject = env.AUTH0_ISSUER + '/' + sub
     const hash = await cookie(req, sessionKey)
+    let account = await accountForSubject(db, subject, now)
     if (login.stage !== 'login') {
       if (hash !== login.session_digest) return done('mismatch')
       const session = await current(db, hash, now)
-      if (!session?.paid || session.email !== email) return done('mismatch')
+      if (!session?.paid) return done('mismatch')
       if (login.stage === 'confirm') {
         if (subject !== session.subject) return done('mismatch')
         // Without a choice, link Google to a password account and a password to the others.
@@ -116,12 +125,19 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
         return begin(env, now, 'link', login.view, hash, target, target)
       }
       if (method === session.method || (login.target && method !== login.target)) return done('mismatch')
+      // A different operator's unclaimed perpetual license must retain its
+      // own claim path. Linking identities is not an account/entitlement merge.
+      const otherLicense = await db.prepare(`SELECT 1 FROM orders WHERE operator_email=?
+        AND operator_email<>? AND status='paid' AND code IS NOT NULL LIMIT 1`)
+        .bind(email, session.email).first()
+      if (otherLicense) return done('mismatch')
       const inserted = await db.prepare(`INSERT OR IGNORE INTO account_identities(subject,account_id,method,created_at)
         SELECT ?,a.id,?,? FROM accounts a WHERE a.id=? AND ${paidAt(now)}
         AND EXISTS (SELECT 1 FROM account_sessions WHERE digest=? AND subject=? AND expires_at>?)`)
         .bind(subject, method, now, session.id, hash, session.subject, now).run()
       if (!inserted.meta.changes) return done('mismatch')
-    } else {
+      account = await accountForSubject(db, subject, now)
+    } else if (!account) {
       // Only the creator can attach the first identity. A competing callback
       // cannot bind to an existing account by matching a verified email.
       const id = crypto.randomUUID()
@@ -133,13 +149,16 @@ async function callback(req: Request, env: Env, url: URL, now: number) {
           SELECT ?,id,?,? FROM accounts WHERE id=?`).bind(subject, method, now, id),
       ])
     }
-    const account = await db.prepare(`SELECT ${paidAt(now)} AS paid, EXISTS(SELECT 1 FROM account_identities
-      WHERE account_id=a.id AND subject=?) AS bound FROM accounts a WHERE a.email=?`)
-      .bind(subject, email).first<{ paid: number; bound: number }>()
+    if (!account) account = await accountForSubject(db, subject, now)
     // An account is made only with Pro. Once made, it stays open without Pro, read-only,
     // so its owner can still open, export and delete it (App Review 5.1.1(v)).
-    if (!account) return done('unpaid')
-    if (!account.bound) return done(account.paid ? 'original' : 'unpaid')
+    if (!account) {
+      // A matching email is only a legacy claim/conflict hint. It never
+      // authenticates an existing library or attaches another sign-in to it.
+      const claimed = await db.prepare(`SELECT ${paidAt(now)} AS paid FROM accounts a WHERE a.email=?`)
+        .bind(email).first<{ paid: number }>()
+      return done(claimed?.paid ? 'original' : 'unpaid')
+    }
     const token = random()
     await db.batch([
       db.prepare('DELETE FROM account_sessions WHERE digest=?').bind(hash),

@@ -196,6 +196,79 @@ it('links Apple as a third method, only the method asked for', async () => {
   expect(new URL((await direct.json()).url).searchParams.get('connection')).toBe('apple')
 })
 
+it('links a hidden Apple email with both proofs and returns by subject after provider emails change', async () => {
+  const { browser, sqlite } = fixture()
+  const client = browser()
+  const { csrf } = await client.login()
+  const original = sqlite.prepare('SELECT id,email FROM accounts').get()
+  const start = await client.request('/link?method=apple', { csrf })
+  const first = await client.callback(authorization((await start.json()).url, 'Username-Password-Authentication'),
+    { ...password, email: 'changed-password@example.test' })
+  const relay = { ...apple, email: 'opaque@privaterelay.appleid.com' }
+  const linked = await client.callback(authorization(first.headers.get('location')!, 'apple'), relay)
+  expect(linked.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=linked#home')
+  for (const identity of [relay, { ...relay, email: 'changed-relay@example.test' }]) {
+    const returning = await browser().login(identity)
+    expect(returning).toMatchObject({ paid: true, email })
+    expect(returning.methods.sort()).toEqual(['apple', 'password'])
+  }
+  expect(sqlite.prepare('SELECT id,email FROM accounts').all()).toEqual([original])
+  const linkedAccount = sqlite.prepare('SELECT account_id FROM account_identities WHERE subject=?')
+    .get(config.AUTH0_ISSUER + '/' + relay.sub)
+  expect(linkedAccount).toEqual({ account_id: original!.id })
+  // Losing Pro does not strand the linked identity's read-only account.
+  sqlite.exec("UPDATE orders SET status='refunded' WHERE id='order'")
+  const reader = browser(), readonly = await reader.login(relay)
+  expect(readonly).toMatchObject({ paid: false, email, plan: null })
+  expect((await reader.request('/designs', { csrf: readonly.csrf })).status).toBe(200)
+  expect((await reader.request('/designs', { csrf: readonly.csrf, body: '{}' })).status).toBe(403)
+  expect((await reader.request('/link', { csrf: readonly.csrf })).status).toBe(403)
+})
+
+it('links a Google identity with another verified email without changing the account contact', async () => {
+  const { browser, sqlite } = fixture()
+  const client = browser()
+  const { csrf } = await client.login()
+  const alias = { ...google, email: 'google-alias@example.test' }
+  const first = await client.callback(await client.start(csrf), password)
+  const linked = await client.callback(authorization(first.headers.get('location')!, 'google-oauth2'), alias)
+  expect(linked.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=linked#home')
+  const returning = await browser().login(alias)
+  expect(returning).toMatchObject({ paid: true, email })
+  expect(returning.methods.sort()).toEqual(['google', 'password'])
+  expect(sqlite.prepare('SELECT email FROM accounts').all()).toEqual([{ email }])
+})
+
+it('keeps an existing subject on its account when its new email matches another paid account', async () => {
+  const { browser, sqlite } = fixture()
+  await browser().login(password)
+  await browser().login(other)
+  const before = sqlite.prepare('SELECT id,email FROM accounts ORDER BY email').all()
+  const returning = await browser().login({ ...password, email: other.email })
+  expect(returning).toMatchObject({ paid: true, email, methods: ['password'] })
+  expect(sqlite.prepare('SELECT id,email FROM accounts ORDER BY email').all()).toEqual(before)
+  expect(await browser().login(other)).toMatchObject({ paid: true, email: other.email, methods: ['google'] })
+})
+
+it('does not move an identity already bound to another Pro account even after both fresh proofs', async () => {
+  const { browser, sqlite } = fixture()
+  const client = browser(), second = browser()
+  const { csrf } = await client.login(password)
+  await second.login(other)
+  // Its Pro now comes from a plan, not the legacy email claim. The subject's
+  // existing binding must itself prevent a cross-account move or merge.
+  sqlite.exec("UPDATE orders SET status='refunded' WHERE id='other'")
+  sqlite.prepare(`INSERT INTO account_plans(id,account_id,source,external_id,status,created_at,updated_at)
+    SELECT 'second-plan',id,'stripe','sub_second','active',1,1 FROM accounts WHERE email=?`).run(other.email)
+  const before = sqlite.prepare('SELECT subject,account_id FROM account_identities ORDER BY subject').all()
+  const first = await client.callback(await client.start(csrf), password)
+  const linked = await client.callback(authorization(first.headers.get('location')!, 'google-oauth2'), other)
+  expect(linked.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=mismatch#home')
+  expect(sqlite.prepare('SELECT subject,account_id FROM account_identities ORDER BY subject').all()).toEqual(before)
+  expect(await client.session()).toMatchObject({ paid: true, email, methods: ['password'] })
+  expect(await second.session()).toMatchObject({ paid: true, email: other.email, methods: ['google'] })
+})
+
 it('binds a new account once when sign-ins race with the same verified email', async () => {
   const { browser, sqlite } = fixture()
   const sessions = await Promise.all([browser().login(password), browser().login(google)])
@@ -235,8 +308,10 @@ it('does not link a different first identity or a second paid operator', async (
   const { browser } = fixture()
   const client = browser()
   const { csrf } = await client.login()
-  const wrong = await client.callback(await client.start(csrf), google)
-  expect(wrong.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=mismatch#home')
+  for (const identity of [google, other]) {
+    const wrong = await client.callback(await client.start(csrf), identity)
+    expect(wrong.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=mismatch#home')
+  }
   const first = await client.callback(await client.start(csrf), password)
   const second = await client.callback(authorization(first.headers.get('location')!, 'google-oauth2'), other)
   expect(second.headers.get('location')).toBe(config.APP_ORIGIN + '/?account=mismatch#home')
