@@ -11,7 +11,7 @@ const roots = {
 
 type Props = {
   scope?: keyof typeof roots
-  scene: 'home' | 'about' | 'start' | 'loading' | 'plan' | 'field' | 'report' |
+  scene: 'home' | 'about' | 'models' | 'start' | 'loading' | 'plan' | 'field' | 'report' |
     'settings' | 'placement' | 'tags' | 'account' | 'workflow' | 'import' | 'tape' | 'twin' | 'drawing' | 'floor' | 'orbit'
   project?: string
   children: ReactNode
@@ -26,8 +26,8 @@ export function setupMounted() {
 // Only the room morph needs both complete coordinate systems. Other
 // destinations retain individual pieces of ink, never a second live page.
 function remember(source: HTMLElement, previous: Props, next: Props) {
-  const enter = next.scene === 'start' && previous.scene === 'home' && source.querySelector('.projected-room')
-  const leave = next.scene === 'home' && previous.scene === 'start' && source.querySelector('.page-0 .section-drawing')
+  const enter = next.scene === 'start' && ['home', 'models'].includes(previous.scene) && source.querySelector('.projected-room')
+  const leave = ['home', 'models'].includes(next.scene) && previous.scene === 'start' && source.querySelector('.page-0 .section-drawing')
   if (!enter && !leave) return captureLayers(source, previous.scope ?? 'site')
   const copy = source.cloneNode(true) as HTMLElement
   const box = source.getBoundingClientRect()

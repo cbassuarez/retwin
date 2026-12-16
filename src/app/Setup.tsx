@@ -426,6 +426,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
   const [placed,setPlaced]=useState<{prepared:SessionThing; saved:SessionThing}>()
   const ready = placed && placed.prepared===prepared ? placed.saved : prepared
   const launch=useRef<SessionThing>()
+  const captured=useRef<{prepared:SessionThing;saved:SessionThing}>()
   const [sending,setSending]=useState<SessionThing>()
   const saving=useRef(new WeakMap<SessionThing,Promise<void>>())
   function keep(s: SessionThing, files: File[]) {
@@ -459,9 +460,22 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
       recordRoom(next,room)
       await store.saveSession(next,opened)
       saving.current.set(next,Promise.resolve())
+      captured.current={prepared,saved:next}
       if(mounted.current)setPlaced({prepared,saved:next})
-    } catch(e) {if(mounted.current)setError(storageErrorMessage(e))}
+    } catch(e) {
+      if(mounted.current)setError(storageErrorMessage(e))
+      throw e
+    }
     finally {if(mounted.current)setBusy('')}
+  }
+  async function beforeModels() {
+    // A simulation can be opened before openingCamera saves its draft. A
+    // tracked exit can also have just saved a newer room/roll snapshot, before
+    // React has rendered that state. Never replace it with stale prepared data.
+    const saved=captured.current
+    const current=saved && saved.prepared===prepared?saved.saved:ready
+    if(!current||!draft)throw Error(t('Wait for the current save to finish.'))
+    await keep(current,draft.files)
   }
   async function finish(manual?: string, send=false) {
     if (!draft || busy) return
@@ -917,7 +931,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
           ) : (
             page===2 ? <Mitre disabled={!!busy||!ready} onClick={()=>phone?go(1):void finish(undefined,true)}>{phone?t('Choose tape'):t('Send to phone')}</Mitre> :
             phone && ready && draft ? <Suspense fallback={<span role="status">{t('Preparing camera…')}</span>}>
-              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} onRoom={saveRoom} disabled={!!busy} tapeReady onStock={cameraRoll}/>
+              <DirectCamera session={ready} scan={draft.scan} onLaunch={openingCamera} onRoom={saveRoom} beforeModels={beforeModels} disabled={!!busy} tapeReady onStock={cameraRoll}/>
             </Suspense> :
             <Mitre disabled={!!busy||!ready} onClick={()=>void finish(undefined,true)}>{phone?t('Open camera'):t('Send to phone')}</Mitre>
           )}
@@ -928,7 +942,7 @@ export default function Setup({ onNew, onLayout }: { onNew: (profile: string) =>
         <CloudPreview scan={cloud} onClose={() => setCloud(undefined)} />
       </Suspense>}
       {simulate && draft && ready && <Suspense fallback={<p role="status">{t('Preparing camera…')}</p>}>
-        <StudioPreview onLaunch={openingCamera} onRoom={saveRoom} session={ready} scan={draft.scan} onStock={cameraRoll} onClose={()=>setSimulate(false)} />
+        <StudioPreview onLaunch={openingCamera} onRoom={saveRoom} beforeModels={beforeModels} session={ready} scan={draft.scan} onStock={cameraRoll} onClose={()=>setSimulate(false)} />
       </Suspense>}
       {sheet && job && <TagSheet units={units} tags={job.features.tagMap.properties.tags} onClose={() => setSheet(false)} />}
     </div>

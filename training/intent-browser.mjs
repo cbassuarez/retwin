@@ -12,9 +12,9 @@ const browser = await chromium.launch({
 })
 const errors = []
 const setup = /\/Setup-.*\.js$/
-const cta = 'a.launch[href="#start"]'
+const cta = '[data-model-library] a.launch[href="#start"]'
 const marks = p => p.evaluate(() => performance.getEntriesByType('mark').map(m => m.name).filter(s => s.startsWith('retwin:preload:')))
-async function open(worker = false, fail) {
+async function open(worker = false, fail, models = true) {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 }, serviceWorkers: worker ? 'allow' : 'block', reducedMotion: 'reduce',
   })
@@ -25,6 +25,16 @@ async function open(worker = false, fail) {
   await page.waitForSelector('.import-action:enabled')
   await page.evaluate(() => document.fonts.ready)
   if (worker) await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  if (models) {
+    // Home first opens the shared phone model library. Only its New layout
+    // action should predictively warm Setup; opening Models must stay light.
+    await page.locator('a.launch[href="#models"]').click()
+    await page.locator('[data-model-library]').waitFor()
+    await page.locator(cta).waitFor()
+    await page.mouse.move(1, 1)
+    await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.locator('.setup').count(), 0)
+  }
   return page
 }
 
@@ -53,6 +63,19 @@ async function activate(p) {
 }
 
 try {
+  // Public guide links still share one prefetch, independently of the model
+  // library, which has its own navigation instead of the marketing footer.
+  const guide = await open(false, undefined, false)
+  const documents = []
+  guide.on('request', req => documents.push(req.url()))
+  for (const link of await guide.locator('footer a').all()) {
+    await link.hover()
+    await guide.waitForTimeout(140)
+  }
+  assert.equal(documents.filter(r => r.endsWith('/about.html')).length, 1)
+  assert.ok(!documents.some(r => setup.test(r) || /three\.module|loaders-|exampleExhibit-|\.glb|\.worker-/.test(r)))
+  await guide.close()
+
   const page = await open()
   const resources = []
   page.on('request', req => resources.push(req.url()))
@@ -74,11 +97,6 @@ try {
   assert.deepEqual(await marks(page), ['retwin:preload:aim:setup'])
   assert.equal(await page.locator('.setup').count(), 0)
   assert.equal(resources.filter(r => setup.test(r)).length, 1)
-  for (const link of await page.locator('footer a').all()) {
-    await link.hover()
-    await page.waitForTimeout(140)
-  }
-  assert.equal(resources.filter(r => r.endsWith('/about.html')).length, 1)
   await activate(page)
   assert.ok(!resources.some(r => /three\.module|loaders-|exampleExhibit-|\.glb|\.worker-/.test(r)))
   const timing = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -98,7 +116,10 @@ try {
   await page.locator('.field-sheet').waitFor()
   await page.locator('.field-sheet').getByRole('button', { name: 'Close' }).click()
   await page.locator('.app-brand').click()
-  await page.locator('footer a[href="#files"]').click()
+  if (!await page.locator('[data-model-library]').count()) await page.locator('a.launch[href="#models"]').click()
+  await page.locator('[data-model-library]').waitFor()
+  await page.getByRole('link', { name: 'About', exact: true }).first().click()
+  await page.locator('#files').scrollIntoViewIfNeeded()
   await page.waitForFunction(() => document.querySelector('#files')?.getBoundingClientRect().top < innerHeight)
   await page.getByRole('button', { name: 'Resume session' }).click()
   await page.locator('.sp-work').waitFor()
@@ -123,7 +144,8 @@ try {
   await slow.close()
 
   const press = await open()
-  await press.mouse.move(box.x + 10, box.y + 10)
+  const pressBox = await press.locator(cta).boundingBox()
+  await press.mouse.move(pressBox.x + 10, pressBox.y + 10)
   await press.mouse.down()
   assert.deepEqual(await marks(press), ['retwin:preload:press:setup'])
   await press.mouse.up()
@@ -131,7 +153,7 @@ try {
   await press.close()
 
   const cached = await open(true)
-  await cached.locator('footer a').first().hover()
+  await cached.locator('.reading-links a').first().hover()
   await cached.waitForTimeout(130)
   assert.deepEqual(await marks(cached), [])
   const response = cached.waitForResponse(setup)
@@ -169,7 +191,7 @@ try {
   assert.equal(await motion.locator('.projection-settled').count(), 1)
   await motion.close()
   assert.deepEqual(errors, [])
-  console.log('Passed negative traces, guide deduplication, failed hints, Save-Data, keyboard, offline activation and the mobile start transition')
+  console.log('Passed model-library setup intent, negative traces, guide deduplication, failed hints, Save-Data, keyboard, offline activation and the mobile start transition')
 } finally {
   await browser.close()
 }

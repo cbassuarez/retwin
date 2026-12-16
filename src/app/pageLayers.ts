@@ -84,7 +84,7 @@ export function printLayers(old: ReturnType<typeof captureLayers>, root: HTMLEle
   // Setup's focus effect runs after its child commits. Measure the new
   // positions at the top of the step even if the user scrolled to Continue.
   if (old.scope === 'setup' && !sameCopy && old.scrolled) window.scrollTo(0, 0)
-  const reverse = (from === 'settings' && to === 'plan') || (to === 'settings' && from !== 'plan') || to === 'home' || to === 'import' || from === 'tape' || from === 'drawing' || from === 'orbit'
+  const reverse = (from === 'settings' && to === 'plan') || (to === 'settings' && from !== 'plan') || to === 'home' || to === 'models' || to === 'import' || from === 'tape' || from === 'drawing' || from === 'orbit'
   const duration = site ? (reverse ? 560 : 670) : old.scope === 'drawing' ? 355 : 475
   const all: Animation[] = []
   function play(el: Element, a: Keyframe, b: Keyframe, start = 0, end = 1, ease = glide) {

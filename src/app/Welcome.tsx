@@ -5,6 +5,7 @@ import { readingFiles } from './reading/paths'
 import { InstallAction } from './InstallAction'
 import { InstalledLayouts } from './InstalledLayouts'
 import { useStandalone } from './install'
+import { inShell } from '../lib/appClip'
 import { Mitre } from './Mitre'
 import { useBrowserLayoutEffect } from './motion'
 import { About } from './About'
@@ -84,6 +85,7 @@ export function Welcome({
   const [first, second, last] = t('Tape your 3D files\nin physical space\nusing').split('\n')
   useEffect(() => {
     localizePage(page === 'about' ? 'about' : 'home')
+    if (page === 'models') document.title = t('Models') + ' · retwin'
   }, [page, language])
   useBrowserLayoutEffect(() => {
     // The target may have just mounted when viewing the guide in a session.
@@ -98,10 +100,13 @@ export function Welcome({
   const start = page === 'start'
   const about = page === 'about'
   const standalone = useStandalone()
-  const installed = standalone && !start && !about
+  // The existing phone library is the model page on every platform. App and
+  // Home Screen windows also use it as Home.
+  const installed = (page === 'models' || standalone || inShell()) && !start && !about
+  const libraryRecent = sessions[0] ?? recent
   // Keep the active project in memory while reading the guide. Fresh
   // visits have ordinary document links, including without JavaScript.
-  const inPlanner = start || ((standalone || !!recent) && documentPage() === 'home')
+  const inPlanner = start || installed || (!!recent && documentPage() === 'home')
   // Carry an explicitly shared language into the other public document.
   const query = languageQuery()
   const homeHref = inPlanner ? '#home' : './' + query
@@ -116,6 +121,7 @@ export function Welcome({
         {!start && <span className="dimension" aria-hidden />}
         {installed ? (
           <nav aria-label={t('Main')}>
+            {page === 'models' && !standalone && !inShell() && <a href="#home"><GuideIcon name="home" />{t('Home')}</a>}
             <a href="#about"><GuideIcon name="book" />{t('About')}</a>
             {account}
           </nav>
@@ -136,10 +142,11 @@ export function Welcome({
         )}
         <LanguageMenu />
       </header>
-      <main>
+      <main data-model-library={installed || undefined}>
         {!start && !about && storageError && <p className="callout" data-tone="bad" role="alert">{t(storageError)}</p>}
         {installed ? (
-          <><InstalledLayouts {...{ ready, sessions, recent, onResume, onImport, onOpen }} /><ReadingLinks query={query} /></>
+          <><InstalledLayouts {...{ ready, sessions, onImport, onOpen }} recent={libraryRecent}
+            onResume={() => { if (libraryRecent) onOpen(libraryRecent) }} /><ReadingLinks query={query} /></>
         ) : about ? (
           <><About home={homeHref} start={startHref} /><ReadingLinks query={query} /></>
         ) : start ? (
@@ -156,8 +163,7 @@ export function Welcome({
                 {recent?.attributes.handoff?.kind === 'report' ? (
                   <Mitre onClick={onResume}>{t('Review report')}</Mitre>
                 ) : (
-                  // Straight to setup's first page, Bring in a scan.
-                  <Mitre href="#start">{recent ? t('Resume layout') : t('Try retwin')}</Mitre>
+                  <Mitre href="#models">{recent ? t('Resume layout') : t('Try retwin')}</Mitre>
                 )}
                 <Mitre secondary href={guide || '#about'}><GuideIcon name="book" />{t('About')}</Mitre>
               </div>

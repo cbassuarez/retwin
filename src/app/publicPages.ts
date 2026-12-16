@@ -65,10 +65,11 @@ export function documentPage(): PublicPage {
 }
 
 // Preserve bookmarks and let an active layout open the guide in place.
-export function route(): PublicPage | 'start' | 'work' {
+export function route(): PublicPage | 'start' | 'work' | 'models' {
   switch (location.hash) {
     case '#work': return 'work'
     case '#start': return 'start'
+    case '#models': return 'models'
     case '#about':
     case '#scan':
     case '#field':

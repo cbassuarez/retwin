@@ -7,7 +7,7 @@ import { disposeRoom, roomMesh } from '../lib/roomMesh'
 import { placeXR } from '../lib/roomXR'
 import { Walk, type SpatialOverlay } from '../lib/xrPlacement'
 import type { RoomOutline } from '../lib/roomDrawing'
-import type { SessionThing } from '../lib/session'
+import { storageErrorMessage, type SessionThing } from '../lib/session'
 import type { LiveScan } from './ctx'
 import type { CameraTape } from './TapeGate'
 import { changeCameraTape } from '../lib/cameraStock'
@@ -145,10 +145,16 @@ function studio(root:HTMLDivElement,subject:Subject,onClose:()=>void){
   }
 }
 
-type Capture = {onLaunch?:()=>void; onRoom?:(room:RoomOutline)=>void}
-function CameraPreview({onLaunch,onRoom,subject,onClose,caution,tapeSession,onStock,tapeReady}:CameraTape & Capture & {subject:Subject|null;onClose:()=>void;caution?:string}){
+type Capture = {onLaunch?:()=>void; onRoom?:(room:RoomOutline)=>void|Promise<void>; beforeModels?:()=>void|Promise<void>}
+function CameraPreview({onLaunch,onRoom,beforeModels,subject,onClose,caution,tapeSession,onStock,tapeReady}:CameraTape & Capture & {subject:Subject|null;onClose:()=>void;caution?:string}){
   const capture=useRef(onRoom)
   capture.current=onRoom
+  const prepareModels=useRef(beforeModels)
+  prepareModels.current=beforeModels
+  const running=useRef<Promise<boolean>>()
+  const unsavedRoom=useRef<RoomOutline>()
+  const leaving=useRef(false)
+  const [modelError,setModelError]=useState<string>()
   const modal=useRef<HTMLDialogElement>(null)
   const sim=useRef<HTMLDivElement>(null)
   const xrRoot=useRef<HTMLDivElement>(null)
@@ -190,19 +196,64 @@ function CameraPreview({onLaunch,onRoom,subject,onClose,caution,tapeSession,onSt
       location.assign(url)
     }catch{setXRFailed(true)}
   }
-  async function open(next?:SessionThing){
-    if(!subject||!xrRoot.current||session.current)return
+  function open(next?:SessionThing){
+    if(running.current)return running.current
+    const task=run(next)
+    running.current=task
+    void task.then(()=>{if(running.current===task)running.current=undefined})
+    return task
+  }
+  async function run(next?:SessionThing){
+    if(!subject||!xrRoot.current||session.current)return false
     const controller=session.current=new AbortController()
     const nodes=cameraNodes(xrRoot.current)
     modal.current?.close()
+    let savingRoom=false
     try{
       onLaunch?.()
       const room=await placeXR((next && roomGuide(next)) || subject.plan,{...nodes,spatial:{...nodes.spatial,...subject,tools:nodes.spatial}},controller.signal)
-      if(room&&!controller.signal.aborted)capture.current?.(room)
-    }catch{if(!controller.signal.aborted)setXRFailed(true)}
+      if(room&&!controller.signal.aborted){
+        savingRoom=true
+        unsavedRoom.current=room
+        await capture.current?.(room)
+        unsavedRoom.current=undefined
+      }
+      return !controller.signal.aborted
+    }catch(e){
+      if(!controller.signal.aborted){setXRFailed(true);if(savingRoom)setModelError(storageErrorMessage(e))}
+      return false
+    }
     finally{
       session.current=undefined
-      if(!controller.signal.aborted&&modal.current?.isConnected){
+      if(!controller.signal.aborted&&!leaving.current&&modal.current?.isConnected){
+        modal.current.showModal()
+        sim.current?.focus({preventScroll:true})
+      }
+    }
+  }
+  async function openModels(){
+    if(leaving.current)return
+    leaving.current=true
+    setModelError(undefined)
+    let navigated=false
+    try{
+      const active=running.current
+      if(active){
+        xrRoot.current?.querySelector<HTMLButtonElement>('.rc-exit')?.click()
+        if(!await active)return
+      }
+      if(unsavedRoom.current){
+        await capture.current?.(unsavedRoom.current)
+        unsavedRoom.current=undefined
+      }
+      await prepareModels.current?.()
+      onClose()
+      location.hash='models'
+      navigated=true
+    }catch(e){setModelError(storageErrorMessage(e))}
+    finally{
+      leaving.current=false
+      if(!navigated&&modal.current?.isConnected&&!modal.current.open){
         modal.current.showModal()
         sim.current?.focus({preventScroll:true})
       }
@@ -213,10 +264,10 @@ function CameraPreview({onLaunch,onRoom,subject,onClose,caution,tapeSession,onSt
       onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
       {!subject||failed?<div className="rc-failed"><p role="alert">{t('Preview unavailable on this device.')}</p>
         <button onClick={onClose}>{t('Close')}</button></div>:
-        <CameraControls ref={sim} simulated tapeSession={tapeSession} onStock={onStock} tapeReady={tapeReady} caution={tooLarge?t('This plan is too large for the App Clip.'):xrFailed?t('AR could not start. Check camera permission or use Advanced.'):caution}
+        <CameraControls ref={sim} onModels={openModels} simulated tapeSession={tapeSession} onStock={onStock} tapeReady={tapeReady} caution={modelError??(tooLarge?t('This plan is too large for the App Clip.'):xrFailed?t('AR could not start. Check camera permission or use Advanced.'):caution)}
           onAR={immersive?open:clip&&tapeSession?openClip:undefined}><canvas className="rc-scene" aria-hidden="true"/></CameraControls>}
     </dialog>
-    <CameraControls ref={xrRoot} caution={caution} tapeSession={tapeSession} onStock={onStock && (stock=>{
+    <CameraControls ref={xrRoot} onModels={openModels} caution={modelError??caution} tapeSession={tapeSession} onStock={onStock && (stock=>{
       if (sim.current) changeCameraTape(sim.current,stock)
       onStock(stock)
     })}/>
@@ -229,11 +280,11 @@ export function CloudPreview({scan,onClose}:{scan:LiveScan;onClose:()=>void}){
     caution={t('Point cloud preview. Scale and orientation are unverified. No tape plan.')}/>
 }
 
-export function StudioPreview({onLaunch,onRoom,session,scan,onClose,onStock,tapeReady}:CameraTape & Capture & {session:SessionThing;scan:LiveScan;onClose:()=>void}){
+export function StudioPreview({onLaunch,onRoom,beforeModels,session,scan,onClose,onStock,tapeReady}:CameraTape & Capture & {session:SessionThing;scan:LiveScan;onClose:()=>void}){
   const subject=useMemo(()=>{
     const plan=roomGuide(session)
     const meta=session.features.twin.properties.scans.find(m=>m.id===scan.meta.id&&m.visible&&m.toKey)
     return plan&&meta?{plan,scan:{object:scan.object,meta},floorY:-session.features.site.properties.floorToCenter}:null
   },[session,scan])
-  return <CameraPreview subject={subject} onClose={onClose} onLaunch={onLaunch} onRoom={onRoom} tapeSession={session} onStock={onStock} tapeReady={tapeReady} caution={sourceNotice(session)??undefined}/>
+  return <CameraPreview subject={subject} onClose={onClose} onLaunch={onLaunch} onRoom={onRoom} beforeModels={beforeModels} tapeSession={session} onStock={onStock} tapeReady={tapeReady} caution={sourceNotice(session)??undefined}/>
 }

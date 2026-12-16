@@ -60,7 +60,7 @@ export function PlanDesk({ ctx, unsaved, next, step, start, spatial, pages, onAc
   // Replacing a roll retires checks made against the old tape. Keep an
   // already open camera mounted until its picker is actually closed.
   const [cameraOpen, setCameraOpen]=useState(()=>wantsTape(session.thingId)||wantsCamera(session.thingId))
-  function saveRoom(room:RoomOutline) {patch(d=>recordRoom(d,room))}
+  function saveRoom(room:RoomOutline) {return ctx.commit(d=>recordRoom(d,room))}
   function setTape(st:TapeStock) {patch(d=>replaceLayoutStock(d,st));rememberRoll(st)}
   function edge(side:LaneSide){
     patch(s=>{

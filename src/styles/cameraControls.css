@@ -137,8 +137,11 @@
 .rc-camera[data-tray=true] .rc-dock,.rc-camera:not([data-step=place]) .rc-dock {padding:12px}
 .rc-camera[data-tray=true] .rc-tray {width:80px;height:62px}
 .rc-camera[data-tray=true] :is(.rc-slider,.rc-turn),
-.rc-camera:not([data-step=place]) :is(.rc-turn,.rc-tray),
+.rc-camera:not([data-step=place]) .rc-turn,
+.rc-camera:not([data-step=place]):not([data-fixed=true]) .rc-tray,
 .rc-camera .rc-slider:has(>.rc-eye[hidden]) {display:none}
+.rc-camera[data-fixed=true] .rc-row .rc-tray {cursor:pointer}
+.rc-camera[data-fixed=true] .rc-tray i {display:none}
 .rc-camera[data-step=check]::after {
   content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
   border-radius:50%;width:24px;height:24px;border:2px solid #fff;box-shadow:0 0 3px #122637,inset 0 0 3px #122637
@@ -173,14 +176,6 @@
 .rc-camera .rc-styles button[aria-pressed=true] {color:var(--rc-blue);border-color:var(--rc-blue);box-shadow:inset 0 0 0 1px var(--rc-blue);background:var(--rc-control)}
 .rc-camera .rc-styles button[aria-pressed=true] > svg {display:block}
 .rc-camera .rc-instructions p {margin:0;padding:4px 3px 8px;font-size:16px;line-height:1.36}
-/* Another model: the same tiles as the appearance sheet, three to a row. */
-.rc-camera .rc-model-note {margin:0 3px 9px;font-size:15px;line-height:1.36}
-.rc-camera .rc-models {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.rc-models img,.rc-model-icon {width:86%;max-width:122px;aspect-ratio:160/136;object-fit:contain;align-self:center}
-.rc-model-icon {display:grid;place-items:center}
-.rc-camera .rc-model-icon svg {width:24px;height:24px}
-.rc-models button>span:not(.rc-model-icon) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:4px}
-.rc-camera .rc-models .rc-model-upload {border-style:dashed}
 .rc-camera .rc-controls[inert] .rc-bottom {visibility:hidden}
 /* More of the room is needed: no floor yet, or too little clear floor for the plan. */
 .rc-camera .rc-scan {

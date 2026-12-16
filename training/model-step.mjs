@@ -1,17 +1,18 @@
-// Open the most recent saved layout from Home the way a user does: the citron
-// button, then the model step. A layout with floor lines opens at its tape
-// picker. Close the picker to reach the workspace, as a user who only reviews.
+// Home and Change model use the existing full model page on every platform.
+// Open its recent layout, then close an optional tape picker for review.
 export async function resumeLayout(page, translate = key => key) {
-  await page.getByRole('link', { name: translate('Resume layout'), exact: true }).click()
-  const step = page.locator('.model-gate')
-  const go = step.locator('footer .mitre')
-  await go.waitFor()
-  const tape = (await go.innerText()).trim() === translate('Choose tape')
-  await go.click()
-  await step.waitFor({ state: 'detached' })
-  if (!tape) return
-  const picker = page.locator('.tape-gate:not(.model-gate)')
-  await picker.waitFor()
-  await picker.getByRole('button', { name: translate('Close'), exact: true }).click()
-  await picker.waitFor({ state: 'detached' })
+  const library = page.locator('.installed-home')
+  if (!await library.isVisible())
+    await page.getByRole('link', { name: translate('Resume layout'), exact: true }).click()
+  await library.waitFor()
+  await library.getByRole('button', { name: translate('Resume layout'), exact: true }).click()
+  await library.waitFor({ state: 'detached' })
+  await page.locator('.app-shell').waitFor()
+  const picker = page.locator('dialog.tape-gate[open]')
+  // Older non-floor sessions have no tape step. Floor sessions load this
+  // lazy camera entry before their tape picker can be shown.
+  if (await picker.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    await picker.getByRole('button', { name: translate('Close'), exact: true }).click()
+    await picker.waitFor({ state: 'detached' })
+  }
 }

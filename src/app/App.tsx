@@ -40,7 +40,7 @@ import { KeyPanel } from './panels/KeyPanel'
 import { LinesPanel } from './panels/LinesPanel'
 import { SessionPanel } from './panels/SessionPanel'
 import { PlanDesk } from './PlanDesk'
-import { layoutEvent, requestCamera, requestTape } from './tapeIntent'
+import { requestCamera, requestTape } from './tapeIntent'
 import { roomGuide } from '../lib/roomGuide'
 import { inShell, webSales } from '../lib/appClip'
 import { TagSheet } from './TagSheet'
@@ -170,7 +170,7 @@ export default function App() {
     setGuide(false)
     setDepthOpen(false)
     setSheet(false)
-    if (next === 'home') void refreshList().catch(e=>setSaveError(storageErrorMessage(e)))
+    if (next === 'home' || next === 'models') void refreshList().catch(e=>setSaveError(storageErrorMessage(e)))
     if (next !== 'work') setInitialFlow(null)
   }), [refreshList, resetPages])
 
@@ -267,21 +267,13 @@ export default function App() {
     }
   }, [resetPages])
 
-  // The model step and the camera's model sheet open a saved layout at its tape picker.
+  // The shared model page opens a saved layout at its tape picker.
   const openModel = useCallback((s: SessionThing) => {
     // Only a layout with floor lines has a tape step. Any other opens at its next step.
-    if (roomGuide(s)) requestTape(s.thingId)
+    if (s.attributes.handoff?.kind !== 'report' && roomGuide(s)) requestTape(s.thingId)
     if (sessionRef.current?.thingId === s.thingId) location.hash = 'work'
     else void openSession(s)
   }, [openSession])
-  useEffect(() => {
-    const open = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      void store.listSessions().then(list => { const s = list.find(x => x.thingId === id); if (s) openModel(s) })
-    }
-    window.addEventListener(layoutEvent, open)
-    return () => window.removeEventListener(layoutEvent, open)
-  }, [openModel])
 
   const createSession = useCallback(async (profileId: string) => {
     const s = freshSession(profileId)
@@ -457,11 +449,11 @@ export default function App() {
       onOpen={importSession} onClose={closeAccount} />
   </Suspense></PageTurn>
   if (page !== 'work') {
-    return <PageTurn scene={page}><Welcome onAccount={openAccount} page={page} ready={ready} sessions={sessions} onOpen={s=>void openSession(s)} recent={session ?? sessions[0]}
+    return <PageTurn scene={page}><Welcome onAccount={openAccount} page={page} ready={ready} sessions={sessions} onOpen={openModel} recent={session ?? sessions[0]}
       storageError={saveError}
       onResume={() => {
-        if (session) location.hash = 'work'
-        else if (sessions[0]) void openSession(sessions[0])
+        if (session) openModel(session)
+        else if (sessions[0]) openModel(sessions[0])
       }}
       onImport={importSession}
       onLayout={openSession}

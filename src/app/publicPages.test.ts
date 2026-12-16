@@ -64,7 +64,7 @@ describe('public HTML without a browser or session', () => {
     expect(content(home)).toMatch(/<nav[^>]*>.*?Import session.*?href="\.\/about\.html#files"/)
     expect(content(home)).toContain('LiDAR-camera based AR allows you to take your digital twins and map them out in real life.')
     expect(content(home)).toMatch(/<footer>.*?href="\.\/about\.html#scan".*?href="\.\/about\.html#files"/)
-    expect(content(home)).toMatch(/class="launch-actions"><a [^>]*href="#start"[^>]*>.*?Try retwin.*?<\/a><a [^>]*href="\.\/about\.html"[^>]*>.*?About<\/a>/)
+    expect(content(home)).toMatch(/class="launch-actions"><a [^>]*href="#models"[^>]*>.*?Try retwin.*?<\/a><a [^>]*href="\.\/about\.html"[^>]*>.*?About<\/a>/)
     expect(content(home)).toContain('Local storage')
     expect(home).toContain('Enable JavaScript')
     expect(content(about)).toContain('href="./"')

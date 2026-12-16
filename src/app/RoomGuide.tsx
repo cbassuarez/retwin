@@ -12,7 +12,7 @@ import type { SpatialOverlay } from '../lib/xrPlacement'
 import { placeXR } from '../lib/roomXR'
 import { laneSideWords } from '../lib/tape'
 import type { LiveScan } from './ctx'
-import { replaceLayoutStock, type SessionThing } from '../lib/session'
+import { replaceLayoutStock, storageErrorMessage, type SessionThing } from '../lib/session'
 import { TapeGate, type CameraTape } from './TapeGate'
 import { Mitre, paperContact } from './Mitre'
 import type { AppCtx } from './ctx'
@@ -143,12 +143,12 @@ function Measures({ plan, initial, unit, setUnit, limit, toggle }: { setUnit:(u:
 const thumbnail = () => 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 44"><text x="128" y="28" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="500" font-size="16" fill="white">'+msg('Quick Look preview')+'</text></svg>')
 
 type PickerState = {onPicker?:(open:boolean)=>void}
-type Capture = {onRoom?:(room:RoomOutline)=>void}
-export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker,onRoom}:CameraTape & PickerState & Capture & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
+type Capture = {onRoom?:(room:RoomOutline)=>void|Promise<void>;beforeModels?:()=>void|Promise<void>}
+export function DirectCamera({session,scan,onLaunch,disabled,tapeReady,onStock,onPicker,onRoom,beforeModels}:CameraTape & PickerState & Capture & {session:SessionThing;scan?:LiveScan;onLaunch?:()=>void;disabled?:boolean}){
   const plan=useMemo(()=>roomGuide(session),[session])
   const meta=session.features.twin.properties.scans.find(m=>m.id===scan?.meta.id&&m.visible&&m.toKey)
   return plan?<div className="sp-direct">
-    <CameraEntry session={session} onRoom={onRoom} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
+    <CameraEntry session={session} onRoom={onRoom} beforeModels={beforeModels} tapeReady={tapeReady} onStock={onStock} onPicker={onPicker} direct plan={plan} measured={false} unit={session.attributes.units??'mm'} floorY={-session.features.site.properties.floorToCenter}
       scan={meta&&scan?{object:scan.object,meta}:undefined} onLaunch={onLaunch} disabled={disabled} />
   </div>:null
 }
@@ -179,10 +179,15 @@ function CameraEntry(props:EntryProps & PickerState) {
   </>
 }
 
-function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom,autoStart=false}:EntryProps & {autoStart?:boolean}) {
+function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,disabled,onStock,tapeReady,onRoom,beforeModels,autoStart=false}:EntryProps & {autoStart?:boolean}) {
   // Tape can change while the original async XR session stays open.
   const capture = useRef(onRoom)
   capture.current = onRoom
+  const prepareModels = useRef(beforeModels)
+  prepareModels.current = beforeModels
+  const running = useRef<Promise<boolean>>()
+  const unsavedRoom = useRef<RoomOutline>()
+  const leaving = useRef(false)
   const [apple] = useState(()=>document.createElement('a').relList.supports?.('ar') ?? false)
   const [xr, setXR] = useState<boolean>()
   const [unlocked,unlock]=useState<Plan>()
@@ -256,24 +261,60 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     }catch{setError('Retwin cannot create this file. Check the lines and measurements.')}
     finally{setBusy(false)}
   }
-  async function start() {
-    onLaunch?.()
+  function start() {
+    if (running.current) return running.current
+    const task = run()
+    running.current = task
+    void task.then(()=>{if(running.current===task)running.current=undefined})
+    return task
+  }
+  async function run() {
     markBlocked(undefined)
     controller.current = new AbortController()
     setBusy(true)
     setError('')
+    let savingRoom=false
     try {
+      onLaunch?.()
       const root=overlay.current!
       const nodes = measured ? undefined : cameraNodes(root)
       const controls = nodes ? {...nodes,spatial:{scan,floorY,...nodes.spatial,tools:nodes.spatial}}
         : {root,accept:accept.current!,hint:hint.current!,reset:reset.current!,exit:exit.current!}
       const room = await placeXR(plan,controls,controller.current.signal,measured)
-      if (room) capture.current?.(room)
+      if (room) {
+        savingRoom=true
+        unsavedRoom.current=room
+        await capture.current?.(room)
+        unsavedRoom.current=undefined
+      }
+      return !controller.current.signal.aborted
     } catch (e) {
       console.warn('AR could not start', e)
       markBlocked(plan)
-      setError('AR could not start. Check camera permission or use Advanced.')
+      setError(savingRoom ? storageErrorMessage(e) : 'AR could not start. Check camera permission or use Advanced.')
+      return false
     } finally { setBusy(false) }
+  }
+  async function openModels() {
+    if (leaving.current) return
+    leaving.current = true
+    try {
+      const active = running.current
+      if (active) {
+        // An explicit exit freezes room observations. Wait until XR has ended
+        // and the caller has persisted them before unmounting its controller.
+        overlay.current?.querySelector<HTMLButtonElement>('.rc-exit')?.click()
+        if (!await active) return
+      }
+      if (unsavedRoom.current) {
+        await capture.current?.(unsavedRoom.current)
+        unsavedRoom.current=undefined
+      }
+      await prepareModels.current?.()
+      location.hash = 'models'
+    } catch (e) {
+      setError(storageErrorMessage(e))
+    } finally { leaving.current = false }
   }
   return <div className="rg-preview">
     {xr===undefined?<p role="status">{msg("Preparing camera…")}</p>:
@@ -302,9 +343,9 @@ function Preview({session,plan,unit,scan,floorY,measured,direct=false,onLaunch,d
     {!direct&&measured&&<p>{msg('Set A and B {span} apart.',{span:displayMeasure(fmtLen(plan.span,unit))+' '+unit})+' '+(xr?msg("Sight A, B, then both again."):msg("Align the rings with your marks."))}</p>}
     {!direct&&<p>{xr?msg("Camera checks are local estimates."):msg("Send the plan to a phone for guided tape checks.")} {msg("Verify critical marks independently.")}</p>}
     {!direct&&!measured&&scan&&<button className="rg-export" type="button" disabled={disabled||busy} onClick={()=>showStudio(true)}>{msg('Preview placement')}</button>}
-    {studio&&scan&&<Suspense fallback={<p role="status">{msg('Preparing camera…')}</p>}><StudioPreview onLaunch={onLaunch} onRoom={onRoom} session={session} scan={scan} onStock={onStock} tapeReady onClose={()=>showStudio(false)}/></Suspense>}
-    {!measured ? direct && tapeReady ? createPortal(<CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/>,document.body)
-      : <CameraControls ref={overlay} caution={caution} tapeSession={session} onStock={onStock}/> : <div ref={overlay} className="rg-xr">
+    {studio&&scan&&<Suspense fallback={<p role="status">{msg('Preparing camera…')}</p>}><StudioPreview onLaunch={onLaunch} onRoom={onRoom} beforeModels={beforeModels} session={session} scan={scan} onStock={onStock} tapeReady onClose={()=>showStudio(false)}/></Suspense>}
+    {!measured ? direct && tapeReady ? createPortal(<CameraControls ref={overlay} onModels={openModels} caution={caution} tapeSession={session} onStock={onStock}/>,document.body)
+      : <CameraControls ref={overlay} onModels={openModels} caution={caution} tapeSession={session} onStock={onStock}/> : <div ref={overlay} className="rg-xr">
       <div className="rg-toolbar">
         <button ref={exit}>{msg("Exit AR")}</button>
       </div>
@@ -352,7 +393,7 @@ export function RoomGuide({ctx, focus, close, tags, wall}:{
       {plan ? <>
         {mixed && <p>{msg("Showing floor lines only. Use Advanced for walls.")}</p>}
         {note&&<p className="sp-notice">{note}</p>}
-        <CameraEntry session={session} plan={plan} onRoom={room=>ctx.patch(d=>recordRoom(d,room))} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
+        <CameraEntry session={session} plan={plan} onRoom={room=>ctx.commit(d=>recordRoom(d,room))} onStock={setTape} measured={measured} unit={unit} floorY={-session.features.site.properties.floorToCenter}
           scan={scan&&meta?{object:scan.object,meta}:undefined}/>
         <details>
           <summary>{msg("Continue on a phone")}</summary>

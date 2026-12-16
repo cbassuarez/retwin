@@ -1,6 +1,6 @@
 import type { Catalog } from './core'
 
-// The model step before tape, and the model sheet in the camera.
+// The shared model page and the camera's model action.
 // Order: de, fr, ja, es, pt-BR, it, zh-Hans, ko.
 const models: Catalog = {
   'Choose your model.': ['Wählen Sie Ihr Modell.', 'Choisissez votre modèle.', 'モデルを選びます。', 'Elige tu modelo.', 'Escolha seu modelo.', 'Scegli il modello.', '选择你的模型。', '모델을 선택하세요.'],
